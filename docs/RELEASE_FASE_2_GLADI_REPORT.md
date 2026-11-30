@@ -12,6 +12,8 @@ Tanggal gladi: 25 November 2026.
 - `migrate`: lulus, 318,96 detik.
 - Duplikat kavling aktif/terjual: 0.
 - Portable MariaDB dihentikan setelah pemeriksaan.
+- Path instance: `D:\mariadb-11.8\mariadb-11.8.10-winx64\bin\mariadbd.exe`.
+- DB tambahan gladi transfer `oasis_wp31_uat` dibiarkan.
 - XAMPP 3306 tidak disentuh.
 - Uji hosting-like: user non-root `gladi_app`, hak hanya pada `oasis_mysql_check` dan `oasis_gladi`, tanpa hak global; binary logging aktif (`11.8.10-MariaDB-log`, `log_bin=1`).
 - `migrate:fresh` sebagai `gladi_app`: lulus.

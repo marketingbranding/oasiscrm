@@ -78,6 +78,7 @@ PRD sumber kebenaran: `docs/product/PRD_OASIS_CRM_V3.md` versi 3.3 (D30–D33)
 - Status owner 30 November 2026: WP-3.1-PC ditunda. Tidak dilanjutkan ke staging atau produksi sampai owner memberi persetujuan baru.
 - Verifikasi akhir lokal: full suite `2326 passed, 1 skipped`, 15.540 assertions; `npm run build`, Pint, `git diff --check`, dan Blade cache lulus.
 - Gladi MariaDB 11.8.10 dilakukan hanya pada salinan DB lokal terisolasi di port 3307: preview project 28 tanpa blocker, execute mocked-cache `completed` dalam 12.793,03 ms, invariant lulus, rollback `rolled_back` dalam 2.460,82 ms, invariant pascarollback lulus. Tidak ada cutover produksi.
+- Path instance MariaDB 11.8.10: `D:\mariadb-11.8\mariadb-11.8.10-winx64\bin\mariadbd.exe`; port `3307`; DB gladi transfer `oasis_wp31_uat` dibiarkan.
 
 
 ### Verifikasi WP-2.9b — 24 November 2026

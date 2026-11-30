@@ -15,8 +15,10 @@ final class SheetProjectOwnershipService
     /** @var array<string, array<int, LeadMaster>>|null */
     private ?array $projectCatalog = null;
 
-    /** @var array<int, ProjectTransferBatch|null>|null */
-    private ?array $latestTransfers = null;
+    /** @var array<int, ProjectTransferBatch|null> */
+    private array $latestTransfers = [];
+
+    private bool $latestTransfersLoaded = false;
 
     /** @return array{rows: array<int, array>, row_indexes: array<int, int>, all_rows: array<int, array>, all_row_indexes: array<int, int>, statuses: array<int, string>, foreign_project_rows: int, unmapped_project_rows: int} */
     public function filterRows(Branch $branch, array $rows): array
@@ -78,14 +80,12 @@ final class SheetProjectOwnershipService
     {
         $project = $this->resolveUniqueProject($row);
         if ($project === null) {
-            return $this->projectLabel($row) === '' && $status === null
-                ? true
-                : $this->isOperationallyOwned($branch, $row);
+            return true;
         }
 
         $transfer = $this->latestTransfer($project);
         if ($transfer === null || $transfer->rolled_back_at !== null || ! in_array($transfer->status, ['committed', 'completed', 'cache_failed'], true)) {
-            return $project->branch_id !== null && (int) $project->branch_id === (int) $branch->id;
+            return true;
         }
 
         return (int) $transfer->target_branch_id === (int) $branch->id;
@@ -106,17 +106,20 @@ final class SheetProjectOwnershipService
 
     private function latestTransfer(LeadMaster $project): ?ProjectTransferBatch
     {
-        $this->latestTransfers ??= [];
-        if (array_key_exists($project->id, $this->latestTransfers)) {
-            return $this->latestTransfers[$project->id];
+        if (! $this->latestTransfersLoaded) {
+            $this->latestTransfersLoaded = true;
+            foreach (ProjectTransferBatch::query()
+                ->whereNotNull('executed_at')
+                ->latest('executed_at')
+                ->latest('id')
+                ->get(['project_ids', 'source_branch_id', 'target_branch_id', 'rolled_back_at', 'status']) as $transfer) {
+                foreach ($transfer->project_ids ?? [] as $projectId) {
+                    $this->latestTransfers[(int) $projectId] ??= $transfer;
+                }
+            }
         }
 
-        return $this->latestTransfers[$project->id] = ProjectTransferBatch::query()
-            ->whereJsonContains('project_ids', $project->id)
-            ->whereNotNull('executed_at')
-            ->latest('executed_at')
-            ->latest('id')
-            ->first(['source_branch_id', 'target_branch_id', 'rolled_back_at', 'status']);
+        return $this->latestTransfers[$project->id] ?? null;
     }
 
     /** @return array<string, array<int, LeadMaster>> */

@@ -156,9 +156,13 @@ Route::middleware(['auth', 'active', 'verified', 'password.changed', 'operationa
 
     Route::prefix('workspace')->name('workspace-v2.')->middleware('workspace.v2')->group(function () {
         Route::get('/', [WorkspaceController::class, 'dashboard'])->name('dashboard');
-        Route::get('/lead', [WorkspaceController::class, 'lead'])->name('lead');
-        Route::get('/nup', [WorkspaceController::class, 'nup'])->name('nup');
-        Route::middleware('operational.module:consumer_progress')->group(function () {
+        Route::middleware('module.maintenance:sales_pocketbook')->group(function () {
+            Route::get('/lead', [WorkspaceController::class, 'lead'])->name('lead');
+        });
+        Route::middleware('module.maintenance:consumer_progress')->group(function () {
+            Route::get('/nup', [WorkspaceController::class, 'nup'])->name('nup');
+        });
+        Route::middleware(['module.maintenance:consumer_progress', 'operational.module:consumer_progress'])->group(function () {
             Route::get('/transaksi', [WorkspaceController::class, 'transactions'])->middleware('permission:consumer_progress.view')->name('transactions');
             Route::get('/transaksi/data-konsumen', [WorkspaceController::class, 'transactions'])->middleware('permission:consumer_progress.view')->defaults('view', 'data-konsumen')->name('transactions.data-konsumen');
             Route::post('/transaksi/data-konsumen', [WorkspaceController::class, 'storeConsumer'])->middleware(['permission:consumer_progress.manage', 'not.impersonating'])->name('transactions.data-konsumen.store');

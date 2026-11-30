@@ -60,6 +60,13 @@ class ProjectTransferServiceTest extends TestCase
         $this->assertSame($target->id, $project->fresh()->branch_id);
         $this->assertSame($target->id, DB::table('sales_leads')->where('project_id', $project->id)->value('branch_id'));
         $this->assertSame($target->id, DB::table('users')->where('id', $sales->id)->value('branch_id'));
+
+        $leadItem = $result['batch']->items->firstWhere('table_name', 'sales_leads');
+        $this->assertNotNull($leadItem);
+        $this->assertSame($source->id, $leadItem->old_values['branch_id']);
+        $this->assertSame($target->id, $leadItem->new_values['branch_id']);
+        $this->assertSame('pending_create', $leadItem->old_values['sync_status']);
+        $this->assertSame('pending_create', $leadItem->new_values['sync_status']);
     }
 
     public function test_br31_active_branch_user_without_project_assignment_defaults_to_tetap_and_can_move_without_role_change(): void
@@ -198,6 +205,9 @@ class ProjectTransferServiceTest extends TestCase
 
         $this->assertDatabaseHas('lead_master', ['id' => $project->id, 'project_name' => 'UAT-Tegal', 'branch_id' => $source->id]);
         $this->assertDatabaseHas('project_transfer_batches', ['id' => $result['batch']->id, 'status' => 'rollback_cache_failed']);
+        $item = $result['batch']->items()->where('table_name', 'lead_master')->firstOrFail();
+        $this->assertSame($source->id, $item->old_values['branch_id']);
+        $this->assertSame($target->id, $item->new_values['branch_id']);
     }
 
     public function test_rollback_rejects_changed_row_without_overwriting_it(): void
@@ -392,6 +402,9 @@ class ProjectTransferServiceTest extends TestCase
         app(ProjectTransferService::class)->execute($this->user('superadmin', $source), $source, $target, [$project->id], [$sales->id => 'tetap']);
 
         $this->assertDatabaseHas('sales_lead_lifecycle_reconciliation_items', ['id' => $reconciliationId, 'branch_id' => $target->id]);
+        $item = ProjectTransferBatch::query()->latest('id')->firstOrFail()->items()->where('table_name', 'sales_lead_lifecycle_reconciliation_items')->firstOrFail();
+        $this->assertSame($source->id, $item->old_values['branch_id']);
+        $this->assertSame($target->id, $item->new_values['branch_id']);
     }
 
     public function test_sent_lead_blocks_transfer(): void

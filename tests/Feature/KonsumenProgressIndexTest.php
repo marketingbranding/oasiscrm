@@ -192,7 +192,7 @@ class KonsumenProgressIndexTest extends TestCase
         $response->assertOk()->assertViewHas('readSource', 'legacy')->assertSee('Legacy Budi')->assertDontSee('Local Budi');
     }
 
-    public function test_br31_legacy_pipeline_excludes_foreign_customer_with_unlabeled_stage_row(): void
+    public function test_br31_legacy_pipeline_keeps_foreign_customer_with_unlabeled_stage_row_visible(): void
     {
         [$branch, $user] = $this->branchAndUser();
         $foreignBranch = Branch::create([
@@ -219,8 +219,8 @@ class KonsumenProgressIndexTest extends TestCase
 
         $response = $this->actingAs($user)->get(route('konsumen-progress.index'));
 
-        $response->assertOk()->assertDontSee('Foreign Budi');
-        $this->assertSame(0, array_sum(array_map('count', $response->viewData('pipeline'))));
+        $response->assertOk()->assertSee('Foreign Budi');
+        $this->assertSame(1, array_sum(array_map('count', $response->viewData('pipeline'))));
     }
 
     public function test_local_mode_renders_local_application_and_stage_counts_once(): void

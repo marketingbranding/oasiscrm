@@ -58,7 +58,7 @@ PRD sumber kebenaran: `docs/product/PRD_OASIS_CRM_V3.md` versi 3.3 (D30–D33)
 | WP-2.9 | 2 | Penautan Lead ↔ Konsumen | Merged ke fase-2 pada `dea710e` melalui merge `--no-ff`; review diterima, kandidat HP diprioritaskan, cakupan Sheet dicatat. | BR terkait penautan Lead ↔ Konsumen |
 | WP-2.9b | 2 | Penautan Lead untuk cermin Sheet dan NUP | Merged ke fase-2 pada `15bdbde` melalui merge `--no-ff`; carry-over lima jalur teruji dan browser lengkap dipindah ke WP-2.7. | BR terkait penautan Lead ↔ Konsumen |
 | WP-3.1 | 3 | WhatsApp satu nomor | Belum mulai | BR-60–BR-64 |
-| WP-3.1-PC | 3 | Pemetaan pindah proyek antar cabang, Tahap A/B | Review regression fix selesai; full suite/build/gladi MariaDB current belum selesai; produksi belum dieksekusi | PRD §9.3; proyek 28, cabang tujuan eksplisit, cache rebuild, rollback guarded |
+| WP-3.1-PC | 3 | Pemetaan pindah proyek antar cabang, Tahap A/B | Ditunda owner; implementasi dan gladi lokal selesai, produksi belum dieksekusi | PRD §9.3; proyek 28, cabang tujuan eksplisit, cache rebuild, rollback guarded |
 
 #### Keputusan owner WP-3.1-PC — 26 November 2026
 
@@ -75,6 +75,9 @@ PRD sumber kebenaran: `docs/product/PRD_OASIS_CRM_V3.md` versi 3.3 (D30–D33)
 - Rollback batch wajib menolak row yang `updated_at`-nya lebih baru dari waktu batch dan menampilkan daftar row, tidak menimpa diam-diam.
 - Tahap B menambah wizard owner-only, batch/snapshot transfer, mapping Pindah/Tetap/Keduanya, filter ownership Sheet, rebuild cache terisolasi, parity foreign-row count, guarded rollback, dan route history. `Keduanya` mempertahankan `users.branch_id` asal karena model hanya punya satu primary branch; membership tujuan aktif. Verifikasi fokus berjalan, tetapi suite penuh, build frontend, gladi MariaDB, dan UAT belum selesai. Cutover produksi tidak dijalankan.
 - Review lanjutan: authorization actor dipaksa pada preview/rebuild/rollback; batch memakai status `committed`, `completed`, dan `cache_failed`; rollback membandingkan snapshot pasca-transfer dan menolak batch parsial; mapping user mencakup seluruh pengguna aktif cabang dan default `Tetap`; label Sheet ambigu/foreign diblokir dari jalur operasional, sementara row asing/unmapped tetap tersedia untuk audit; reader operasional memakai predicate kepemilikan efektif; transfer menjaga maintenance empat modul, final sweep terkunci, dan rollback snapshot. Commit review: `9a1dc5c`, `3130ccb`, `47ad762`, `1be7dbe`, `1515ba0`. Fokus terakhir: 139 tests, 138 passed, 1 skipped, 365 assertions. Full suite dan gladi MariaDB 11.8.10 current masih pending; binary portable tidak tersedia, XAMPP 3306 tidak digunakan. Produksi belum dieksekusi.
+- Status owner 30 November 2026: WP-3.1-PC ditunda. Tidak dilanjutkan ke staging atau produksi sampai owner memberi persetujuan baru.
+- Verifikasi akhir lokal: full suite `2326 passed, 1 skipped`, 15.540 assertions; `npm run build`, Pint, `git diff --check`, dan Blade cache lulus.
+- Gladi MariaDB 11.8.10 dilakukan hanya pada salinan DB lokal terisolasi di port 3307: preview project 28 tanpa blocker, execute mocked-cache `completed` dalam 12.793,03 ms, invariant lulus, rollback `rolled_back` dalam 2.460,82 ms, invariant pascarollback lulus. Tidak ada cutover produksi.
 
 
 ### Verifikasi WP-2.9b — 24 November 2026

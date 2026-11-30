@@ -5,8 +5,10 @@ namespace Tests\Feature;
 use App\Enums\AccountStatus;
 use App\Models\ActivityLog;
 use App\Models\Branch;
+use App\Models\ConsumerApplication;
 use App\Models\ModuleMaintenance;
 use App\Models\OperationalMaintenanceSetting;
+use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\ModuleMaintenanceService;
@@ -106,6 +108,38 @@ class ModuleMaintenanceTest extends TestCase
         }
     }
 
+    public function test_workspace_v2_business_routes_have_module_contracts_and_return_503(): void
+    {
+        foreach (['workspace-v2.lead'] as $name) {
+            $this->assertRouteModule($name, 'sales_pocketbook');
+        }
+
+        foreach (['workspace-v2.nup', 'workspace-v2.transactions', 'workspace-v2.transactions.data-konsumen', 'workspace-v2.transactions.data-konsumen.store', 'workspace-v2.transactions.process-form', 'workspace-v2.mundur'] as $name) {
+            $this->assertRouteModule($name, 'consumer_progress');
+        }
+
+        config(['app.workspace_v2_enabled' => true]);
+        $user = $this->user('sales');
+        $user->role->permissions()->sync(Permission::whereIn('slug', ['sales_pocketbook.view_own', 'consumer_progress.view'])->pluck('id'));
+        $this->actingAs($user);
+        $this->setModule('sales_pocketbook', true);
+        $leadResponse = $this->get(route('workspace-v2.lead'));
+        $this->assertSame(503, $leadResponse->status(), 'lead');
+        $this->setModule('sales_pocketbook', false);
+        $this->setModule('consumer_progress', true);
+        $application = ConsumerApplication::factory()->create();
+        $responses = [
+            'nup' => $this->get(route('workspace-v2.nup')),
+            'transactions' => $this->get(route('workspace-v2.transactions')),
+            'store' => $this->post(route('workspace-v2.transactions.data-konsumen.store')),
+            'process' => $this->get(route('workspace-v2.transactions.process-form', ['consumerApplication' => $application, 'process' => 'psjb'])),
+            'mundur' => $this->get(route('workspace-v2.mundur')),
+        ];
+        foreach ($responses as $name => $response) {
+            $this->assertSame(503, $response->status(), $name);
+        }
+    }
+
     public function test_database_routes_have_contract_and_controller_short_circuits_before_google(): void
     {
         $names = ['database.index', 'database.consumer', 'database.sheet', 'database.sync', 'database.sync-status', 'database.records.store', 'database.records.update', 'database.records.destroy'];
@@ -118,6 +152,10 @@ class ModuleMaintenanceTest extends TestCase
         $branch = Branch::query()->create(['name' => 'Maintenance', 'code' => 'MNT', 'is_active' => true]);
         $this->actingAs($staff)->get(route('database.index'))->assertServiceUnavailable();
         $this->actingAs($staff)->getJson(route('database.consumer', ['branch' => $branch, 'record_id' => 1]))->assertServiceUnavailable();
+        $this->actingAs($staff)->getJson(route('database.sync-status'))->assertServiceUnavailable();
+        $this->actingAs($staff)->postJson(route('database.sync'), ['branch_id' => $branch->id])->assertServiceUnavailable();
+        $this->actingAs($staff)->postJson(route('database.records.store'), [])->assertServiceUnavailable();
+        $this->actingAs($staff)->postJson(route('database.import.preview'), [])->assertServiceUnavailable();
     }
 
     public function test_promo_and_sales_pocketbook_representatives_and_every_registry_route_contract(): void

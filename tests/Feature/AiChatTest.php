@@ -1347,8 +1347,9 @@ class AiChatTest extends TestCase
 
         $result = app(AiToolRegistry::class)->execute('search_customer', ['query' => 'Sengir'], $user);
 
-        $branches = collect($result['results'])->pluck('branch')->unique()->all();
-        $this->assertSame([], $branches);
+        $branches = collect($result['results'])->pluck('branch')->unique()->values()->all();
+        $this->assertSame(['Cabang A'], $branches);
+        $this->assertNotContains('Cabang B', $branches);
     }
 
     public function test_database_and_pipeline_tools_respect_branch_scope_contract(): void

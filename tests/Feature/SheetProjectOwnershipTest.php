@@ -48,35 +48,34 @@ class SheetProjectOwnershipTest extends TestCase
         $this->assertSame(['foreign'], $result['statuses']);
     }
 
-    public function test_br31_ambiguous_project_label_is_excluded_from_operational_rows(): void
+    public function test_br31_ambiguous_project_label_remains_operational_for_audit_visibility(): void
     {
         $branch = $this->branch('Asal', 'ASL', 'sheet-asal');
         $otherBranch = $this->branch('Lain', 'LAIN', 'sheet-lain');
         LeadMaster::create(['branch_id' => $branch->id, 'project_name' => 'Nama Sama', 'is_active' => true]);
         LeadMaster::create(['branch_id' => $otherBranch->id, 'project_name' => 'Nama Sama', 'is_active' => true]);
 
-        $result = app(SheetProjectOwnershipService::class)->filterRows($branch, [['project_name' => 'Nama Sama']]);
+        $service = app(SheetProjectOwnershipService::class);
 
-        $this->assertSame([], $result['rows']);
-        $this->assertSame(1, $result['foreign_project_rows']);
+        $this->assertTrue($service->allowsOperationalRow($branch, 'foreign', ['project_name' => 'Nama Sama']));
     }
 
-    public function test_br31_unlabeled_row_is_not_operationally_owned_when_catalog_is_branch_scoped(): void
+    public function test_br31_unlabeled_row_remains_operational_when_catalog_is_branch_scoped(): void
     {
         $branch = $this->branch('Asal', 'ASL', 'sheet-asal');
         LeadMaster::create(['branch_id' => $branch->id, 'project_name' => 'Proyek Asal', 'is_active' => true]);
 
-        $this->assertFalse(app(SheetProjectOwnershipService::class)->isOperationallyOwned($branch, ['nama' => 'Tanpa proyek']));
+        $this->assertTrue(app(SheetProjectOwnershipService::class)->allowsOperationalRow($branch, 'unmapped', ['nama' => 'Tanpa proyek']));
     }
 
-    public function test_br31_unknown_project_label_is_not_operationally_owned_when_catalog_is_branch_scoped(): void
+    public function test_br31_unknown_project_label_remains_operational_when_catalog_is_branch_scoped(): void
     {
         $branch = $this->branch('Asal', 'ASL', 'sheet-asal');
         $otherBranch = $this->branch('Lain', 'LAIN', 'sheet-lain');
         LeadMaster::create(['branch_id' => $branch->id, 'project_name' => 'Proyek Asal', 'is_active' => true]);
         LeadMaster::create(['branch_id' => $otherBranch->id, 'project_name' => 'Proyek Lain', 'is_active' => true]);
 
-        $this->assertFalse(app(SheetProjectOwnershipService::class)->isOperationallyOwned($branch, ['project_name' => 'Belum Terdaftar']));
+        $this->assertTrue(app(SheetProjectOwnershipService::class)->allowsOperationalRow($branch, 'unmapped', ['project_name' => 'Belum Terdaftar']));
     }
 
     public function test_br31_unique_project_ignores_stale_cache_status_for_current_owner(): void
@@ -165,10 +164,10 @@ class SheetProjectOwnershipTest extends TestCase
         $service = app(SheetProjectOwnershipService::class);
 
         $this->assertTrue($service->allowsOperationalRow($source, 'foreign', ['project_name' => 'Proyek Kembali']));
-        $this->assertFalse($service->allowsOperationalRow($target, 'owned', ['project_name' => 'Proyek Kembali']));
+        $this->assertTrue($service->allowsOperationalRow($target, 'owned', ['project_name' => 'Proyek Kembali']));
     }
 
-    public function test_br31_unknown_and_ambiguous_labels_do_not_get_guessed(): void
+    public function test_br31_unknown_and_ambiguous_labels_remain_visible_without_guessing(): void
     {
         $branch = $this->branch('Asal', 'ASL', 'sheet-asal');
         $otherBranch = $this->branch('Lain', 'LAIN', 'sheet-lain');
@@ -176,8 +175,8 @@ class SheetProjectOwnershipTest extends TestCase
         LeadMaster::create(['branch_id' => $otherBranch->id, 'project_name' => 'Nama Sama', 'is_active' => true]);
         $service = app(SheetProjectOwnershipService::class);
 
-        $this->assertFalse($service->allowsOperationalRow($branch, 'unmapped', ['project_name' => 'Tidak Terdaftar']));
-        $this->assertFalse($service->allowsOperationalRow($branch, 'foreign', ['project_name' => 'Nama Sama']));
+        $this->assertTrue($service->allowsOperationalRow($branch, 'unmapped', ['project_name' => 'Tidak Terdaftar']));
+        $this->assertTrue($service->allowsOperationalRow($branch, 'foreign', ['project_name' => 'Nama Sama']));
     }
 
     public function test_br31_database_sheet_reads_use_current_project_ownership_not_stale_status(): void
@@ -202,7 +201,7 @@ class SheetProjectOwnershipTest extends TestCase
         $response->assertOk()->assertJsonCount(1, 'records');
     }
 
-    public function test_br31_database_sheet_and_pipeline_reads_exclude_unmapped_and_foreign_rows(): void
+    public function test_br31_database_sheet_keeps_unmapped_and_foreign_rows_visible_without_transfer(): void
     {
         $branch = $this->branch('Asal', 'ASL', 'sheet-asal');
         $foreignBranch = $this->branch('Lain', 'LAIN', 'sheet-lain');
@@ -233,7 +232,7 @@ class SheetProjectOwnershipTest extends TestCase
         $user = User::factory()->create(['role_id' => Role::query()->where('slug', 'superadmin')->value('id'), 'password_changed_at' => now()]);
         $response = $this->actingAs($user)->getJson(route('database.sheet', ['branchId' => $branch->id, 'sheetName' => 'data_konsumen']));
 
-        $response->assertOk()->assertJsonCount(0, 'records');
+        $response->assertOk()->assertJsonCount(2, 'records');
     }
 
     private function branch(string $name, string $code, string $sheetId): Branch

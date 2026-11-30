@@ -369,31 +369,45 @@ final class ProjectTransferService
         if (! Schema::hasTable($table) || ! Schema::hasColumn($table, $column)) {
             return;
         }
-        $query = DB::table($table)->whereIn($column, $projectIds);
-        $allRows = $query->lockForUpdate()->get();
-        if ($validateBranch && Schema::hasColumn($table, 'branch_id') && $allRows->contains(fn ($row): bool => ! $batch->items()->where('table_name', $table)->where('row_id', (int) $row->id)->exists() && ($row->branch_id === null || (int) $row->branch_id !== $sourceBranchId))) {
-            throw ValidationException::withMessages(['transfer' => "Data {$table} memiliki branch_id yang tidak sesuai cabang asal."]);
-        }
-        $rows = Schema::hasColumn($table, 'branch_id')
-            ? $allRows->filter(fn ($row): bool => (int) $row->branch_id === $sourceBranchId || $batch->items()->where('table_name', $table)->where('row_id', (int) $row->id)->exists())
-            : $allRows;
-        foreach ($rows as $row) {
+
+        $allRows = DB::table($table)->whereIn($column, $projectIds)->lockForUpdate()->get();
+        $snapshotted = $this->snapshottedRowIds($batch, $table);
+        $pending = [];
+        $updates = [];
+
+        foreach ($allRows as $row) {
+            $rowId = (int) $row->id;
             $values = (array) $row;
+            if ($validateBranch && Schema::hasColumn($table, 'branch_id') && ! isset($snapshotted[$rowId]) && ($row->branch_id === null || (int) $row->branch_id !== $sourceBranchId)) {
+                throw ValidationException::withMessages(['transfer' => "Data {$table} memiliki branch_id yang tidak sesuai cabang asal."]);
+            }
+            if (isset($snapshotted[$rowId]) || (Schema::hasColumn($table, 'branch_id') && (int) $row->branch_id !== $sourceBranchId)) {
+                continue;
+            }
+
+            $rowUpdates = [];
             if (array_key_exists('branch_id', $values)) {
-                if ($batch->items()->where('table_name', $table)->where('row_id', (int) $row->id)->exists()) {
-                    continue;
-                }
-                $updates = ['branch_id' => $targetBranchId];
+                $rowUpdates['branch_id'] = $targetBranchId;
                 if ($table === 'organization_assignments' && Schema::hasColumn($table, 'organization_unit_id') && Schema::hasTable('organization_units')) {
-                    $updates['organization_unit_id'] = DB::table('organization_units')->where('branch_id', $targetBranchId)->value('id');
+                    $rowUpdates['organization_unit_id'] = DB::table('organization_units')->where('branch_id', $targetBranchId)->value('id');
                 }
                 if (array_key_exists('updated_at', $values)) {
-                    $updates['updated_at'] = now();
+                    $rowUpdates['updated_at'] = now()->toDateTimeString();
                 }
-                $this->snapshotAndUpdate($batch, $table, (int) $row->id, $values, $updates);
-            } elseif (! $batch->items()->where('table_name', $table)->where('row_id', (int) $row->id)->exists()) {
-                $this->snapshot($batch, $table, (int) $row->id, $values);
             }
+            $pending[] = [
+                'row_id' => $rowId,
+                'old_values' => $values,
+                'new_values' => array_replace($values, $rowUpdates),
+            ];
+            if ($rowUpdates !== []) {
+                $updates[$rowId] = $rowUpdates;
+            }
+        }
+
+        $this->snapshotBatch($batch, $table, $pending);
+        foreach ($updates as $rowId => $rowUpdates) {
+            DB::table($table)->where('id', $rowId)->update($rowUpdates);
         }
     }
 
@@ -404,26 +418,35 @@ final class ProjectTransferService
             if (! Schema::hasTable($table) || ! Schema::hasColumn($table, 'sales_lead_id')) {
                 continue;
             }
-            $query = DB::table($table)->whereIn('sales_lead_id', $leadIds);
-            foreach ($query->lockForUpdate()->get() as $row) {
+
+            $snapshotted = $this->snapshottedRowIds($batch, $table);
+            $pending = [];
+            $updates = [];
+            foreach (DB::table($table)->whereIn('sales_lead_id', $leadIds)->lockForUpdate()->get() as $row) {
+                $rowId = (int) $row->id;
+                if (isset($snapshotted[$rowId])) {
+                    continue;
+                }
                 $values = (array) $row;
                 if (array_key_exists('branch_id', $values)) {
-                    if ($batch->items()->where('table_name', $table)->where('row_id', (int) $row->id)->exists()) {
-                        continue;
-                    }
                     if ($validateBranch && ($row->branch_id === null || (int) $row->branch_id !== $sourceBranchId)) {
                         throw ValidationException::withMessages(['transfer' => "Data {$table} memiliki branch_id yang tidak sesuai cabang asal."]);
                     }
-                    $updates = ['branch_id' => $targetBranchId];
+                    $updates[$rowId] = ['branch_id' => $targetBranchId];
                     if (array_key_exists('updated_at', $values)) {
-                        $updates['updated_at'] = now();
+                        $updates[$rowId]['updated_at'] = now()->toDateTimeString();
                     }
-                    if (! $batch->items()->where('table_name', $table)->where('row_id', (int) $row->id)->exists()) {
-                        $this->snapshotAndUpdate($batch, $table, (int) $row->id, $values, $updates);
-                    }
-                } elseif (! $batch->items()->where('table_name', $table)->where('row_id', (int) $row->id)->exists()) {
-                    $this->snapshot($batch, $table, (int) $row->id, $values);
                 }
+                $pending[] = [
+                    'row_id' => $rowId,
+                    'old_values' => $values,
+                    'new_values' => array_replace($values, $updates[$rowId] ?? []),
+                ];
+            }
+
+            $this->snapshotBatch($batch, $table, $pending);
+            foreach ($updates as $rowId => $rowUpdates) {
+                DB::table($table)->where('id', $rowId)->update($rowUpdates);
             }
         }
     }
@@ -617,6 +640,29 @@ final class ProjectTransferService
         $item->update(['new_values' => (array) DB::table($table)->where('id', $id)->first()]);
     }
 
+    /** @param list<array{row_id: int, old_values: array<string, mixed>, new_values: array<string, mixed>}> $pending */
+    private function snapshotBatch(ProjectTransferBatch $batch, string $table, array $pending): void
+    {
+        if ($pending === []) {
+            return;
+        }
+
+        $timestamp = now();
+        foreach (array_chunk($pending, 500) as $chunk) {
+            ProjectTransferItem::query()->insert(array_map(fn (array $item): array => [
+                'batch_id' => $batch->id,
+                'table_name' => $table,
+                'row_id' => $item['row_id'],
+                'old_values' => json_encode($item['old_values'], JSON_THROW_ON_ERROR),
+                'new_values' => json_encode($item['new_values'], JSON_THROW_ON_ERROR),
+                'was_created' => false,
+                'old_updated_at' => $item['old_values']['updated_at'] ?? null,
+                'created_at' => $timestamp,
+                'updated_at' => $timestamp,
+            ], $chunk));
+        }
+    }
+
     private function snapshot(ProjectTransferBatch $batch, string $table, int $id, array $old): ProjectTransferItem
     {
         return ProjectTransferItem::query()->create([
@@ -628,6 +674,16 @@ final class ProjectTransferService
             'was_created' => false,
             'old_updated_at' => $old['updated_at'] ?? null,
         ]);
+    }
+
+    /** @return array<int, true> */
+    private function snapshottedRowIds(ProjectTransferBatch $batch, string $table): array
+    {
+        return $batch->items()
+            ->where('table_name', $table)
+            ->pluck('row_id')
+            ->mapWithKeys(fn ($rowId): array => [(int) $rowId => true])
+            ->all();
     }
 
     private function assertMapping(int $sourceBranchId, array $projectIds, array $mapping): void

@@ -101,6 +101,10 @@ class AccountAuditService
             'login_success' => "Akun {$target->name} berhasil masuk",
             'password_reset_completed' => "Reset kata sandi {$target->name} selesai",
             'password_changed' => "Kata sandi {$target->name} diubah",
+            'user_created' => "Akun {$target->name} dibuat",
+            'user_directly_activated' => "Akun {$target->name} diaktifkan langsung",
+            'user_access_reset' => "Akses akun {$target->name} direset",
+            'user_access_reset_bulk' => "Akses akun {$target->name} direset secara massal",
             default => "Peristiwa akun {$target->name}: {$event}",
         };
     }

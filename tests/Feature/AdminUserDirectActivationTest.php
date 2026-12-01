@@ -171,7 +171,7 @@ class AdminUserDirectActivationTest extends TestCase
         $this->assertFalse(UserInvitation::where('user_id', $user->id)->exists());
         Notification::assertNothingSent();
         $this->assertDatabaseMissing('sessions', ['id' => 'reset-direct-session']);
-        $this->assertDatabaseHas('activity_log', ['subject_id' => $user->id, 'event' => 'user_access_reset']);
+        $this->assertDatabaseHas('activity_log', ['subject_id' => $user->id, 'event' => 'user_access_reset', 'description' => 'Akses akun '.$user->name.' direset']);
 
         $this->get(route('admin-users.show', $user))
             ->assertSee($temporaryPassword)

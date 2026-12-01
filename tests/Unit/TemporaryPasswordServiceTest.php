@@ -7,10 +7,17 @@ use PHPUnit\Framework\TestCase;
 
 class TemporaryPasswordServiceTest extends TestCase
 {
-    public function test_br71_generates_fruit_password_with_four_digits(): void
+    public function test_br71_generates_fruit_password_from_at_least_thirty_fruits_with_zero_padded_four_digits(): void
     {
-        $password = (new TemporaryPasswordService)->generate();
+        $service = new TemporaryPasswordService;
+        $passwords = array_map(fn (): string => $service->generate(), range(1, 200));
 
-        $this->assertMatchesRegularExpression('/^[A-Z][a-z]+\d{4}$/', $password);
+        foreach ($passwords as $password) {
+            $this->assertMatchesRegularExpression('/^[A-Z][a-z]+\d{4}$/', $password);
+        }
+
+        $fruits = (new \ReflectionClass(TemporaryPasswordService::class))->getConstant('FRUITS');
+        $this->assertIsArray($fruits);
+        $this->assertGreaterThanOrEqual(30, count($fruits));
     }
 }

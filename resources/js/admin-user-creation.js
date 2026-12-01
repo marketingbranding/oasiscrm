@@ -238,8 +238,8 @@ export default function registerAdminUserCreation(Alpine) {
                     this.errorSummary = 'Pilih cabang utama untuk penempatan organisasi.';
                     return false;
                 }
-                if (this.requiresProjects && this.additionalProjectIds.length === 0 && !this.primaryProjectId) {
-                    this.errorSummary = 'Sales harus memiliki minimal satu proyek aktif.';
+                if (this.requiresProjects && !this.primaryProjectId) {
+                    this.errorSummary = 'Pilih proyek utama untuk user Sales.';
                     return false;
                 }
                 if (this.roleSlug === 'sales' && !this.coordinatorId) {

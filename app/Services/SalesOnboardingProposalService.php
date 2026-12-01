@@ -255,7 +255,13 @@ class SalesOnboardingProposalService
             'subject_type' => SalesOnboardingProposal::class,
             'subject_id' => $proposal->id,
             'event' => $event,
-            'description' => "Proposal onboarding Sales {$proposal->email}: {$event}",
+            'description' => match ($event) {
+                'sales_onboarding_proposed' => "Proposal onboarding Sales diajukan: {$proposal->email}",
+                'sales_onboarding_approved' => "Proposal onboarding Sales disetujui: {$proposal->email}",
+                'sales_onboarding_rejected' => "Proposal onboarding Sales ditolak: {$proposal->email}",
+                'sales_onboarding_cancelled' => "Proposal onboarding Sales dibatalkan: {$proposal->email}",
+                default => "Aktivitas proposal onboarding Sales: {$proposal->email}",
+            },
             'properties' => $properties,
         ]);
     }

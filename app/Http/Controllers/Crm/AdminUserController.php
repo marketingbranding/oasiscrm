@@ -27,6 +27,7 @@ use App\Services\UserAdministrationService;
 use App\Services\UserInvitationService;
 use App\Services\UserLifecycleService;
 use App\Services\UserProvisioningService;
+use App\Services\WorkspaceAccessService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -51,6 +52,7 @@ class AdminUserController extends Controller
         private readonly UserLifecycleService $lifecycle,
         private readonly OptimisticLockService $locks,
         private readonly AccountAuditService $audit,
+        private readonly WorkspaceAccessService $workspace,
     ) {}
 
     public function index(AdminUserFilterRequest $request): View
@@ -81,7 +83,14 @@ class AdminUserController extends Controller
             ->orderBy($filters['sort'] ?? 'name', $filters['direction'] ?? 'asc')
             ->paginate(20)->withQueryString();
 
-        return view('crm.admin-users.index', array_merge($this->options($request->user()), compact('users', 'filters')));
+        $pendingProposalCount = $request->user()->hasPermission('users.approve_sales')
+            ? SalesOnboardingProposal::query()
+                ->whereIn('branch_id', $this->workspace->accessibleBranchIds($request->user()))
+                ->where('status', SalesOnboardingProposal::STATUS_PENDING)
+                ->count()
+            : 0;
+
+        return view('crm.admin-users.index', array_merge($this->options($request->user()), compact('users', 'filters', 'pendingProposalCount')));
     }
 
     public function create(Request $request): View
@@ -116,7 +125,7 @@ class AdminUserController extends Controller
                 'coordinator_user_id' => $data['coordinator_user_id'],
             ], $actor);
 
-            return redirect()->route('admin-users.index')->with('success', 'Pengajuan onboarding Sales berhasil dikirim untuk persetujuan Superadmin.');
+            return redirect()->route('admin-users.sales-proposals.index', ['tab' => 'mine'])->with('success', 'Pengajuan onboarding Sales berhasil dikirim untuk persetujuan Superadmin.');
         }
         $branchIds = $this->branchIds($data);
         $projectIds = $this->projectIds($data);

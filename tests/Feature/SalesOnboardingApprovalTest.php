@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Enums\AccountStatus;
 use App\Models\Branch;
 use App\Models\LeadMaster;
+use App\Models\Permission;
 use App\Models\Role;
 use App\Models\SalesOnboardingProposal;
 use App\Models\User;
@@ -30,7 +31,8 @@ class SalesOnboardingApprovalTest extends TestCase
             'email' => 'proposed.sales@example.test',
         ]);
 
-        $response->assertRedirect(route('admin-users.index'));
+        $response->assertRedirect(route('admin-users.sales-proposals.index', ['tab' => 'mine']))
+            ->assertSessionHas('success');
         $proposal = SalesOnboardingProposal::where('email', 'proposed.sales@example.test')->firstOrFail();
 
         $this->assertSame(SalesOnboardingProposal::STATUS_PENDING, $proposal->status);
@@ -47,7 +49,7 @@ class SalesOnboardingApprovalTest extends TestCase
         $this->actingAs($admin)->get(route('admin-users.create'))
             ->assertOk()
             ->assertSee('Identitas &amp; Peran', false)
-            ->assertSee('Ajukan ke Superadmin')
+            ->assertSee('Review &amp; Ajukan', false)
             ->assertDontSee('Aktifkan Langsung');
 
         $this->actingAs($admin)->post(route('admin-users.store'), [
@@ -61,7 +63,8 @@ class SalesOnboardingApprovalTest extends TestCase
             'coordinator_user_id' => $coordinator->id,
             'provisioning_mode' => 'invitation',
             'submit_action' => 'send',
-        ])->assertRedirect(route('admin-users.index'));
+        ])->assertRedirect(route('admin-users.sales-proposals.index', ['tab' => 'mine']))
+            ->assertSessionHas('success');
 
         $this->assertDatabaseHas('sales_onboarding_proposals', [
             'email' => 'wizard.sales@example.test',
@@ -102,10 +105,164 @@ class SalesOnboardingApprovalTest extends TestCase
         $this->actingAs($admin)->post(route('admin-users.store'), [
             ...$payload,
             'name' => 'Resubmitted Sales',
-        ])->assertRedirect(route('admin-users.index'));
+        ])->assertRedirect(route('admin-users.sales-proposals.index', ['tab' => 'mine']))
+            ->assertSessionHas('success');
 
         $this->assertSame(1, SalesOnboardingProposal::where('email', $payload['email'])->where('status', SalesOnboardingProposal::STATUS_REJECTED)->count());
         $this->assertSame(1, SalesOnboardingProposal::where('email', $payload['email'])->where('status', SalesOnboardingProposal::STATUS_PENDING)->count());
+    }
+
+    public function test_br71_approver_pending_tab_excludes_decided_proposals_and_exposes_pending_count(): void
+    {
+        [$admin, $branch, $project, $coordinator] = $this->proposalContext();
+        $this->actingAs($admin)->post(route('admin-users.sales-proposals.store'), [
+            ...$this->proposalPayload($branch, $project, $coordinator),
+            'email' => 'pending-visible@example.test',
+        ])->assertRedirect();
+        $pending = SalesOnboardingProposal::query()->where('email', 'pending-visible@example.test')->firstOrFail();
+        $this->actingAs($this->user('superadmin', null, 'Pending Isolation Superadmin'))
+            ->post(route('admin-users.sales-proposals.reject', $pending), [
+                'decision_token' => $pending->decision_token,
+                'reason' => 'Data belum lengkap untuk diproses.',
+            ])->assertRedirect();
+
+        $this->actingAs($admin)->post(route('admin-users.sales-proposals.store'), [
+            ...$this->proposalPayload($branch, $project, $coordinator),
+            'email' => 'pending-still-visible@example.test',
+        ])->assertRedirect();
+        $approver = $this->user('superadmin', null, 'Pending Isolation Viewer');
+
+        $this->actingAs($approver)->get(route('admin-users.sales-proposals.index', ['tab' => 'pending']))
+            ->assertOk()
+            ->assertSee('pending-still-visible@example.test')
+            ->assertDontSee('pending-visible@example.test')
+            ->assertViewHas('pendingCount', 1);
+    }
+
+    public function test_br71_approver_scope_excludes_foreign_branch_and_pending_badge(): void
+    {
+        [$admin, $branch, $project, $coordinator] = $this->proposalContext();
+        $this->actingAs($admin)->post(route('admin-users.sales-proposals.store'), [
+            ...$this->proposalPayload($branch, $project, $coordinator),
+            'email' => 'local-scope.sales@example.test',
+        ])->assertRedirect();
+
+        $foreignBranch = $this->branch('FOREIGN');
+        $foreignProject = $this->project($foreignBranch, 'Foreign Project');
+        $foreignCoordinator = $this->user('sales_coordinator', $foreignBranch, 'Foreign Coordinator');
+        SalesOnboardingProposal::create([
+            ...$this->proposalPayload($foreignBranch, $foreignProject, $foreignCoordinator),
+            'email' => 'foreign-scope.sales@example.test',
+            'submitted_by' => $admin->id,
+            'submitted_scope' => ['branch_id' => $foreignBranch->id],
+            'submitted_at' => now(),
+        ]);
+
+        $approver = $this->user('branch_manager', $branch, 'Scoped Approver');
+        $approver->role->permissions()->attach(Permission::where('slug', 'users.approve_sales')->value('id'));
+        $approver->branches()->sync([$branch->id => ['is_current' => true, 'can_view' => true]]);
+
+        $this->actingAs($approver)->get(route('admin-users.sales-proposals.index', ['tab' => 'pending']))
+            ->assertSee('local-scope.sales@example.test')
+            ->assertDontSee('foreign-scope.sales@example.test')
+            ->assertViewHas('pendingCount', 1);
+        $this->actingAs($approver)->get(route('admin-users.sales-proposals.index', ['tab' => 'history']))
+            ->assertViewHas('pendingCount', 1);
+        $this->actingAs($approver)->get(route('admin-users.sales-proposals.index', ['tab' => 'pending', 'branch_id' => $foreignBranch->id]))
+            ->assertNotFound();
+    }
+
+    public function test_br71_approver_without_submit_permission_cannot_use_mine_tab(): void
+    {
+        [$admin, $branch] = $this->proposalContext();
+        $approver = $this->user('branch_manager', $branch, 'Approver Without Submit');
+        $approver->role->permissions()->attach(Permission::where('slug', 'users.approve_sales')->value('id'));
+        $approver->branches()->sync([$branch->id => ['is_current' => true, 'can_view' => true]]);
+
+        $this->actingAs($approver)->get(route('admin-users.sales-proposals.index', ['tab' => 'mine']))
+            ->assertOk()
+            ->assertViewHas('tab', 'pending')
+            ->assertViewHas('mine', false);
+    }
+
+    public function test_br71_users_create_only_pusat_does_not_see_sales_proposal_controls(): void
+    {
+        $pusat = $this->user('pusat', null, 'Pusat User Creation');
+
+        $this->actingAs($pusat)->get(route('admin-users.index'))
+            ->assertOk()
+            ->assertSee('>+ TAMBAH<', false)
+            ->assertDontSee('PROPOSAL SALES')
+            ->assertDontSee('PENGAJUAN SAYA')
+            ->assertDontSee('+ AJUKAN SALES');
+    }
+
+    public function test_br71_approver_proposal_view_renders_summary_columns(): void
+    {
+        [$admin, $branch, $project, $coordinator] = $this->proposalContext();
+        $this->actingAs($admin)->post(route('admin-users.sales-proposals.store'), [
+            ...$this->proposalPayload($branch, $project, $coordinator),
+            'email' => 'summary.sales@example.test',
+        ])->assertRedirect();
+
+        $this->actingAs($this->user('superadmin', null, 'Summary Superadmin'))
+            ->get(route('admin-users.sales-proposals.index', ['tab' => 'pending']))
+            ->assertOk()
+            ->assertSee('Nama')
+            ->assertSee('Email')
+            ->assertSee('KC/KCP')
+            ->assertSee('Proyek')
+            ->assertSee('Koordinator')
+            ->assertSee('Pengaju')
+            ->assertSee('Diajukan')
+            ->assertSee('Nama:')
+            ->assertSee('Email:');
+    }
+
+    public function test_br71_sales_proposal_requires_primary_project(): void
+    {
+        [$admin, $branch, $project, $coordinator] = $this->proposalContext();
+
+        $this->actingAs($admin)->post(route('admin-users.store'), [
+            ...$this->proposalPayload($branch, $project, $coordinator),
+            'email' => 'missing-primary-project@example.test',
+            'primary_project_id' => null,
+            'project_id' => null,
+            'assigned_project_ids' => [],
+        ])->assertSessionHasErrors('primary_project_id');
+
+        $this->assertDatabaseMissing('sales_onboarding_proposals', ['email' => 'missing-primary-project@example.test']);
+    }
+
+    public function test_br71_rejected_proposal_shows_reason_and_resubmit_action_only_to_submitter(): void
+    {
+        [$admin, $branch, $project, $coordinator] = $this->proposalContext();
+        $this->actingAs($admin)->post(route('admin-users.sales-proposals.store'), [
+            ...$this->proposalPayload($branch, $project, $coordinator),
+            'email' => 'rejected-reason@example.test',
+        ])->assertRedirect();
+        $proposal = SalesOnboardingProposal::query()->where('email', 'rejected-reason@example.test')->firstOrFail();
+        $this->actingAs($this->user('superadmin', null, 'Reason Superadmin'))
+            ->post(route('admin-users.sales-proposals.reject', $proposal), [
+                'decision_token' => $proposal->decision_token,
+                'reason' => 'Nomor telepon perlu diperbaiki.',
+            ])->assertRedirect();
+
+        $this->actingAs($admin)->get(route('admin-users.sales-proposals.index', ['tab' => 'mine']))
+            ->assertSee('Nomor telepon perlu diperbaiki.')
+            ->assertSee('Perbaiki &amp; Ajukan Ulang', false)
+            ->assertDontSee('Salin password');
+    }
+
+    public function test_br71_proposal_wizard_uses_compact_review_and_password_after_approval_copy(): void
+    {
+        [$admin] = $this->proposalContext();
+
+        $this->actingAs($admin)->get(route('admin-users.create'))
+            ->assertSee('Review &amp; Ajukan', false)
+            ->assertSee('password awal akan tampil satu kali', false)
+            ->assertSee('Proyek utama', false)
+            ->assertSee('required', false);
     }
 
     public function test_br71_sales_proposal_list_has_tabs_scope_and_approval_confirmation_contract(): void
@@ -118,7 +275,7 @@ class SalesOnboardingApprovalTest extends TestCase
 
         $this->actingAs($admin)->get(route('admin-users.sales-proposals.index', ['tab' => 'pending']))
             ->assertOk()
-            ->assertSee('Pengajuan Saya')
+            ->assertSee('PENGAJUAN SAYA')
             ->assertSee('Menunggu')
             ->assertSee('Batalkan Pengajuan');
 
@@ -430,6 +587,10 @@ class SalesOnboardingApprovalTest extends TestCase
         $temporaryPassword = $response->getSession()->get('temporary_password_reset.password');
         $this->assertIsString($temporaryPassword);
         $this->assertMatchesRegularExpression('/^[A-Z][a-z]+\d{4}$/', $temporaryPassword);
+        $this->assertSame('628123456789', $response->getSession()->get('temporary_password_reset.phone'));
+        $this->actingAs($superadmin)->get(route('admin-users.sales-proposals.index'))
+            ->assertSee('https://wa.me/628123456789', false)
+            ->assertDontSee('?text=', false);
         $this->assertTrue(Hash::check($temporaryPassword, $user->password));
         $this->assertTrue($user->branches()->whereKey($branch->id)->exists());
         $this->assertTrue($user->assignedProjects()->whereKey($project->id)->wherePivot('is_primary', true)->wherePivot('is_active', true)->exists());
@@ -445,6 +606,26 @@ class SalesOnboardingApprovalTest extends TestCase
         ]);
         $this->assertStringNotContainsString($temporaryPassword, $user->activityLogs()->get()->toJson());
         $this->assertStringNotContainsString($temporaryPassword, $proposal->toJson());
+    }
+
+    public function test_br71_approval_without_phone_renders_copy_only_password_state(): void
+    {
+        [$admin, $branch, $project, $coordinator] = $this->proposalContext();
+        $this->actingAs($admin)->post(route('admin-users.sales-proposals.store'), [
+            ...$this->proposalPayload($branch, $project, $coordinator),
+            'email' => 'no-phone.sales@example.test',
+            'phone' => null,
+        ])->assertRedirect();
+        $proposal = SalesOnboardingProposal::firstOrFail();
+
+        $superadmin = $this->user('superadmin', null, 'No Phone Superadmin');
+        $this->actingAs($superadmin)->post(route('admin-users.sales-proposals.approve', $proposal), [
+            'decision_token' => $proposal->decision_token,
+        ])->assertRedirect();
+
+        $this->actingAs($superadmin)->get(route('admin-users.sales-proposals.index'))
+            ->assertDontSee('href="https://wa.me/', false)
+            ->assertSee('Salin password');
     }
 
     public function test_br71_approval_is_idempotent_and_replays_existing_account_without_new_password(): void
@@ -486,6 +667,43 @@ class SalesOnboardingApprovalTest extends TestCase
             ->assertSessionHasErrors('reason');
 
         $this->assertSame(SalesOnboardingProposal::STATUS_PENDING, $proposal->fresh()->status);
+    }
+
+    public function test_br71_onboarding_activity_labels_are_indonesian(): void
+    {
+        [$admin, $branch, $project, $coordinator] = $this->proposalContext();
+        $this->actingAs($admin)->post(route('admin-users.sales-proposals.store'), [
+            ...$this->proposalPayload($branch, $project, $coordinator),
+            'email' => 'activity-label.sales@example.test',
+        ])->assertRedirect();
+        $proposal = SalesOnboardingProposal::query()->where('email', 'activity-label.sales@example.test')->firstOrFail();
+        $superadmin = $this->user('superadmin', null, 'Activity Label Superadmin');
+
+        $this->actingAs($superadmin)->post(route('admin-users.sales-proposals.reject', $proposal), [
+            'decision_token' => $proposal->decision_token,
+            'reason' => 'Data proposal perlu dilengkapi.',
+        ])->assertRedirect();
+
+        $this->assertDatabaseHas('activity_log', [
+            'subject_id' => $proposal->id,
+            'event' => 'sales_onboarding_rejected',
+            'description' => 'Proposal onboarding Sales ditolak: activity-label.sales@example.test',
+        ]);
+    }
+
+    public function test_br71_onboarding_proposal_changelog_migration_is_idempotent(): void
+    {
+        $title = 'Onboarding Sales memiliki wizard ringkas dan alur persetujuan yang jelas';
+        DB::table('changelogs')->whereNull('version')->where('title', $title)->delete();
+        $migration = require database_path('migrations/2026_12_01_120000_add_onboarding_proposal_ui_changelog.php');
+
+        $migration->up();
+        $migration->up();
+
+        $this->assertSame(1, DB::table('changelogs')->whereNull('version')->where('title', $title)->count());
+
+        $migration->down();
+        $this->assertSame(0, DB::table('changelogs')->whereNull('version')->where('title', $title)->count());
     }
 
     public function test_br71_proposal_and_decision_notifications_never_include_plaintext_password(): void

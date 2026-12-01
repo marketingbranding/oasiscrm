@@ -22,7 +22,7 @@ class UpdateAppSettingsRequest extends FormRequest
             $settings = [];
         }
 
-        foreach (['lead_stages_v3', 'transaction_events_v3'] as $key) {
+        foreach (['lead_stages_v3', 'transaction_events_v3', 'dana_talangan_primary_source'] as $key) {
             $modeKey = $key.'__mode';
             $branchIdsKey = $key.'__branch_ids';
             if (array_key_exists($modeKey, $settings)) {

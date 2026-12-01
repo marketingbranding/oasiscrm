@@ -8,6 +8,7 @@ use App\Models\Role;
 use App\Models\User;
 use App\Services\AppSettingResolver;
 use App\Services\AppSettingService;
+use App\Support\AppSettingCatalog;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Validation\ValidationException;
@@ -70,6 +71,86 @@ class AppSettingTest extends TestCase
 
         $this->assertSame(['mode' => 'branches', 'branch_ids' => [$branch->id]], app(AppSettingResolver::class)->value('lead_stages_v3'));
         $this->assertDatabaseHas('activity_log', ['event' => 'app_setting_updated']);
+    }
+
+    public function test_br01_to_br04_default_calendar_allows_full_form_save_when_app_settings_is_empty(): void
+    {
+        $superadmin = $this->user('superadmin');
+        $branch = Branch::create(['code' => 'SET', 'name' => 'Settings', 'is_active' => true]);
+
+        $this->assertDatabaseCount('app_settings', 0);
+
+        $this->actingAs($superadmin)->put(route('admin.app-settings.update'), [
+            'settings' => [
+                'consumer_parity__cutover_freshness_hours' => 24,
+                'consumer_parity__parallel_min_days' => 14,
+                'sales_agenda__reminder_lead_minutes' => 15,
+                'sales_agenda__target_minutes' => 480,
+                'sales_agenda__weekday_start_time' => '08:00',
+                'sales_agenda__weekday_end_time' => '17:00',
+                'sales_agenda__weekday_break_start' => '12:00',
+                'sales_agenda__weekday_break_end' => '13:00',
+                'sales_agenda__friday_start_time' => '07:30',
+                'sales_agenda__friday_end_time' => '17:00',
+                'sales_agenda__friday_break_start' => '11:30',
+                'sales_agenda__friday_break_end' => '13:00',
+                'sales_monitoring__stale_lead_days' => 2,
+                'sales_monitoring__daily_plan_cutoff_time' => '10:00',
+                'access_grants__max_days' => 90,
+                'sales_lead__transfer_reasons' => "Tidak dapat dihubungi\nPenyesuaian pembagian tim\nPermintaan konsumen\nLainnya",
+                'sales_lead__gugur_reasons' => "Tidak berminat\nTidak bisa dihubungi\nTidak lolos syarat subsidi\nPindah ke developer lain\nLainnya",
+                'sales_lead__sales_max_edit_stage' => 'utj',
+                'consumer_progress__mundur_reasons' => "Mundur atas permintaan konsumen\nReject SLIK\nReject Bank\nLainnya",
+                'org_hierarchical_monitoring' => '0',
+                'lead_stages_v3__mode' => 'branches',
+                'lead_stages_v3__branch_ids' => [$branch->id],
+                'transaction_events_v3__mode' => 'off',
+                'transaction_events_v3__branch_ids' => [],
+                'dana_talangan_primary_source__mode' => 'off',
+                'dana_talangan_primary_source__branch_ids' => [],
+                'ai__send_names' => '1',
+                'backup__database_retention_days' => 7,
+            ],
+        ])->assertRedirect(route('admin.app-settings.index'));
+
+        $this->assertSame(['mode' => 'branches', 'branch_ids' => [$branch->id]], app(AppSettingResolver::class)->value('lead_stages_v3'));
+        $this->assertDatabaseMissing('app_settings', ['key' => 'sales_agenda.target_minutes']);
+    }
+
+    public function test_br01_to_br04_default_weekday_and_friday_effective_minutes_are_each_480(): void
+    {
+        $defaults = collect(AppSettingCatalog::definitions())
+            ->mapWithKeys(fn (array $definition, string $key): array => [$key => $definition['default']])
+            ->all();
+
+        $this->assertSame([], AppSettingCatalog::calendarValidationErrors($defaults));
+        $this->assertSame(480, $this->effectiveMinutes($defaults, 'weekday'));
+        $this->assertSame(480, $this->effectiveMinutes($defaults, 'friday'));
+    }
+
+    /** @param array<string, mixed> $values */
+    private function effectiveMinutes(array $values, string $day): int
+    {
+        $prefix = $day === 'friday' ? 'sales_agenda.friday_' : 'sales_agenda.weekday_';
+        $minutes = static fn (string $key): int => ((int) substr($values[$prefix.$key], 0, 2) * 60) + (int) substr($values[$prefix.$key], 3, 2);
+
+        return ($minutes('end_time') - $minutes('start_time')) - ($minutes('break_end') - $minutes('break_start'));
+    }
+
+    public function test_br01_to_br04_calendar_error_is_rendered_in_indonesian_form(): void
+    {
+        $superadmin = $this->user('superadmin');
+
+        $this->actingAs($superadmin)
+            ->from(route('admin.app-settings.index'))
+            ->put(route('admin.app-settings.update'), [
+                'settings' => ['sales_agenda__target_minutes' => 481],
+            ])
+            ->assertRedirect(route('admin.app-settings.index'));
+
+        $this->actingAs($superadmin)
+            ->get(route('admin.app-settings.index'))
+            ->assertSee('Target menit agenda tidak boleh melebihi menit kerja efektif (480 menit).');
     }
 
     public function test_branch_scoped_rollout_requires_active_branch_for_branches_mode(): void

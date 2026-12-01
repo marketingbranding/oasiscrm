@@ -197,6 +197,92 @@ class SalesOnboardingApprovalTest extends TestCase
             ->assertDontSee('+ AJUKAN SALES');
     }
 
+    public function test_br71_superadmin_and_pusat_do_not_see_submitter_controls(): void
+    {
+        foreach (['superadmin', 'pusat'] as $role) {
+            $user = $this->user($role, null, ucfirst($role).' Create User');
+
+            $this->actingAs($user)->get(route('admin-users.index'))
+                ->assertOk()
+                ->assertDontSee('PENGAJUAN SAYA')
+                ->assertDontSee('+ AJUKAN SALES');
+        }
+    }
+
+    public function test_br71_rejected_proposal_does_not_offer_resubmit_when_same_email_is_pending(): void
+    {
+        [$admin, $branch, $project, $coordinator] = $this->proposalContext();
+        $payload = [
+            ...$this->proposalPayload($branch, $project, $coordinator),
+            'email' => 'resubmit-pending@example.test',
+        ];
+
+        $this->actingAs($admin)->post(route('admin-users.sales-proposals.store'), $payload)->assertRedirect();
+        $rejected = SalesOnboardingProposal::query()->firstOrFail();
+        $rejected->update([
+            'status' => SalesOnboardingProposal::STATUS_REJECTED,
+            'decided_by' => $this->user('superadmin', null, 'Resubmit Pending Decider')->id,
+            'decided_at' => now(),
+            'decision_reason' => 'Data perlu diperbaiki.',
+        ]);
+        SalesOnboardingProposal::create($payload + [
+            'submitted_by' => $admin->id,
+            'submitted_scope' => ['branch_id' => $branch->id],
+            'submitted_at' => now(),
+        ]);
+
+        $this->actingAs($admin)->get(route('admin-users.sales-proposals.index', ['tab' => 'mine']))
+            ->assertOk()
+            ->assertSee('Data perlu diperbaiki.')
+            ->assertDontSee('Perbaiki &amp; Ajukan Ulang', false);
+    }
+
+    public function test_br71_history_shows_decider_decision_date_and_reason(): void
+    {
+        [$admin, $branch, $project, $coordinator] = $this->proposalContext();
+        $this->actingAs($admin)->post(route('admin-users.sales-proposals.store'), [
+            ...$this->proposalPayload($branch, $project, $coordinator),
+            'email' => 'history-fields@example.test',
+        ])->assertRedirect();
+        $proposal = SalesOnboardingProposal::query()->firstOrFail();
+        $decider = $this->user('superadmin', null, 'History Decider');
+
+        $this->actingAs($decider)->post(route('admin-users.sales-proposals.reject', $proposal), [
+            'decision_token' => $proposal->decision_token,
+            'reason' => 'Alasan riwayat cukup.',
+        ])->assertRedirect();
+
+        $this->actingAs($decider)->get(route('admin-users.sales-proposals.index', ['tab' => 'history']))
+            ->assertOk()
+            ->assertSee('Diputuskan oleh')
+            ->assertSee('Tanggal keputusan')
+            ->assertSee('Alasan')
+            ->assertSee('History Decider')
+            ->assertSee('Alasan riwayat cukup.');
+    }
+
+    public function test_br71_approved_sales_whatsapp_contains_app_url_credentials_expiry_and_password_reminder(): void
+    {
+        [$admin, $branch, $project, $coordinator] = $this->proposalContext();
+        $this->actingAs($admin)->post(route('admin-users.sales-proposals.store'), [
+            ...$this->proposalPayload($branch, $project, $coordinator),
+            'email' => 'whatsapp-fields@example.test',
+        ])->assertRedirect();
+        $proposal = SalesOnboardingProposal::query()->firstOrFail();
+        $decider = $this->user('superadmin', null, 'WhatsApp Decider');
+
+        $this->actingAs($decider)->post(route('admin-users.sales-proposals.approve', $proposal), [
+            'decision_token' => $proposal->decision_token,
+        ])->assertRedirect();
+
+        $this->actingAs($decider)->get(route('admin-users.sales-proposals.index'))
+            ->assertOk()
+            ->assertSee(config('app.url'))
+            ->assertSee('whatsapp-fields@example.test')
+            ->assertSee('Password awal')
+            ->assertSee('wajib mengganti password');
+    }
+
     public function test_br71_approver_proposal_view_renders_summary_columns(): void
     {
         [$admin, $branch, $project, $coordinator] = $this->proposalContext();
@@ -590,7 +676,9 @@ class SalesOnboardingApprovalTest extends TestCase
         $this->assertSame('628123456789', $response->getSession()->get('temporary_password_reset.phone'));
         $this->actingAs($superadmin)->get(route('admin-users.sales-proposals.index'))
             ->assertSee('https://wa.me/628123456789', false)
-            ->assertDontSee('?text=', false);
+            ->assertSee('?text=', false)
+            ->assertSee('approved.sales@example.test', false)
+            ->assertSee('wajib mengganti password saat login pertama.', false);
         $this->assertTrue(Hash::check($temporaryPassword, $user->password));
         $this->assertTrue($user->branches()->whereKey($branch->id)->exists());
         $this->assertTrue($user->assignedProjects()->whereKey($project->id)->wherePivot('is_primary', true)->wherePivot('is_active', true)->exists());

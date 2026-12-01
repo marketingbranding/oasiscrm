@@ -99,6 +99,7 @@
                                         <x-crm.nav-icon :name="$child['icon']" class="size-[18px]" />
                                          <span class="crm-sidebar-label flex-1">{{ $child['label'] }}</span>
                                          @if($child['maintenance'])<span class="crm-sidebar-label border border-black bg-[var(--oasis-yellow)] px-1 font-[Helvetica] text-[9px] font-bold uppercase">Maintenance</span>@endif
+                                         @if(($child['badge'] ?? 0) > 0)<span class="crm-sidebar-label border border-black bg-[#c0392b] px-1 font-[Helvetica] text-[9px] font-bold text-white" aria-label="{{ $child['badge'] }} proposal menunggu">{{ $child['badge'] }}</span>@endif
                                      </a>
                                 @endforeach
                             </div>

@@ -25,7 +25,7 @@ class SalesOnboardingProposalController extends Controller
     {
         $actor = $request->user();
         $isApprover = $actor->hasPermission('users.approve_sales');
-        $isSubmitter = $actor->hasPermission('users.propose_sales');
+        $isSubmitter = $actor->isAdminCabang() && $actor->hasPermission('users.propose_sales');
         abort_unless($isApprover || $isSubmitter, 403);
 
         $tab = $request->string('tab', $isApprover ? 'pending' : 'mine')->toString();
@@ -61,6 +61,11 @@ class SalesOnboardingProposalController extends Controller
         $pendingCount = $isApprover
             ? (clone $authorizedQuery)->where('status', SalesOnboardingProposal::STATUS_PENDING)->count()
             : 0;
+        $pendingEmails = (clone $authorizedQuery)
+            ->where('status', SalesOnboardingProposal::STATUS_PENDING)
+            ->pluck('email')
+            ->map(fn (string $email): string => mb_strtolower($email))
+            ->all();
         $proposals = $query->paginate(20)->withQueryString();
 
         return view('crm.admin-users.sales-proposals', [
@@ -69,6 +74,7 @@ class SalesOnboardingProposalController extends Controller
             'isApprover' => $isApprover,
             'isSubmitter' => $isSubmitter,
             'pendingCount' => $pendingCount,
+            'pendingEmails' => $pendingEmails,
             'branches' => $isApprover ? $this->workspace->accessibleBranches($actor) : collect(),
             'tab' => $tab,
         ]);
@@ -98,6 +104,9 @@ class SalesOnboardingProposalController extends Controller
                 'password' => $result['temporary_password'],
                 'expires_at' => $result['user']->temporary_password_expires_at?->toIso8601String(),
                 'phone' => $this->phones->normalize($result['user']->phone),
+                'app_url' => config('app.url'),
+                'email' => $result['user']->email,
+                'must_change_password' => true,
             ]);
         }
 

@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Promo;
+use App\Models\SalesOnboardingProposal;
 use App\Models\User;
 use App\Support\FeatureFlag;
 use Illuminate\Support\Facades\Route;
@@ -17,6 +18,12 @@ class NavigationService
     {
         $routeName ??= request()->route()?->getName();
         $isSales = $user->isSales();
+        $pendingProposalCount = $user->hasPermission('users.approve_sales')
+            ? SalesOnboardingProposal::query()
+                ->whereIn('branch_id', app(WorkspaceAccessService::class)->accessibleBranchIds($user))
+                ->where('status', SalesOnboardingProposal::STATUS_PENDING)
+                ->count()
+            : 0;
 
         return collect([
             $this->group('dashboard', 'Dashboard', 'dashboard', [
@@ -92,7 +99,7 @@ class NavigationService
                     ? $this->item('Proyek', 'projects.index', 'project', 'administration', ['projects.*', 'kavlings.*'], $routeName, ['projects', 'kavling'], $moduleMaintenance)
                     : null,
                 ! $isSales && $user->hasPermission('users.view')
-                    ? $this->item('User', 'admin-users.index', 'users', 'administration', ['admin-users.*'], $routeName, 'users', $moduleMaintenance)
+                    ? $this->item('User', 'admin-users.index', 'users', 'administration', ['admin-users.*'], $routeName, 'users', $moduleMaintenance, $pendingProposalCount)
                     : null,
                 ! $isSales && $user->hasPermission('organization.view')
                     ? $this->item('Struktur Organisasi', 'organization.index', 'organization', 'administration', ['organization.*'], $routeName, 'users', $moduleMaintenance)
@@ -146,7 +153,7 @@ class NavigationService
         ];
     }
 
-    private function item(string $label, string $route, string $icon, string $accent, array $activePatterns, ?string $currentRoute, string|array|null $moduleKey, array $moduleMaintenance): ?array
+    private function item(string $label, string $route, string $icon, string $accent, array $activePatterns, ?string $currentRoute, string|array|null $moduleKey, array $moduleMaintenance, int $badge = 0): ?array
     {
         if (! Route::has($route)) {
             if (app()->isProduction()) {
@@ -165,6 +172,7 @@ class NavigationService
             'maintenance' => collect((array) $moduleKey)->contains(fn (string $key) => $moduleMaintenance[$key] ?? false),
             'active_patterns' => $activePatterns,
             'active' => $currentRoute !== null && Str::is($activePatterns, $currentRoute),
+            'badge' => $badge,
         ];
     }
 }

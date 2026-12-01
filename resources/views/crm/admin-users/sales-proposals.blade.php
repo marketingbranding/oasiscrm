@@ -3,6 +3,15 @@
 @section('content')
 @php
     $passwordReset = session('temporary_password_reset');
+    $pendingEmails ??= [];
+    $whatsappMessage = $passwordReset ? implode("\n", [
+        'Akun Sales OASIS',
+        'URL: '.($passwordReset['app_url'] ?? config('app.url')),
+        'Email: '.($passwordReset['email'] ?? '—'),
+        'Password awal: '.($passwordReset['password'] ?? '—'),
+        'Berlaku sampai: '.\Illuminate\Support\Carbon::parse($passwordReset['expires_at'])->format('d/m/Y H:i'),
+        'wajib mengganti password saat login pertama.',
+    ]) : null;
 @endphp
 <div x-data="{ copied: false, approval: null, cancellation: null, copyPassword(password) { navigator.clipboard?.writeText(password).then(() => this.copied = true) } }">
 <x-crm.page-header color="#fcc20f" title="Proposal Onboarding Sales" />
@@ -24,24 +33,24 @@
 @if($passwordReset)
 <x-crm.alert variant="warning" title="Password awal — simpan sekarang" class="mb-4">
     <p>Password hanya ditampilkan sekali. Sampaikan melalui kanal pribadi tepercaya.</p>
-    <div class="mt-2 flex flex-wrap items-center gap-2"><strong class="text-lg tracking-wide">{{ $passwordReset['password'] }}</strong><button type="button" @click="copyPassword(@js($passwordReset['password']))" class="border-2 border-black bg-white px-3 py-1 text-xs font-bold">Salin password</button>@if(filled($passwordReset['phone']))<a target="_blank" rel="noopener" href="https://wa.me/{{ $passwordReset['phone'] }}" class="border-2 border-black bg-[#25d366] px-3 py-1 text-xs font-bold">WhatsApp</a>@endif</div>
-    <p class="mt-1 text-xs">Berlaku sampai {{ \Illuminate\Support\Carbon::parse($passwordReset['expires_at'])->format('d/m/Y H:i') }}. <span x-show="copied">Password tersalin.</span></p>
+    <div class="mt-2 flex flex-wrap items-center gap-2"><strong class="text-lg tracking-wide">{{ $passwordReset['password'] }}</strong><button type="button" @click="copyPassword(@js($passwordReset['password']))" class="border-2 border-black bg-white px-3 py-1 text-xs font-bold">Salin password</button>@if(filled($passwordReset['phone']))<a target="_blank" rel="noopener" href="https://wa.me/{{ $passwordReset['phone'] }}?text={{ rawurlencode($whatsappMessage) }}" class="border-2 border-black bg-[#25d366] px-3 py-1 text-xs font-bold">WhatsApp</a>@endif</div>
+    <p class="mt-1 text-xs">Email: {{ $passwordReset['email'] ?? '—' }}. URL: {{ $passwordReset['app_url'] ?? config('app.url') }}. Berlaku sampai {{ \Illuminate\Support\Carbon::parse($passwordReset['expires_at'])->format('d/m/Y H:i') }}. wajib mengganti password saat login pertama. <span x-show="copied">Password tersalin.</span></p>
 </x-crm.alert>
 @elseif($isApprover)
 <div class="mb-4 border-2 border-black bg-[#fff3b0] px-4 py-3 text-sm">
     Setelah proposal disetujui, password awal tampil satu kali. Gunakan tombol <strong>Salin password</strong> atau sampaikan lewat <strong>WhatsApp (wa.me)</strong>.
 </div>
 @endif
-<div class="crm-table-scroll"><table class="crm-data-table"><thead><tr><th>Nama</th><th>Email</th><th>KC/KCP</th><th>Proyek</th><th>Koordinator</th>@if($isApprover)<th>Pengaju</th><th>Diajukan</th>@endif<th>Status</th><th>Aksi</th></tr></thead><tbody>
+<div class="crm-table-scroll"><table class="crm-data-table"><thead><tr><th>Nama</th><th>Email</th><th>KC/KCP</th><th>Proyek</th><th>Koordinator</th>@if($isApprover)<th>Pengaju</th><th>Diajukan</th>@if($tab === 'history')<th>Diputuskan oleh</th><th>Tanggal keputusan</th><th>Alasan</th>@endif @endif<th>Status</th><th>Aksi</th></tr></thead><tbody>
 @forelse($proposals as $proposal)
-<tr><td>{{ $proposal->name }}</td><td>{{ $proposal->email }}</td><td>{{ $proposal->branch?->name }}</td><td>{{ $proposal->project?->project_name }}</td><td>{{ $proposal->coordinator?->name }}</td>@if($isApprover)<td>{{ $proposal->submitter?->name }}</td><td>{{ $proposal->submitted_at?->format('d/m/Y H:i') }}</td>@endif<td>{{ match($proposal->status) { 'pending' => 'Menunggu', 'approved' => 'Disetujui', 'rejected' => 'Ditolak', 'cancelled' => 'Dibatalkan', default => strtoupper($proposal->status) } }}</td><td>
+<tr><td>{{ $proposal->name }}</td><td>{{ $proposal->email }}</td><td>{{ $proposal->branch?->name }}</td><td>{{ $proposal->project?->project_name }}</td><td>{{ $proposal->coordinator?->name }}</td>@if($isApprover)<td>{{ $proposal->submitter?->name }}</td><td>{{ $proposal->submitted_at?->format('d/m/Y H:i') }}</td>@if($tab === 'history')<td>{{ $proposal->decider?->name ?? '—' }}</td><td>{{ $proposal->decided_at?->format('d/m/Y H:i') ?? '—' }}</td><td>{{ $proposal->decision_reason ?? '—' }}</td>@endif @endif<td>{{ match($proposal->status) { 'pending' => 'Menunggu', 'approved' => 'Disetujui', 'rejected' => 'Ditolak', 'cancelled' => 'Dibatalkan', default => strtoupper($proposal->status) } }}</td><td>
 @if($proposal->status === \App\Models\SalesOnboardingProposal::STATUS_PENDING && $isApprover)
 <form method="POST" action="{{ route('admin-users.sales-proposals.approve', $proposal) }}" class="inline" @submit.prevent="approval = @js(['action' => route('admin-users.sales-proposals.approve', $proposal), 'token' => $proposal->decision_token, 'name' => $proposal->name, 'email' => $proposal->email, 'branch' => $proposal->branch?->name, 'project' => $proposal->project?->project_name, 'coordinator' => $proposal->coordinator?->name]); $dispatch('oasis:modal-open', { name: 'proposal-approval-confirm', trigger: $el })">@csrf<input type="hidden" name="decision_token" value="{{ $proposal->decision_token }}"><button class="font-bold text-[#0000ee] underline">SETUJUI</button></form>
 <form method="POST" action="{{ route('admin-users.sales-proposals.reject', $proposal) }}" class="mt-2 space-y-1">@csrf<input type="hidden" name="decision_token" value="{{ $proposal->decision_token }}"><label class="sr-only" for="reason-{{ $proposal->id }}">Alasan penolakan</label><input id="reason-{{ $proposal->id }}" name="reason" required minlength="10" placeholder="Alasan penolakan (min. 10 karakter)" class="border-2 border-black px-2 py-1 text-xs"><button class="font-bold text-[#c0392b] underline">TOLAK</button></form>
 @elseif($proposal->status === \App\Models\SalesOnboardingProposal::STATUS_PENDING && $isSubmitter && (int) $proposal->submitted_by === (int) auth()->id())
 <form method="POST" action="{{ route('admin-users.sales-proposals.cancel', $proposal) }}" @submit.prevent="cancellation = @js(['action' => route('admin-users.sales-proposals.cancel', $proposal)]); $dispatch('oasis:modal-open', { name: 'proposal-cancellation-confirm', trigger: $el })">@csrf @method('PATCH')<button class="font-bold text-[#c0392b] underline">Batalkan Pengajuan</button></form>
 @elseif($proposal->status === \App\Models\SalesOnboardingProposal::STATUS_REJECTED && $isSubmitter && (int) $proposal->submitted_by === (int) auth()->id())
-<div class="text-xs">Alasan: {{ $proposal->decision_reason }}</div><a href="{{ route('admin-users.create', ['proposal' => $proposal->id]) }}" class="font-bold text-[#0000ee] underline">Perbaiki &amp; Ajukan Ulang</a>
+<div class="text-xs">Alasan: {{ $proposal->decision_reason }}</div>@if(! in_array(mb_strtolower($proposal->email), $pendingEmails, true))<a href="{{ route('admin-users.create', ['proposal' => $proposal->id]) }}" class="font-bold text-[#0000ee] underline">Perbaiki &amp; Ajukan Ulang</a>@endif
 @else —
 @endif
 </td></tr>

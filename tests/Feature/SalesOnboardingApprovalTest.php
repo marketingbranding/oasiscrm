@@ -40,6 +40,20 @@ class SalesOnboardingApprovalTest extends TestCase
         Notification::assertNothingSent();
     }
 
+    public function test_br71_admin_cabang_cannot_tamper_proposal_branch_to_another_visible_branch(): void
+    {
+        [$admin, , , $coordinator] = $this->proposalContext();
+        $foreignBranch = $this->branch('FOREIGN');
+        $foreignProject = $this->project($foreignBranch, 'Foreign Project');
+
+        $this->actingAs($admin)->post(route('admin-users.sales-proposals.store'), [
+            ...$this->proposalPayload($foreignBranch, $foreignProject, $coordinator),
+            'email' => 'tampered-branch@example.test',
+        ])->assertForbidden();
+
+        $this->assertDatabaseCount('sales_onboarding_proposals', 0);
+    }
+
     public function test_admin_cannot_propose_sales_for_another_branch(): void
     {
         [$admin, , , $coordinator] = $this->proposalContext();
@@ -281,7 +295,7 @@ class SalesOnboardingApprovalTest extends TestCase
         app(SalesOnboardingProposalService::class)->approve($proposal, $superadmin, null);
     }
 
-    public function test_superadmin_approval_provisions_sales_with_assignments_and_without_exposing_password(): void
+    public function test_br71_approved_sales_receives_generated_initial_password_once_and_no_plaintext_audit(): void
     {
         Notification::fake();
         [$admin, $branch, $project, $coordinator] = $this->proposalContext();
@@ -305,7 +319,12 @@ class SalesOnboardingApprovalTest extends TestCase
         $this->assertTrue($user->is_active);
         $this->assertTrue($user->must_change_password);
         $this->assertNull($user->password_changed_at);
-        $this->assertTrue(Hash::check('Marison123', $user->password));
+        $this->assertNotNull($user->temporary_password_expires_at);
+        $this->assertEqualsWithDelta(now()->addDay()->timestamp, $user->temporary_password_expires_at->timestamp, 5);
+        $temporaryPassword = $response->getSession()->get('temporary_password_reset.password');
+        $this->assertIsString($temporaryPassword);
+        $this->assertMatchesRegularExpression('/^[A-Z][a-z]+\d{4}$/', $temporaryPassword);
+        $this->assertTrue(Hash::check($temporaryPassword, $user->password));
         $this->assertTrue($user->branches()->whereKey($branch->id)->exists());
         $this->assertTrue($user->assignedProjects()->whereKey($project->id)->wherePivot('is_primary', true)->wherePivot('is_active', true)->exists());
         $this->assertDatabaseHas('sales_coordinator_sales', [
@@ -314,16 +333,112 @@ class SalesOnboardingApprovalTest extends TestCase
             'is_active' => true,
         ]);
         $this->assertDatabaseCount('user_invitations', 0);
-        Notification::assertNothingSent();
-        $this->assertStringNotContainsString('Marison123', $response->getContent());
-        $this->assertStringNotContainsString('Marison123', $user->activityLogs()->get()->toJson());
-        $this->assertStringNotContainsString('Marison123', $proposal->toJson());
-        $this->assertStringNotContainsString('Marison123', file_get_contents(resource_path('views/crm/admin-users/sales-proposals.blade.php')));
+        $this->assertDatabaseHas('user_notifications', [
+            'user_id' => $admin->id,
+            'type' => 'sales_onboarding_approved',
+        ]);
+        $this->assertStringNotContainsString($temporaryPassword, $user->activityLogs()->get()->toJson());
+        $this->assertStringNotContainsString($temporaryPassword, $proposal->toJson());
+    }
+
+    public function test_br71_approval_is_idempotent_and_replays_existing_account_without_new_password(): void
+    {
+        [$admin, $branch, $project, $coordinator] = $this->proposalContext();
+        $this->actingAs($admin)->post(route('admin-users.sales-proposals.store'), [
+            ...$this->proposalPayload($branch, $project, $coordinator),
+            'email' => 'idempotent.sales@example.test',
+        ])->assertRedirect();
+        $proposal = SalesOnboardingProposal::firstOrFail();
+        $superadmin = $this->user('superadmin', null, 'Superadmin');
+        $payload = ['decision_token' => $proposal->decision_token];
+
+        $first = $this->actingAs($superadmin)->post(route('admin-users.sales-proposals.approve', $proposal), $payload)->assertRedirect();
+        $firstPassword = $first->getSession()->get('temporary_password_reset.password');
+        $userId = User::where('email', 'idempotent.sales@example.test')->value('id');
+
+        $second = $this->actingAs($superadmin)->post(route('admin-users.sales-proposals.approve', $proposal), $payload)->assertRedirect();
+
+        $this->assertSame($userId, User::where('email', 'idempotent.sales@example.test')->value('id'));
+        $this->assertNull($second->getSession()->get('temporary_password_reset.password'));
+        $this->assertSame(1, User::where('email', 'idempotent.sales@example.test')->count());
+    }
+
+    public function test_br71_rejection_requires_reason_of_at_least_ten_characters(): void
+    {
+        [$admin, $branch, $project, $coordinator] = $this->proposalContext();
+        $this->actingAs($admin)->post(route('admin-users.sales-proposals.store'), [
+            ...$this->proposalPayload($branch, $project, $coordinator),
+            'email' => 'reject-reason.sales@example.test',
+        ])->assertRedirect();
+        $proposal = SalesOnboardingProposal::firstOrFail();
+
+        $this->actingAs($this->user('superadmin', null, 'Superadmin'))
+            ->post(route('admin-users.sales-proposals.reject', $proposal), [
+                'decision_token' => $proposal->decision_token,
+                'reason' => 'singkat',
+            ])
+            ->assertSessionHasErrors('reason');
+
+        $this->assertSame(SalesOnboardingProposal::STATUS_PENDING, $proposal->fresh()->status);
+    }
+
+    public function test_br71_proposal_and_decision_notifications_never_include_plaintext_password(): void
+    {
+        [$admin, $branch, $project, $coordinator] = $this->proposalContext();
+        $superadmin = $this->user('superadmin', null, 'Superadmin');
+        $this->actingAs($admin)->post(route('admin-users.sales-proposals.store'), [
+            ...$this->proposalPayload($branch, $project, $coordinator),
+            'email' => 'notification.sales@example.test',
+        ])->assertRedirect();
+        $proposal = SalesOnboardingProposal::firstOrFail();
+
+        $response = $this->actingAs($superadmin)->post(route('admin-users.sales-proposals.approve', $proposal), [
+            'decision_token' => $proposal->decision_token,
+        ]);
+        $password = $response->getSession()->get('temporary_password_reset.password');
+
+        $this->assertDatabaseHas('user_notifications', ['user_id' => $superadmin->id, 'type' => 'sales_onboarding_proposed']);
+        $notifications = DB::table('user_notifications')->whereIn('type', ['sales_onboarding_proposed', 'sales_onboarding_approved'])->get()->toJson();
+        $this->assertStringNotContainsString($password, $notifications);
     }
 
     public function test_sales_onboarding_changelog_is_deployed_once(): void
     {
         $this->assertSame(1, DB::table('changelogs')->whereNull('version')->where('title', 'Persetujuan onboarding Sales')->count());
+    }
+
+    public function test_br71_sales_proposal_view_requires_rejection_reason_and_renders_one_time_password_contract(): void
+    {
+        [$admin, $branch, $project, $coordinator] = $this->proposalContext();
+        $superadmin = $this->user('superadmin', null, 'Superadmin');
+
+        $this->actingAs($admin)->post(route('admin-users.sales-proposals.store'), [
+            ...$this->proposalPayload($branch, $project, $coordinator),
+            'email' => 'view-contract.sales@example.test',
+        ])->assertRedirect();
+
+        $this->actingAs($superadmin)->get(route('admin-users.sales-proposals.index'))
+            ->assertSee('name="reason"', false)
+            ->assertSee('minlength="10"', false)
+            ->assertDontSee('Marison123');
+
+        $this->actingAs($superadmin)->get(route('admin-users.index'))
+            ->assertOk();
+    }
+
+    public function test_br71_sales_onboarding_hardening_changelog_is_idempotent_and_reversible(): void
+    {
+        $title = 'Onboarding Sales memakai password awal aman';
+        $migration = require database_path('migrations/2026_12_01_093611_add_sales_onboarding_hardening_changelog.php');
+
+        $migration->up();
+        $migration->up();
+
+        $this->assertSame(1, DB::table('changelogs')->whereNull('version')->where('title', $title)->count());
+
+        $migration->down();
+
+        $this->assertDatabaseMissing('changelogs', ['version' => null, 'title' => $title]);
     }
 
     /** @return array{0: User, 1: Branch, 2: LeadMaster, 3: User} */

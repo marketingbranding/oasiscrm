@@ -178,6 +178,8 @@ class SalesLeadController extends Controller
                     'id_promo' => $result->id_promo,
                     'current_status' => $result->current_status->value,
                     'current_status_label' => $result->current_status->label(),
+                    'lead_stage' => $result->resolveStageV3(),
+                    'lead_stage_label' => $result->stageV3Label(),
                 ],
                 'updated_at' => $this->optimisticLock->token($result),
             ]);

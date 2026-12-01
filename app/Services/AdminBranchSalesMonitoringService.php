@@ -8,6 +8,7 @@ use App\Models\LeadMaster;
 use App\Models\SalesCoordinatorSales;
 use App\Models\SalesLead;
 use App\Models\User;
+use App\Support\FeatureFlag;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -81,7 +82,10 @@ class AdminBranchSalesMonitoringService
             'coordinatorNamesBySalesId' => $team['coordinator_names_by_sales_id'],
             'sourceOptions' => $this->distinctLeadOptions($scope, 'source'),
             'platformOptions' => $this->distinctLeadOptions($scope, 'platform'),
-            'statusOptions' => collect(SalesLeadStatus::cases())->map(fn ($status) => $status->value)->all(),
+            'stageV3Enabled' => FeatureFlag::enabledForBranch('lead_stages_v3', $scope['branch_id']),
+            'statusOptions' => FeatureFlag::enabledForBranch('lead_stages_v3', $scope['branch_id'])
+                ? array_keys(SalesLead::STAGE_V3_LABELS)
+                : collect(SalesLeadStatus::cases())->map(fn ($status) => $status->value)->all(),
             'agendaCategoryOptions' => ContentItem::SALES_ACTIVITY_CATEGORIES,
             'agendaStatusOptions' => ContentItem::STATUSES['agenda'],
             'leads' => $leads,
@@ -146,12 +150,26 @@ class AdminBranchSalesMonitoringService
 
     private function leadQuery(array $scope, array $period, array $salesIds, array $filters, ?int $projectId): Builder
     {
-        return $this->leadAttention->decorate(SalesLead::query()->activeForLeadViews())->where('branch_id', $scope['branch_id'])->whereIn('project_id', $scope['project_ids'])->whereIn('sales_user_id', $salesIds)
+        $includeGugur = ($filters['status'] ?? null) === 'gugur';
+
+        return $this->leadAttention->decorate(SalesLead::query()->when(! $includeGugur, fn (Builder $query) => $query->activeForLeadViews()))->where('branch_id', $scope['branch_id'])->whereIn('project_id', $scope['project_ids'])->whereIn('sales_user_id', $salesIds)
             ->whereDate('lead_date', '>=', $period['from']->toDateString())->whereDate('lead_date', '<=', $period['to']->toDateString())
             ->when($projectId, fn (Builder $query) => $query->where('project_id', $projectId))
             ->when(filled($filters['source'] ?? null), fn (Builder $query) => $query->whereEffectiveSource($filters['source']))
             ->when(filled($filters['platform'] ?? null), fn (Builder $query) => $query->where('platform', $filters['platform']))
-            ->when(filled($filters['status'] ?? null), fn (Builder $query) => $query->where('current_status', $filters['status']));
+            ->when(filled($filters['status'] ?? null), fn (Builder $query) => FeatureFlag::enabledForBranch('lead_stages_v3', $scope['branch_id'])
+                ? $query->where(function (Builder $stageQuery) use ($filters): void {
+                    $stage = $filters['status'];
+                    $stageQuery->where('lead_stage', $stage);
+                    if ($stage === 'gugur') {
+                        $stageQuery->orWhereNotNull('gugur_at');
+                    }
+                    $legacyColumn = ['survey' => 'surveyed_at', 'tatap_muka' => 'met_at', 'dihubungi' => 'contacted_at', 'utj' => 'utj_at'][$stage] ?? null;
+                    if ($legacyColumn !== null) {
+                        $stageQuery->orWhere(fn (Builder $legacy) => $legacy->whereNull('lead_stage')->whereNotNull($legacyColumn));
+                    }
+                })
+                : $query->where('current_status', $filters['status']));
     }
 
     private function agendaQuery(array $scope, array $period, array $salesIds, array $filters, ?int $projectId): Builder

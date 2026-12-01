@@ -170,6 +170,22 @@ class AdminBranchSalesMonitoringTest extends TestCase
         $response->assertViewHas('leads', fn ($leads) => $leads->first()->latest_activity_status === SalesLeadStatus::SiteVisit);
     }
 
+    public function test_br10_admin_v3_filter_uses_canonical_stage_not_legacy_status(): void
+    {
+        DB::table('app_settings')->updateOrInsert(['key' => 'lead_stages_v3'], [
+            'value' => json_encode(['mode' => 'branches', 'branch_ids' => [$this->branch->id]], JSON_THROW_ON_ERROR),
+            'group' => 'feature_flags', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        app(AppSettingResolver::class)->forget('lead_stages_v3');
+        $lead = $this->lead($this->sales, $this->project, 'Lead Filter V3', status: SalesLeadStatus::Akad);
+        $lead->update(['lead_stage' => 'utj']);
+
+        $this->actingAs($this->admin)->get($this->url(['status' => 'utj']))
+            ->assertOk()->assertSee('Lead Filter V3');
+        $this->actingAs($this->admin)->get($this->url(['status' => 'akad']))
+            ->assertOk()->assertDontSee('Lead Filter V3');
+    }
+
     public function test_fee_report_action_hides_when_export_permission_is_removed(): void
     {
         $this->admin->role->permissions()->detach(Permission::query()->where('slug', 'sales_pocketbook.export')->firstOrFail());

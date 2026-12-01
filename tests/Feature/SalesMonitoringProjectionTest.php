@@ -69,6 +69,58 @@ class SalesMonitoringProjectionTest extends TestCase
         $this->assertArrayNotHasKey('notes', $projected);
     }
 
+    public function test_br10_flag_off_distant_projection_ignores_canonical_stage_column(): void
+    {
+        $this->setHierarchicalMonitoring(true);
+        $viewer = new User(['id' => 1]);
+        $lead = new SalesLead([
+            'sales_user_id' => 2,
+            'customer_name' => 'Lead Legacy Flag Off',
+            'lead_stage' => 'survey',
+            'current_status' => 'discussion',
+        ]);
+        $lead->setRelation('sales', new User(['id' => 2, 'name' => 'Sales Jauh']));
+        $lead->setRelation('project', new LeadMaster(['project_name' => 'Proyek Jauh']));
+        $this->mock(ReportingHierarchyService::class, function ($mock): void {
+            $mock->shouldReceive('distance')->once()->andReturn(2);
+        });
+        $this->mock(SalesAgendaReceiptService::class);
+
+        $projected = app(SalesMonitoringProjectionService::class)->project($viewer, 2, 'lead', $lead);
+
+        $this->assertSame('Diskusi', $projected['stage']);
+    }
+
+    public function test_br10_distant_v3_lead_projection_uses_canonical_stage_label(): void
+    {
+        $this->setHierarchicalMonitoring(true);
+        DB::table('app_settings')->updateOrInsert(['key' => 'lead_stages_v3'], [
+            'value' => json_encode(true, JSON_THROW_ON_ERROR),
+            'group' => 'feature_flags',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        app(AppSettingResolver::class)->forget('lead_stages_v3');
+        $viewer = new User(['id' => 1]);
+        $lead = new SalesLead([
+            'sales_user_id' => 2,
+            'branch_id' => 1,
+            'customer_name' => 'Lead V3',
+            'lead_stage' => 'survey',
+            'current_status' => 'site_visit',
+        ]);
+        $lead->setRelation('sales', new User(['id' => 2, 'name' => 'Sales Jauh']));
+        $lead->setRelation('project', new LeadMaster(['project_name' => 'Proyek Jauh']));
+        $this->mock(ReportingHierarchyService::class, function ($mock): void {
+            $mock->shouldReceive('distance')->once()->andReturn(2);
+        });
+        $this->mock(SalesAgendaReceiptService::class);
+
+        $projected = app(SalesMonitoringProjectionService::class)->project($viewer, 2, 'lead', $lead);
+
+        $this->assertSame('Survey', $projected['stage']);
+    }
+
     public function test_br51_distant_lead_projection_uses_latest_status_activity_not_updated_at(): void
     {
         $this->setHierarchicalMonitoring(true);

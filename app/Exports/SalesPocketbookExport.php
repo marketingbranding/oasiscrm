@@ -3,6 +3,7 @@
 namespace App\Exports;
 
 use App\Exports\Concerns\ExcelStyle;
+use App\Support\FeatureFlag;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
@@ -166,7 +167,7 @@ class SalesPocketbookExport
                 $lead->source,
                 $lead->platform,
                 $lead->campaign_name ?: $lead->campaign_id,
-                $lead->current_status?->label(),
+                FeatureFlag::enabledForBranch('lead_stages_v3', $lead->branch_id) ? $lead->stageV3Label() : $lead->current_status?->label(),
                 $lead->is_freelance ? 'YA' : 'TIDAK',
             ], [1, 8, 9, 10, 11, 12, 13, 15, 16]);
         }

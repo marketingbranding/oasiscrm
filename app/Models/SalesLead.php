@@ -280,7 +280,9 @@ class SalesLead extends Model
     public function scopeActiveForLeadViews(Builder $query): Builder
     {
         return $query->where(function (Builder $query): void {
-            $query->whereNull('lead_stage')->orWhere('lead_stage', '!=', 'gugur');
+            $query->whereNull('gugur_at')->where(function (Builder $query): void {
+                $query->whereNull('lead_stage')->orWhere('lead_stage', '!=', 'gugur');
+            });
         });
     }
 
@@ -341,6 +343,18 @@ class SalesLead extends Model
     public function stageV3Label(): string
     {
         return self::STAGE_V3_LABELS[$this->resolveStageV3()] ?? 'Lead Baru';
+    }
+
+    public static function legacyStatusForStageV3(string $stage): SalesLeadStatus
+    {
+        return match ($stage) {
+            'lead_baru' => SalesLeadStatus::NoResponse,
+            'dihubungi' => SalesLeadStatus::Discussion,
+            'tatap_muka' => SalesLeadStatus::FaceToFace,
+            'survey' => SalesLeadStatus::SiteVisit,
+            'utj' => SalesLeadStatus::Utj,
+            default => throw new \InvalidArgumentException('Tahap Lead tidak memiliki status legacy input.'),
+        };
     }
 
     public function currentStageLabel(): string

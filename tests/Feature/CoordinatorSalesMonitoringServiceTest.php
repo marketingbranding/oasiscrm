@@ -12,6 +12,7 @@ use App\Models\SalesAgendaEvidence;
 use App\Models\SalesCoordinatorSales;
 use App\Models\SalesLead;
 use App\Models\SalesLeadSiteVisit;
+use App\Models\SalesLeadStageHistory;
 use App\Models\SalesLeadStatusHistory;
 use App\Models\SalesLeadUnownedQueue;
 use App\Models\User;
@@ -103,6 +104,29 @@ class CoordinatorSalesMonitoringServiceTest extends TestCase
         $this->assertSame([$this->sales->id], $data['salesUsers']->pluck('id')->all());
         $this->assertNull($data['salesRows']->firstWhere('id', $this->outsideSales->id));
         $this->assertNotContains('Wrong project', $data['leads']->pluck('customer_name'));
+    }
+
+    public function test_br10_coordinator_v3_kpi_uses_canonical_stage_history(): void
+    {
+        DB::table('app_settings')->updateOrInsert(['key' => 'lead_stages_v3'], [
+            'value' => json_encode(true, JSON_THROW_ON_ERROR),
+            'group' => 'feature_flags',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        app(AppSettingResolver::class)->forget('lead_stages_v3');
+        $lead = $this->lead($this->sales, 'Lead Coordinator V3', '2026-08-01', $this->project, $this->branch);
+        SalesLeadStageHistory::create([
+            'sales_lead_id' => $lead->id,
+            'branch_id' => $lead->branch_id,
+            'to_stage' => 'survey',
+            'source' => 'web',
+            'changed_at' => '2026-08-11 10:00:00',
+        ]);
+
+        $data = app(CoordinatorSalesMonitoringService::class)->resolve($this->coordinator, [], false);
+
+        $this->assertSame(1, $data['kpi']['site_visit']);
     }
 
     public function test_custom_period_applies_exact_dates_to_leads_agendas_and_metrics(): void

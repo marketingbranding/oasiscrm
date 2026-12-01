@@ -256,7 +256,11 @@ class SalesLeadLifecycleService
                 ]);
             }
 
-            $updated = $this->transitionSystemStatus($locked, SalesLeadStatus::Utj, 'utj_direct', (string) $actor->id, $actor, $operationUuid);
+            if (FeatureFlag::enabledForBranch('lead_stages_v3', $locked->branch_id)) {
+                $updated = app(SalesLeadStageV3Service::class)->setStage($locked, 'utj', $actor, $operationUuid);
+            } else {
+                $updated = $this->transitionSystemStatus($locked, SalesLeadStatus::Utj, 'utj_direct', (string) $actor->id, $actor, $operationUuid);
+            }
             $updated->logSalesActivity('utj_marked_direct', [
                 'branch_id' => $updated->branch_id,
                 'project_id' => $updated->project_id,
@@ -304,12 +308,17 @@ class SalesLeadLifecycleService
                 'is_completed' => $completed,
             ]);
 
-            $target = $completed && $data['status'] === 'utj' ? SalesLeadStatus::Utj : SalesLeadStatus::SiteVisit;
-            $this->transitionSystemStatus($locked, $target, 'site_visit', (string) $visit->id, $actor, $operationUuid, metadata: [
-                'sheet_name' => $result?->sheetName,
-                'remote_row_number' => $result?->rowNumber,
-                'reason' => $completed ? $data['status'] : 'isi_nanti',
-            ]);
+            if (FeatureFlag::enabledForBranch('lead_stages_v3', $locked->branch_id)) {
+                $stage = $completed && $data['status'] === 'utj' ? 'utj' : 'survey';
+                app(SalesLeadStageV3Service::class)->setStage($locked, $stage, $actor, $operationUuid);
+            } else {
+                $target = $completed && $data['status'] === 'utj' ? SalesLeadStatus::Utj : SalesLeadStatus::SiteVisit;
+                $this->transitionSystemStatus($locked, $target, 'site_visit', (string) $visit->id, $actor, $operationUuid, metadata: [
+                    'sheet_name' => $result?->sheetName,
+                    'remote_row_number' => $result?->rowNumber,
+                    'reason' => $completed ? $data['status'] : 'isi_nanti',
+                ]);
+            }
             $this->logSiteVisit('sales_lead_site_visit_created', $visit, $locked, $actor);
 
             return $visit;
@@ -638,8 +647,12 @@ class SalesLeadLifecycleService
             return;
         }
 
+        $statusValue = FeatureFlag::enabledForBranch('lead_stages_v3', $lead->branch_id)
+            ? app(SalesLeadSpreadsheetContract::class)->statusForLead($lead)
+            : $status->spreadsheetValue();
+
         $this->writer()->updateBySyncId($lead, 'lead', $lead->external_sync_id, [
-            'status_lead' => $status->spreadsheetValue(),
+            'status_lead' => $statusValue,
         ]);
     }
 

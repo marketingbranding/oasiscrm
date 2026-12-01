@@ -30,7 +30,7 @@
         $currentStep = 5;
     }
     $historyFeed = collect()
-        ->concat($lead->statusHistories->map(fn ($history) => [
+        ->concat($stageV3 ? collect() : $lead->statusHistories->map(fn ($history) => [
             'date' => $history->changed_at,
             'label' => $history->status instanceof \App\Enums\SalesLeadStatus ? $history->status->label() : ucfirst(str_replace('_', ' ', (string) $history->status)),
             'detail' => null,
@@ -105,7 +105,7 @@
     </section>
 
     <div class="sales-lead-detail-actions" aria-label="Aksi lead">
-        @if($canUpdateLifecycle && $lead->current_status->isManual())
+        @if(!$stageV3 && $canUpdateLifecycle && $lead->current_status->isManual())
             <x-crm.button type="button" variant="primary" accent="sales" @click="$dispatch('oasis:modal-open', { name: 'lead-update-result' })">Update hasil</x-crm.button>
         @endif
         @if($lead->completed_at)
@@ -118,7 +118,7 @@
         @endif
     </div>
 
-    @if($canUpdateLifecycle && $lead->current_status->isManual())
+    @if(!$stageV3 && $canUpdateLifecycle && $lead->current_status->isManual())
         <x-crm.modal name="lead-update-result" title="Update hasil: {{ $lead->customer_name }}" description="Pilih hasil tindak lanjut untuk memperbarui status lead.">
             <div class="grid gap-2">
                 @foreach(\App\Enums\SalesLeadStatus::MANUAL as $manualStatus)
@@ -138,7 +138,7 @@
                     <form method="POST" action="{{ route('sales-leads.lifecycle-status.update', $lead) }}" class="space-y-3">
                         @csrf @method('PATCH')
                         <input type="hidden" name="status" value="{{ $manualStatus->value }}">
-                        <dl class="grid grid-cols-1 gap-1 text-sm"><div><dt class="font-bold">Status saat ini</dt><dd>{{ $lead->current_status->label() }}</dd></div><div><dt class="font-bold">Status baru</dt><dd>{{ $manualStatus->label() }}</dd></div><div><dt class="font-bold">Tanggal tercatat</dt><dd>{{ now()->format('d/m/Y H:i') }} (otomatis, waktu input)</dd></div></dl>
+                        <dl class="grid grid-cols-1 gap-1 text-sm"><div><dt class="font-bold">Status saat ini</dt><dd>{{ $stageV3 ? $lead->stageV3Label() : $lead->current_status->label() }}</dd></div><div><dt class="font-bold">Status baru</dt><dd>{{ $manualStatus->label() }}</dd></div><div><dt class="font-bold">Tanggal tercatat</dt><dd>{{ now()->format('d/m/Y H:i') }} (otomatis, waktu input)</dd></div></dl>
                         <x-crm.button type="submit" variant="primary" accent="sales">Ya, Ubah Status</x-crm.button>
                     </form>
                 </x-crm.modal>
@@ -149,7 +149,7 @@
                 <form method="POST" action="{{ route('sales-leads.utj.store', $lead) }}" class="space-y-3">
                     @csrf
                     <input type="hidden" name="operation_uuid" value="{{ (string) \Illuminate\Support\Str::uuid() }}">
-                    <dl class="grid grid-cols-1 gap-1 text-sm"><div><dt class="font-bold">Status saat ini</dt><dd>{{ $lead->current_status->label() }}</dd></div><div><dt class="font-bold">Status baru</dt><dd>{{ \App\Enums\SalesLeadStatus::Utj->label() }}</dd></div><div><dt class="font-bold">Tanggal tercatat</dt><dd>{{ now()->format('d/m/Y H:i') }} (otomatis, waktu input)</dd></div></dl>
+                    <dl class="grid grid-cols-1 gap-1 text-sm"><div><dt class="font-bold">Status saat ini</dt><dd>{{ $stageV3 ? $lead->stageV3Label() : $lead->current_status->label() }}</dd></div><div><dt class="font-bold">Status baru</dt><dd>{{ \App\Enums\SalesLeadStatus::Utj->label() }}</dd></div><div><dt class="font-bold">Tanggal tercatat</dt><dd>{{ now()->format('d/m/Y H:i') }} (otomatis, waktu input)</dd></div></dl>
                     <x-crm.button type="submit" variant="primary" accent="sales">Ya, Tandai UTJ</x-crm.button>
                 </form>
             </x-crm.modal>
@@ -179,7 +179,7 @@
     <div class="sales-lead-detail-desktop">
         <nav aria-label="Breadcrumb" class="mb-4 text-sm font-bold"><a href="{{ route('sales-agendas.index', ['tab' => 'leads']) }}" class="text-[#0000ee] underline">Lead Saya</a><span aria-hidden="true"> / </span><span>Detail Lead</span></nav>
         <x-crm.page-header variant="canonical" class="sales-pocketbook-detail-hero" eyebrow="Buku Saku Sales" :title="$lead->customer_name" description="Detail lead, progres status, dan hasil aktivitas.">
-            <x-slot:actions><div class="flex flex-wrap items-center gap-2"><x-crm.status-badge :variant="$lead->completed_at ? 'success' : $statusVariant">{{ $lead->completed_at ? 'Selesai' : $lead->current_status->label() }}</x-crm.status-badge>@if(Auth::user()->isSuperadmin())<form method="POST" action="{{ route('sales-leads.destroy', $lead) }}" onsubmit="return confirm('Hapus lead ini? Lead tidak akan lagi muncul di data operasional.')">@csrf @method('DELETE')<x-crm.button type="submit" variant="danger">Hapus Lead</x-crm.button></form>@endif</div></x-slot:actions>
+            <x-slot:actions><div class="flex flex-wrap items-center gap-2"><x-crm.status-badge :variant="$lead->completed_at ? 'success' : $statusVariant">{{ $lead->completed_at ? 'Selesai' : ($stageV3 ? $lead->stageV3Label() : $lead->current_status->label()) }}</x-crm.status-badge>@if(Auth::user()->isSuperadmin())<form method="POST" action="{{ route('sales-leads.destroy', $lead) }}" onsubmit="return confirm('Hapus lead ini? Lead tidak akan lagi muncul di data operasional.')">@csrf @method('DELETE')<x-crm.button type="submit" variant="danger">Hapus Lead</x-crm.button></form>@endif</div></x-slot:actions>
         </x-crm.page-header>
         <x-crm.section id="desktop-informasi-lead" title="Informasi Lead" class="sales-pocketbook-screen-section">
             <dl class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -193,11 +193,19 @@
             <div class="mt-5 border-t border-black/20 pt-4">
                 <h3 class="text-xs font-bold uppercase">Progres status</h3>
                 <ol class="sales-lead-status-history mt-2">
-                    @forelse($lead->statusHistories as $history)
-                        <li><strong>{{ $history->status instanceof \App\Enums\SalesLeadStatus ? $history->status->label() : ucfirst(str_replace('_', ' ', (string) $history->status)) }}</strong><span>{{ $history->changed_at?->format('d/m/Y H:i') }}</span></li>
-                    @empty
-                        <li><span>Belum ada riwayat status.</span></li>
-                    @endforelse
+                    @if($stageV3)
+                        @forelse($lead->stageHistories as $history)
+                            <li><strong>{{ \App\Models\SalesLead::STAGE_V3_LABELS[$history->to_stage] ?? $history->to_stage }}</strong><span>{{ $history->changed_at?->format('d/m/Y H:i') }}</span></li>
+                        @empty
+                            <li><span>Belum ada riwayat tahap.</span></li>
+                        @endforelse
+                    @else
+                        @forelse($lead->statusHistories as $history)
+                            <li><strong>{{ $history->status instanceof \App\Enums\SalesLeadStatus ? $history->status->label() : ucfirst(str_replace('_', ' ', (string) $history->status)) }}</strong><span>{{ $history->changed_at?->format('d/m/Y H:i') }}</span></li>
+                        @empty
+                            <li><span>Belum ada riwayat status.</span></li>
+                        @endforelse
+                    @endif
                 </ol>
             </div>
             @if($lead->completed_at)

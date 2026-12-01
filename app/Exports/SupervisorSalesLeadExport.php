@@ -3,6 +3,7 @@
 namespace App\Exports;
 
 use App\Exports\Concerns\ExcelStyle;
+use App\Support\FeatureFlag;
 use Illuminate\Support\Collection;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Shared\Date as ExcelDate;
@@ -64,7 +65,7 @@ class SupervisorSalesLeadExport
                     $lead->platform,
                     $lead->campaign_name ?: $lead->campaign_id,
                     $lead->id_promo,
-                    $lead->current_status?->label(),
+                    FeatureFlag::enabledForBranch('lead_stages_v3', $lead->branch_id) ? $lead->stageV3Label() : $lead->current_status?->label(),
                     self::syncLabel($lead->sync_status),
                     data_get($lead, 'latest_activity_at')?->format('Y-m-d H:i:s'),
                 ];

@@ -5,9 +5,12 @@
             @if($stage !== 'gugur')
                 @php($currentStage = $lead->resolveStageV3())
                 <div class="sales-lead-stage-step">
-                    <button type="button" class="stage-button {{ array_search($currentStage, \App\Models\SalesLead::STAGE_V3_ORDER, true) >= array_search($stage, \App\Models\SalesLead::STAGE_V3_ORDER, true) ? 'done' : '' }}" data-url="{{ route('sales-leads.stage.update', $lead) }}" data-stage="{{ $stage }}" data-label="{{ $label }}" data-current="{{ $currentStage === $stage ? $lead->lead_stage_changed_at?->format('Y-m-d H:i') : '' }}" data-stage-kind="value" @click="stage($event)" aria-label="{{ $currentStage === $stage ? 'Tahap saat ini '.$label : 'Catat tahap '.$label }}">
-                        <span>{{ $currentStage === $stage ? 'Saat ini' : (array_search($currentStage, \App\Models\SalesLead::STAGE_V3_ORDER, true) > array_search($stage, \App\Models\SalesLead::STAGE_V3_ORDER, true) ? 'Selesai' : 'Catat') }}</span><strong>{{ $label }}</strong>
-                    </button>
+                    @php($isCorrection = array_search($currentStage, \App\Models\SalesLead::STAGE_V3_ORDER, true) > array_search($stage, \App\Models\SalesLead::STAGE_V3_ORDER, true))
+                    @if($currentStage === $stage || ! $isCorrection || auth()->user()->can('updateStageV3', $lead))
+                        <button type="button" class="stage-button {{ array_search($currentStage, \App\Models\SalesLead::STAGE_V3_ORDER, true) >= array_search($stage, \App\Models\SalesLead::STAGE_V3_ORDER, true) ? 'done' : '' }}" data-url="{{ route('sales-leads.stage.update', $lead) }}" data-stage="{{ $stage }}" data-label="{{ $label }}" data-current="{{ $currentStage === $stage ? $lead->lead_stage_changed_at?->format('Y-m-d H:i') : '' }}" data-correction="{{ $isCorrection ? '1' : '0' }}" data-stage-kind="value" @click="stage($event)" aria-label="{{ $currentStage === $stage ? 'Tahap saat ini '.$label : ($isCorrection ? 'Koreksi Data ke '.$label : 'Catat tahap '.$label) }}">
+                            <span>{{ $currentStage === $stage ? 'Saat ini' : ($isCorrection ? 'Koreksi Data' : 'Catat') }}</span><strong>{{ $label }}</strong>
+                        </button>
+                    @endif
                 </div>
             @endif
         @endforeach

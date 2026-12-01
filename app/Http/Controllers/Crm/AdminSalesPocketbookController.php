@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Crm;
 
-use App\Enums\SalesLeadStatus;
 use App\Http\Controllers\Controller;
 use App\Models\ContentItem;
 use App\Services\AdminBranchSalesMonitoringService;
@@ -39,7 +38,7 @@ class AdminSalesPocketbookController extends Controller
             'sales_user_id' => ['nullable', 'integer', 'min:1'],
             'source' => ['nullable', 'string', 'max:255'],
             'platform' => ['nullable', 'string', 'max:255'],
-            'status' => ['nullable', Rule::enum(SalesLeadStatus::class)],
+            'status' => ['nullable', 'string', 'max:30'],
             'agenda_category' => ['nullable', Rule::in(ContentItem::SALES_ACTIVITY_CATEGORIES)],
             'agenda_status' => ['nullable', Rule::in(ContentItem::STATUSES['agenda'])],
         ]);

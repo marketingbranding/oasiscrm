@@ -3,6 +3,7 @@
 namespace App\Exports;
 
 use App\Exports\Concerns\ExcelStyle;
+use App\Support\FeatureFlag;
 use Illuminate\Support\Collection;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Shared\Date as ExcelDate;
@@ -59,7 +60,7 @@ class CoordinatorSalesLeadExport
                     $lead->sales?->name,
                     $lead->branch?->name,
                     $lead->project?->project_name,
-                    $lead->current_status?->label(),
+                    FeatureFlag::enabledForBranch('lead_stages_v3', $lead->branch_id) ? $lead->stageV3Label() : $lead->current_status?->label(),
                     $lead->notes,
                     match ($lead->sync_status) {
                         'synced' => 'Tersinkron',

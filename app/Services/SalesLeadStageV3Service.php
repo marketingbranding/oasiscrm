@@ -10,12 +10,15 @@ use App\Support\FeatureFlag;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 class SalesLeadStageV3Service
 {
     public function __construct(
         private readonly SalesLeadLifecycleService $legacyLifecycle,
         private readonly AppSettingResolver $settings,
+        private readonly ?SalesLeadBridgeModeService $bridgeModes = null,
+        private readonly ?SalesLeadBridgeService $bridge = null,
     ) {}
 
     public function setStage(SalesLead $lead, string $stage, User $actor, ?string $operationUuid = null): SalesLead
@@ -77,6 +80,7 @@ class SalesLeadStageV3Service
                 'stage' => 'gugur',
                 'stage_label' => SalesLead::STAGE_V3_LABELS['gugur'],
             ]);
+            $this->scheduleBridgePush($locked, $actor);
 
             return $locked->fresh();
         });
@@ -130,6 +134,13 @@ class SalesLeadStageV3Service
                 'survey' => SalesLeadStatus::SiteVisit,
                 'utj' => SalesLeadStatus::Utj,
             };
+            $stageTimestampColumn = match ($stage) {
+                'dihubungi' => 'contacted_at',
+                'tatap_muka' => 'met_at',
+                'survey' => 'surveyed_at',
+                'utj' => 'utj_at',
+                default => null,
+            };
             $locked->update([
                 'lead_stage' => $stage,
                 'lead_stage_changed_at' => $changedAt,
@@ -138,8 +149,9 @@ class SalesLeadStageV3Service
                 'current_status_source' => $source,
                 'current_status_source_id' => $sourceId ?? (string) $actor?->id,
                 'updated_by' => $actor?->id,
-            ]);
+            ] + ($stageTimestampColumn !== null ? [$stageTimestampColumn => $changedAt] : []));
             $this->legacyLifecycle->recordStatusHistory($locked, $legacyStatus, $source, $sourceId ?? (string) $actor?->id, $actor, $changedAt, ['reason' => $reason], $operationUuid);
+            $this->scheduleBridgePush($locked, $actor);
 
             return $locked->fresh();
         });
@@ -159,6 +171,28 @@ class SalesLeadStageV3Service
             'reason' => $reason,
             'changed_at' => $changedAt,
         ]);
+    }
+
+    private function scheduleBridgePush(SalesLead $lead, ?User $actor): void
+    {
+        $lead->loadMissing('branch');
+        if ($actor === null || $this->bridgeModes === null || $this->bridge === null || ! $this->bridgeModes->isPushEnabled($lead->branch)) {
+            return;
+        }
+
+        $lead->update(['sync_status' => $lead->last_synced_at ? 'pending_update' : 'pending_create', 'last_sync_error' => null]);
+        DB::afterCommit(function () use ($lead, $actor): void {
+            try {
+                $this->bridge->push($lead->fresh(), $actor);
+            } catch (Throwable $exception) {
+                report($exception);
+                SalesLead::query()->whereKey($lead->id)->update([
+                    'sync_status' => 'sync_failed',
+                    'last_sync_error' => 'Sinkronisasi spreadsheet gagal.',
+                    'delivery_attempted_at' => now(),
+                ]);
+            }
+        });
     }
 
     private function assertOperationAvailable(SalesLead $lead, ?string $operationUuid): void

@@ -60,7 +60,11 @@
                             @foreach(['source' => ['Sumber Lead', \App\Support\SalesLeadMasterData::SOURCES], 'platform' => ['Kanal Masuk', \App\Support\SalesLeadMasterData::CHANNELS], 'campaign_name' => ['Aktivitas Lead', \App\Support\SalesLeadMasterData::ACTIVITIES]] as $name => [$label, $options])
                                 <label><span class="sales-lead-label">{{ $label }} @if(!auth()->user()->isSales())<span class="sales-required-mark" aria-hidden="true">*</span>@endif</span><select name="{{ $name }}" @required(!auth()->user()->isSales())><option value="">Pilih {{ strtolower($label) }}</option>@foreach($options as $option)<option value="{{ $option }}" @selected(old($name) === $option)>{{ $option }}</option>@endforeach</select></label>
                             @endforeach
-                            <label><span class="sales-lead-label">Status Lead <span class="sales-required-mark" aria-hidden="true">*</span></span><select name="current_status" required><option value="no_response">No Respon</option><option value="discussion" @selected(old('current_status') === 'discussion')>Diskusi</option><option value="face_to_face" @selected(old('current_status') === 'face_to_face')>Tatap Muka</option><option value="site_visit" @selected(old('current_status') === 'site_visit')>Cek Lokasi</option></select></label>
+                            @if(\App\Support\FeatureFlag::enabledForBranch('lead_stages_v3', auth()->user()->branch_id))
+                                <input type="hidden" name="lead_stage" value="{{ old('lead_stage', 'lead_baru') }}">
+                            @else
+                                <label><span class="sales-lead-label">Status Lead <span class="sales-required-mark" aria-hidden="true">*</span></span><select name="current_status" required><option value="no_response">No Respon</option><option value="discussion" @selected(old('current_status') === 'discussion')>Diskusi</option><option value="face_to_face" @selected(old('current_status') === 'face_to_face')>Tatap Muka</option><option value="site_visit" @selected(old('current_status') === 'site_visit')>Cek Lokasi</option></select></label>
+                            @endif
                             <label class="sales-lead-notes-field"><span class="sales-lead-label">Catatan</span><textarea name="notes">{{ old('notes') }}</textarea></label>
                         </div>
                     </details>

@@ -6,8 +6,10 @@ use App\Enums\SalesLeadStatus;
 use App\Models\ContentItem;
 use App\Models\LeadMaster;
 use App\Models\SalesLead;
+use App\Models\SalesLeadStageHistory;
 use App\Models\SalesLeadStatusHistory;
 use App\Models\User;
+use App\Support\FeatureFlag;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -386,6 +388,9 @@ class CoordinatorSalesMonitoringService
 
     private function statusCounts(array $salesIds, array $scope, array $period)
     {
+        $v3Branches = collect($scope['branch_ids'])
+            ->filter(fn (int $branchId): bool => FeatureFlag::enabledForBranch('lead_stages_v3', $branchId))
+            ->all();
         $firstEvents = SalesLeadStatusHistory::query()
             ->selectRaw('sales_lead_id, status, MIN(changed_at) AS first_changed_at')
             ->whereIn('status', [
@@ -394,13 +399,40 @@ class CoordinatorSalesMonitoringService
                 SalesLeadStatus::Utj->value,
             ])
             ->groupBy('sales_lead_id', 'status');
-
-        return $this->leadBase($salesIds, $scope)
+        $legacy = $this->leadBase($salesIds, $scope)
+            ->when($v3Branches, fn (Builder $query) => $query->whereNotIn('branch_id', $v3Branches))
             ->joinSub($firstEvents, 'first_events', fn ($join) => $join->on('first_events.sales_lead_id', '=', 'sales_leads.id'))
             ->whereDate('first_events.first_changed_at', '>=', $period['from']->toDateString())
             ->whereDate('first_events.first_changed_at', '<=', $period['to']->toDateString())
             ->selectRaw('sales_leads.sales_user_id, first_events.status, COUNT(DISTINCT sales_leads.id) AS total')
-            ->groupBy('sales_leads.sales_user_id', 'first_events.status')->get()->groupBy('sales_user_id');
+            ->groupBy('sales_leads.sales_user_id', 'first_events.status')->get();
+        if (! $v3Branches) {
+            return $legacy->groupBy('sales_user_id');
+        }
+
+        $canonicalLeads = SalesLead::query()
+            ->whereIn('sales_user_id', $salesIds)
+            ->whereIn('branch_id', $v3Branches)
+            ->whereIn('project_id', $scope['project_ids'])
+            ->get(['id', 'sales_user_id'])
+            ->keyBy('id');
+        $canonical = SalesLeadStageHistory::query()
+            ->whereIn('sales_lead_id', $canonicalLeads->keys())
+            ->whereIn('to_stage', ['tatap_muka', 'survey', 'utj'])
+            ->orderBy('changed_at')->orderBy('id')->get()
+            ->groupBy(fn (SalesLeadStageHistory $history): string => $history->sales_lead_id.'|'.$history->to_stage)
+            ->map(fn ($histories) => $histories->first())
+            ->filter(fn (SalesLeadStageHistory $history): bool => $history->changed_at->betweenIncluded($period['from'], $period['to']))
+            ->groupBy(fn (SalesLeadStageHistory $history): int => (int) $canonicalLeads->get($history->sales_lead_id)->sales_user_id)
+            ->map(function ($histories) {
+                return $histories->groupBy('to_stage')->map(function ($rows, string $stage) {
+                    return (object) ['status' => ['tatap_muka' => SalesLeadStatus::FaceToFace->value, 'survey' => SalesLeadStatus::SiteVisit->value, 'utj' => SalesLeadStatus::Utj->value][$stage], 'total' => $rows->count()];
+                })->values();
+            });
+
+        return $legacy->groupBy('sales_user_id')->union($canonical)->map(function ($rows, $userId) use ($canonical) {
+            return collect($rows)->concat($canonical->get((int) $userId, collect()));
+        });
     }
 
     private function agendaBase(array $salesIds, array $scope, array $period): Builder

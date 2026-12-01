@@ -24,6 +24,12 @@ export default function registerSalesPocketbook(Alpine) {
         platform: String(initial.platform || ''),
         campaignName: String(initial.campaignName || ''),
         promo: String(initial.promo || ''),
+        v3AllBranches: Boolean(initial.v3AllBranches),
+        v3Branches: (initial.v3Branches || []).map(String),
+
+        v3Enabled() {
+            return this.v3AllBranches || this.v3Branches.includes(this.branch);
+        },
 
         init() {
             if (this.optionsEndpoint && this.branch) this.loadSheetOptions();

@@ -1,11 +1,11 @@
 @php
     $metricLabels = [
         'lead_new' => 'Lead Baru', 'contacted' => 'Dihubungi', 'met' => 'Tatap Muka',
-        'surveyed' => 'Survey', 'utj' => 'UTJ', 'documents_completed' => 'Berkas Lengkap', 'akad' => 'Akad',
+        'surveyed' => 'Survey', 'utj' => 'UTJ',
     ];
     $conversionLabels = [
         'contacted' => 'lead_contacted', 'met' => 'contacted_met', 'surveyed' => 'met_survey',
-        'utj' => 'survey_utj', 'documents_completed' => 'utj_documents', 'akad' => 'documents_akad',
+        'utj' => 'survey_utj',
     ];
     $periodParams = ['period_type' => 'custom', 'date_from' => $reportPeriod['start']->toDateString(), 'date_to' => $reportPeriod['end']->toDateString()];
     $reportResetUrl = route('sales-pocketbook.index', ['tab' => 'report']);

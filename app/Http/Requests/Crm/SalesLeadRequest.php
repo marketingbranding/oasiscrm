@@ -11,6 +11,7 @@ use App\Services\CoordinatorLeadTeamService;
 use App\Services\PromoOptionService;
 use App\Services\SalesAgendaProjectResolver;
 use App\Services\WorkspaceAccessService;
+use App\Support\FeatureFlag;
 use App\Support\SalesLeadMasterData;
 use DateTimeImmutable;
 use Illuminate\Foundation\Http\FormRequest;
@@ -50,7 +51,8 @@ abstract class SalesLeadRequest extends FormRequest
             'platform' => [Rule::requiredIf(fn (): bool => ! $this->isQuickSalesCreate()), 'nullable', 'string', 'max:255', $this->masterRule(SalesLeadMasterData::CHANNELS, 'platform')],
             'campaign_id' => ['nullable', 'string', 'max:255'],
             'campaign_name' => [Rule::requiredIf(fn (): bool => ! $this->isQuickSalesCreate()), 'nullable', 'string', 'max:255', $this->masterRule(SalesLeadMasterData::ACTIVITIES, 'campaign_name')],
-            'current_status' => ['nullable', Rule::in(array_map(fn (SalesLeadStatus $status) => $status->value, SalesLeadStatus::MANUAL))],
+            'current_status' => ['nullable', Rule::in(array_map(fn (SalesLeadStatus $status) => $status->value, $this->isV3Branch() ? SalesLeadStatus::cases() : SalesLeadStatus::MANUAL))],
+            'lead_stage' => ['nullable', 'string', Rule::in(SalesLead::STAGE_V3_ORDER)],
             'linked_consumer_reference' => ['nullable', 'string', 'max:255'],
             'expected_updated_at' => ['sometimes', 'required', 'string', 'max:40'],
             'operation_uuid' => [$this->lead() ? 'sometimes' : 'required', 'uuid'],
@@ -105,6 +107,8 @@ abstract class SalesLeadRequest extends FormRequest
             'phone.required' => 'No. WhatsApp / Telepon wajib diisi untuk lead baru atau perubahan melalui formulir.',
             'current_status.required' => 'Status lead wajib dipilih.',
             'current_status.in' => 'Status sistem (UTJ, Cek SLIK, dan seterusnya) tidak dapat diisi dari formulir lead. Gunakan aksi siklus lead yang sesuai.',
+            'lead_stage.required' => 'Tahap Lead wajib dipilih.',
+            'lead_stage.in' => 'Tahap Lead tidak valid.',
             'source.required' => 'Sumber lead wajib dipilih.',
             'platform.required' => 'Kanal masuk wajib dipilih.',
             'campaign_name.required' => 'Aktivitas lead wajib dipilih.',
@@ -225,6 +229,11 @@ abstract class SalesLeadRequest extends FormRequest
     private function isQuickSalesCreate(): bool
     {
         return $this->lead() === null && $this->user()?->isSales() === true;
+    }
+
+    private function isV3Branch(): bool
+    {
+        return FeatureFlag::enabledForBranch('lead_stages_v3', $this->input('branch_id'));
     }
 
     protected function lead(): ?SalesLead

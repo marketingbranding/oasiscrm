@@ -151,9 +151,10 @@ class SalesPocketbookController extends Controller
 
         $reportMetric = $request->query('report_metric');
         $filterLeadPeriod = $reportMetric || $request->filled('period_type') || $request->filled('week') || ($request->filled('date_from') && $request->filled('date_to'));
+        $includeGugur = $request->query('stage') === 'gugur';
         $leadQuery = $canonicalScope
-            ? $this->weeklyMetrics->canonicalLeadQuery($canonicalScope)
-            : $this->leadAttention->decorate(SalesLead::query()->visibleTo($user)->whereIn('sales_user_id', $visibleSalesIds)->activeForLeadViews());
+            ? $this->weeklyMetrics->canonicalLeadQuery($canonicalScope, [], $includeGugur)
+            : $this->leadAttention->decorate(SalesLead::query()->visibleTo($user)->whereIn('sales_user_id', $visibleSalesIds)->when(! $includeGugur, fn (Builder $query) => $query->activeForLeadViews()));
         $leads = $leadQuery
             ->with([
                 'branch:id,name,sheet_id', 'project:id,project_name,is_nup_eligible', 'sales:id,name,supervisor_user_id',
@@ -167,10 +168,13 @@ class SalesPocketbookController extends Controller
             ->when($selectedBranchId, fn (Builder $query) => $query->where('branch_id', $selectedBranchId))
             ->when($selectedProjectId, fn (Builder $query) => $query->where('project_id', $selectedProjectId))
             ->when($monitoring && $request->filled('sales_user_id'), fn (Builder $query) => $query->where('sales_user_id', $request->integer('sales_user_id')))
-            ->when($leadSourceFilter, fn (Builder $query) => $query->whereEffectiveSource($leadSourceFilter))
-            ->when($filterLeadPeriod, fn (Builder $query) => $query
-                ->whereDate($reportMetric ? SalesWeeklyMetricsService::METRIC_COLUMNS[$reportMetric] : 'lead_date', '>=', $reportPeriod['start']->toDateString())
-                ->whereDate($reportMetric ? SalesWeeklyMetricsService::METRIC_COLUMNS[$reportMetric] : 'lead_date', '<=', $reportPeriod['end']->toDateString()))
+            ->when($leadSourceFilter, fn (Builder $query) => $query->whereEffectiveSource($leadSourceFilter));
+        if ($filterLeadPeriod) {
+            $leads = $reportMetric
+                ? $this->weeklyMetrics->metricQuery($leads, $reportMetric, $reportPeriod)
+                : $leads->whereDate('lead_date', '>=', $reportPeriod['start']->toDateString())->whereDate('lead_date', '<=', $reportPeriod['end']->toDateString());
+        }
+        $leads = $leads
             ->when($request->boolean('needs_attention'), fn (Builder $query) => $this->leadAttention->whereNeedsAttention($query))
             ->when($request->filled('stage'), function (Builder $query) use ($request) {
                 $this->applyStageFilter($query, (string) $request->query('stage'));
@@ -435,16 +439,16 @@ class SalesPocketbookController extends Controller
             'needs_attention' => $request->boolean('needs_attention'),
         ], fn (mixed $value): bool => $value !== null && $value !== false);
         $reportMetric = $request->query('report_metric');
-        $leadDateColumn = $reportMetric ? SalesWeeklyMetricsService::METRIC_COLUMNS[$reportMetric] : 'lead_date';
         $completedAgendaDrilldown = $request->boolean('report_agenda_completed');
         $missingAgendaResultDrilldown = $request->boolean('report_agenda_missing_result');
-
-        $leads = ($canonicalScope
-            ? $this->weeklyMetrics->canonicalLeadQuery($canonicalScope, $filters)
-            : $this->weeklyMetrics->leadQuery($user, $filters)->whereIn('sales_user_id', $visibleSalesIds))
+        $includeGugur = $request->query('stage') === 'gugur';
+        $leadQuery = $canonicalScope
+            ? $this->weeklyMetrics->canonicalLeadQuery($canonicalScope, $filters, $includeGugur)
+            : $this->weeklyMetrics->leadQuery($user, $filters, $includeGugur)->whereIn('sales_user_id', $visibleSalesIds);
+        $leads = ($reportMetric
+            ? $this->weeklyMetrics->metricQuery($leadQuery, $reportMetric, $period)
+            : $leadQuery->whereDate('lead_date', '>=', $period['start']->toDateString())->whereDate('lead_date', '<=', $period['end']->toDateString()))
             ->with(['branch:id,name', 'project:id,project_name', 'sales:id,name', 'leadSource:id,name', 'latestStatusHistory:id,sales_lead_id,status,changed_at'])
-            ->whereDate($leadDateColumn, '>=', $period['start']->toDateString())
-            ->whereDate($leadDateColumn, '<=', $period['end']->toDateString())
             ->when($leadSourceFilter, fn (Builder $query) => $query->whereEffectiveSource($leadSourceFilter))
             ->when($request->boolean('needs_attention'), fn (Builder $query) => $this->leadAttention->whereNeedsAttention($query))
             ->when($request->filled('stage'), function (Builder $query) use ($request) {
@@ -547,10 +551,20 @@ class SalesPocketbookController extends Controller
 
         if ($isV3Stage) {
             abort_unless($scope === 'all' || is_array($scope), 422);
-            $query->where('lead_stage', $stage);
-            if (is_array($scope)) {
-                $query->whereIn('branch_id', $scope);
-            }
+            $legacyColumn = ['survey' => 'surveyed_at', 'tatap_muka' => 'met_at', 'dihubungi' => 'contacted_at', 'utj' => 'utj_at'][$stage] ?? null;
+            $query->where(function (Builder $stageQuery) use ($stage, $scope, $legacyColumn): void {
+                $stageQuery->where(function (Builder $v3) use ($stage, $scope): void {
+                    $v3->where(function (Builder $stageValue) use ($stage): void {
+                        $stageValue->where('lead_stage', $stage);
+                        if ($stage === 'gugur') {
+                            $stageValue->orWhereNotNull('gugur_at');
+                        }
+                    })->when(is_array($scope), fn (Builder $query) => $query->whereIn('branch_id', $scope));
+                });
+                if ($legacyColumn !== null) {
+                    $stageQuery->orWhere(fn (Builder $legacy) => $legacy->whereNull('lead_stage')->when(is_array($scope), fn (Builder $query) => $query->whereNotIn('branch_id', $scope))->whereNotNull($legacyColumn));
+                }
+            });
 
             return;
         }

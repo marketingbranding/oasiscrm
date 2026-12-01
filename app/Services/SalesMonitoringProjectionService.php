@@ -87,7 +87,11 @@ class SalesMonitoringProjectionService
     private function lead(SalesLead|array $lead): array
     {
         $status = data_get($lead, 'current_status');
-        $stage = is_object($status) && method_exists($status, 'label') ? $status->label() : $status;
+        $stageV3Enabled = $lead instanceof SalesLead
+            && FeatureFlag::enabledForBranch('lead_stages_v3', $lead->branch_id);
+        $stage = $stageV3Enabled
+            ? ($lead->stageV3Label())
+            : (is_object($status) && method_exists($status, 'label') ? $status->label() : $status);
         $lastActiveAt = data_get($lead, 'latest_activity_at')
             ?? data_get($lead, 'latestStatusHistory.changed_at')
             ?? data_get($lead, 'current_status_changed_at')

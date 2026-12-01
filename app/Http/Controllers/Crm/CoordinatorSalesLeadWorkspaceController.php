@@ -18,6 +18,7 @@ use App\Services\PromoOptionService;
 use App\Services\SalesLeadTargetService;
 use App\Services\SalesLeadTransferService;
 use App\Services\WorkspaceAccessService;
+use App\Support\FeatureFlag;
 use App\Support\SalesLeadMasterData;
 use Carbon\CarbonImmutable;
 use DateTimeImmutable;
@@ -94,6 +95,7 @@ class CoordinatorSalesLeadWorkspaceController extends Controller
             : collect([PromoOptionService::NO_PROMO]);
         $data['promoOptionsEndpoint'] = route('coordinator-leads.promo-options', ['project' => 'PROJECT_ID']);
         $data['statuses'] = SalesLeadStatus::MANUAL;
+        $data['stageV3EnabledBranches'] = collect($data['projectsBySales'])->flatten(1)->pluck('branch_id')->filter()->unique()->filter(fn ($branchId) => FeatureFlag::enabledForBranch('lead_stages_v3', (int) $branchId))->values()->all();
         $data['canCreate'] = $request->user()->can('create', SalesLead::class);
         $data['canManageAgenda'] = $request->user()->hasPermission('sales_pocketbook.manage_team');
         $data['canTransferTeam'] = $this->teams->isCoordinator($request->user())

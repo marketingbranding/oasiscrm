@@ -8,7 +8,9 @@ use App\Models\ContentItem;
 use App\Models\LeadMaster;
 use App\Models\Role;
 use App\Models\SalesLead;
+use App\Models\SalesLeadStageHistory;
 use App\Models\User;
+use App\Services\AppSettingResolver;
 use App\Services\GoogleSheetsApiService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -146,6 +148,32 @@ class SalesFeeReportTest extends TestCase
             ->assertSee('Agenda Selesai')->assertSee('Agenda Rencana')->assertSee('Lead Dalam Satu')->assertSee('Lead Dalam Dua')
             ->assertDontSee('Agenda Di Luar')->assertDontSee('Agenda Proyek Kedua')->assertDontSee('Agenda Non Sales')
             ->assertDontSee('Lead Di Luar')->assertDontSee('Lead Proyek Kedua');
+    }
+
+    public function test_br10_v3_fee_report_counts_canonical_stage_and_renders_survey_label(): void
+    {
+        DB::table('app_settings')->updateOrInsert(['key' => 'lead_stages_v3'], [
+            'value' => json_encode(true, JSON_THROW_ON_ERROR),
+            'group' => 'feature_flags',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        app(AppSettingResolver::class)->forget('lead_stages_v3');
+        $lead = $this->lead($this->sales, $this->project, 'Lead Fee V3', '2026-08-01');
+        SalesLeadStageHistory::create([
+            'sales_lead_id' => $lead->id,
+            'branch_id' => $lead->branch_id,
+            'to_stage' => 'survey',
+            'source' => 'web',
+            'changed_at' => '2026-08-05 10:00:00',
+        ]);
+
+        $this->actingAs($this->actor)
+            ->get(route('sales-fee-reports.show', [$this->sales, $this->project] + $this->period()))
+            ->assertOk()
+            ->assertViewHas('metrics', fn (array $metrics) => $metrics['site_visit'] === 1)
+            ->assertSee('Survey')
+            ->assertDontSee('Cek Lokasi');
     }
 
     public function test_lifecycle_counts_first_status_in_period_once_and_excludes_out_of_period(): void

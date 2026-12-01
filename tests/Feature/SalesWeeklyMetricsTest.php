@@ -2,11 +2,13 @@
 
 namespace Tests\Feature;
 
+use App\Models\AppSetting;
 use App\Models\Branch;
 use App\Models\ContentItem;
 use App\Models\LeadMaster;
 use App\Models\Role;
 use App\Models\SalesLead;
+use App\Models\SalesLeadStageHistory;
 use App\Models\User;
 use App\Services\SalesPocketbookOnboardingService;
 use App\Services\SalesWeeklyMetricsService;
@@ -64,6 +66,43 @@ class SalesWeeklyMetricsTest extends TestCase
         $this->assertSame(1, $metrics['met']);
         $this->assertSame(1, $metrics['utj']);
         $this->assertNull($metrics['conversions']['lead_contacted']);
+    }
+
+    public function test_br10_v3_metrics_count_first_canonical_stage_transition_only(): void
+    {
+        [$branch, $project, $sales] = $this->context();
+        AppSetting::create(['key' => 'lead_stages_v3', 'value' => true, 'group' => 'feature_flags']);
+        $lead = $this->lead($sales, $project, ['lead_date' => '2026-06-01', 'surveyed_at' => '2026-07-10 10:00:00']);
+        SalesLeadStageHistory::create([
+            'sales_lead_id' => $lead->id,
+            'branch_id' => $branch->id,
+            'to_stage' => 'survey',
+            'source' => 'web',
+            'changed_at' => '2026-07-01 10:00:00',
+        ]);
+        SalesLeadStageHistory::create([
+            'sales_lead_id' => $lead->id,
+            'branch_id' => $branch->id,
+            'from_stage' => 'survey',
+            'to_stage' => 'dihubungi',
+            'source' => 'correction',
+            'changed_at' => '2026-07-05 10:00:00',
+        ]);
+        SalesLeadStageHistory::create([
+            'sales_lead_id' => $lead->id,
+            'branch_id' => $branch->id,
+            'from_stage' => 'dihubungi',
+            'to_stage' => 'survey',
+            'source' => 'web',
+            'changed_at' => '2026-07-10 10:00:00',
+        ]);
+
+        $metrics = app(SalesWeeklyMetricsService::class)->metrics(
+            $sales,
+            app(SalesWeeklyMetricsService::class)->period('2026-07-06'),
+        );
+
+        $this->assertSame(0, $metrics['surveyed']);
     }
 
     public function test_zero_denominator_is_null_and_report_displays_dash(): void

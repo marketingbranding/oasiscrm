@@ -68,7 +68,7 @@ class SalesLeadController extends Controller
 
         $response = redirect($redirect)->with('success', 'Lead berhasil disimpan.');
         if ($duplicates->isNotEmpty()) {
-            $response->with('duplicate_warning', $duplicates->all());
+            $response = $response->with('duplicate_warning', $duplicates->all());
         }
 
         return $response;

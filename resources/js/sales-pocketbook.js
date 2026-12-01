@@ -103,6 +103,14 @@ export default function registerSalesPocketbook(Alpine) {
     Alpine.data('salesLeadSubmit', () => ({
         submitting: false,
 
+        init() {
+            this.$root.querySelectorAll('[required]').forEach((field) => {
+                field.addEventListener('invalid', () => field.setCustomValidity(field.value ? '' : 'Kolom ini wajib diisi.'));
+                field.addEventListener('input', () => field.setCustomValidity(''));
+                field.addEventListener('change', () => field.setCustomValidity(''));
+            });
+        },
+
         beginSubmit(event) {
             if (this.submitting) {
                 event.preventDefault();

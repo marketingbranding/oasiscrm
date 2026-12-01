@@ -63,6 +63,43 @@ class SalesPocketbookTest extends TestCase
             ->assertSee('Tambah lead');
     }
 
+    public function test_b_r_duplicate_phone_warning_is_available_in_lead_saya_form(): void
+    {
+        [, , $sales] = $this->salesContext();
+
+        $html = $this->actingAs($sales)
+            ->get(route('sales-agendas.index', ['tab' => 'leads']))
+            ->assertOk()
+            ->getContent();
+
+        $this->assertStringContainsString('x-data="salesDuplicatePhone(', $html);
+        $this->assertStringContainsString('duplicate-phone', $html);
+        $this->assertStringContainsString('id="lead-saya-duplicate-status"', $html);
+    }
+
+    public function test_b_r_required_sales_lead_fields_use_indonesian_browser_message(): void
+    {
+        $script = file_get_contents(resource_path('js/sales-pocketbook.js'));
+
+        $this->assertStringContainsString('Kolom ini wajib diisi.', $script);
+        $this->assertStringContainsString("addEventListener('invalid'", $script);
+    }
+
+    public function test_b_r_sales_uat_fixes_changelog_is_idempotent_and_reversible(): void
+    {
+        $title = 'Perbaikan UAT Buku Saku Sales';
+        $migration = require database_path('migrations/2026_12_01_091552_add_sales_uat_fixes_changelog.php');
+
+        $migration->up();
+        $migration->up();
+
+        $this->assertSame(1, DB::table('changelogs')->whereNull('version')->where('title', $title)->count());
+
+        $migration->down();
+
+        $this->assertDatabaseMissing('changelogs', ['version' => null, 'title' => $title]);
+    }
+
     public function test_lead_saya_form_disables_both_submit_buttons_while_saving(): void
     {
         [, , $sales] = $this->salesContext();

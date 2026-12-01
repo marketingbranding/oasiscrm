@@ -40,6 +40,112 @@ class SalesOnboardingApprovalTest extends TestCase
         Notification::assertNothingSent();
     }
 
+    public function test_br71_admin_cabang_uses_shared_wizard_to_submit_sales_proposal(): void
+    {
+        [$admin, $branch, $project, $coordinator] = $this->proposalContext();
+
+        $this->actingAs($admin)->get(route('admin-users.create'))
+            ->assertOk()
+            ->assertSee('Identitas &amp; Peran', false)
+            ->assertSee('Ajukan ke Superadmin')
+            ->assertDontSee('Aktifkan Langsung');
+
+        $this->actingAs($admin)->post(route('admin-users.store'), [
+            'name' => 'Wizard Sales',
+            'email' => 'wizard.sales@example.test',
+            'phone' => '08123456789',
+            'role_id' => Role::where('slug', 'sales')->value('id'),
+            'branch_id' => $branch->id,
+            'primary_project_id' => $project->id,
+            'assigned_project_ids' => [$project->id],
+            'coordinator_user_id' => $coordinator->id,
+            'provisioning_mode' => 'invitation',
+            'submit_action' => 'send',
+        ])->assertRedirect(route('admin-users.index'));
+
+        $this->assertDatabaseHas('sales_onboarding_proposals', [
+            'email' => 'wizard.sales@example.test',
+            'submitted_by' => $admin->id,
+            'branch_id' => $branch->id,
+            'project_id' => $project->id,
+            'status' => SalesOnboardingProposal::STATUS_PENDING,
+        ]);
+        $this->assertDatabaseMissing('users', ['email' => 'wizard.sales@example.test']);
+    }
+
+    public function test_br71_admin_cabang_can_cancel_own_pending_proposal_and_resubmit_rejected_proposal(): void
+    {
+        [$admin, $branch, $project, $coordinator] = $this->proposalContext();
+        $payload = $this->proposalPayload($branch, $project, $coordinator);
+        $payload['email'] = 'lifecycle.sales@example.test';
+
+        $this->actingAs($admin)->post(route('admin-users.sales-proposals.store'), $payload)->assertRedirect();
+        $proposal = SalesOnboardingProposal::firstOrFail();
+
+        $this->actingAs($admin)->patch(route('admin-users.sales-proposals.cancel', $proposal))
+            ->assertRedirect(route('admin-users.sales-proposals.index'));
+        $this->assertSame(SalesOnboardingProposal::STATUS_CANCELLED, $proposal->fresh()->status);
+
+        $payload['email'] = 'resubmit.sales@example.test';
+        $this->actingAs($admin)->post(route('admin-users.sales-proposals.store'), $payload)->assertRedirect();
+        $rejected = SalesOnboardingProposal::query()->where('email', $payload['email'])->firstOrFail();
+        $superadmin = $this->user('superadmin', null, 'Lifecycle Superadmin');
+        $this->actingAs($superadmin)->post(route('admin-users.sales-proposals.reject', $rejected), [
+            'decision_token' => $rejected->decision_token,
+            'reason' => 'Data perlu dilengkapi.',
+        ])->assertRedirect();
+
+        $this->actingAs($admin)->get(route('admin-users.create', ['proposal' => $rejected->id]))
+            ->assertOk()
+            ->assertSee('resubmit.sales@example.test');
+
+        $this->actingAs($admin)->post(route('admin-users.store'), [
+            ...$payload,
+            'name' => 'Resubmitted Sales',
+        ])->assertRedirect(route('admin-users.index'));
+
+        $this->assertSame(1, SalesOnboardingProposal::where('email', $payload['email'])->where('status', SalesOnboardingProposal::STATUS_REJECTED)->count());
+        $this->assertSame(1, SalesOnboardingProposal::where('email', $payload['email'])->where('status', SalesOnboardingProposal::STATUS_PENDING)->count());
+    }
+
+    public function test_br71_sales_proposal_list_has_tabs_scope_and_approval_confirmation_contract(): void
+    {
+        [$admin, $branch, $project, $coordinator] = $this->proposalContext();
+        $this->actingAs($admin)->post(route('admin-users.sales-proposals.store'), [
+            ...$this->proposalPayload($branch, $project, $coordinator),
+            'email' => 'tab.sales@example.test',
+        ])->assertRedirect();
+
+        $this->actingAs($admin)->get(route('admin-users.sales-proposals.index', ['tab' => 'pending']))
+            ->assertOk()
+            ->assertSee('Pengajuan Saya')
+            ->assertSee('Menunggu')
+            ->assertSee('Batalkan Pengajuan');
+
+        $this->actingAs($this->user('superadmin', null, 'Approval UI Superadmin'))
+            ->get(route('admin-users.sales-proposals.index'))
+            ->assertOk()
+            ->assertSee('Konfirmasi persetujuan')
+            ->assertSee('Salin password')
+            ->assertSee('wa.me');
+    }
+
+    public function test_br71_cancelled_proposal_is_not_approved_or_rejected_again(): void
+    {
+        [$admin, $branch, $project, $coordinator] = $this->proposalContext();
+        $this->actingAs($admin)->post(route('admin-users.sales-proposals.store'), [
+            ...$this->proposalPayload($branch, $project, $coordinator),
+            'email' => 'cancelled.sales@example.test',
+        ])->assertRedirect();
+        $proposal = SalesOnboardingProposal::firstOrFail();
+        $this->actingAs($admin)->patch(route('admin-users.sales-proposals.cancel', $proposal))->assertRedirect();
+
+        $this->actingAs($this->user('superadmin', null, 'Cancelled Superadmin'))
+            ->post(route('admin-users.sales-proposals.approve', $proposal), ['decision_token' => $proposal->decision_token])
+            ->assertStatus(409);
+        $this->assertDatabaseMissing('users', ['email' => 'cancelled.sales@example.test']);
+    }
+
     public function test_br71_admin_cabang_cannot_tamper_proposal_branch_to_another_visible_branch(): void
     {
         [$admin, , , $coordinator] = $this->proposalContext();

@@ -20,7 +20,8 @@ class AdminUserStoreRequest extends FormRequest
 
         return ($actor?->can('create', User::class) ?? false)
             && $actor->hasPermission('users.create')
-            && ($actor->isSuperadmin() || $actor->hasPrimaryRole('pusat'))
+            && (($actor->isSuperadmin() || $actor->hasPrimaryRole('pusat'))
+                || ($actor->isAdminCabang() && $actor->hasPermission('users.propose_sales') && $this->input('submit_action') === 'send'))
             && ($this->input('provisioning_mode', 'invitation') !== 'direct' || $actor->isSuperadmin());
     }
 
@@ -28,7 +29,9 @@ class AdminUserStoreRequest extends FormRequest
     {
         $this->merge([
             'email' => mb_strtolower(trim((string) $this->email)),
+            'primary_project_id' => $this->input('primary_project_id', $this->input('project_id')),
             'provisioning_mode' => $this->input('provisioning_mode', 'invitation'),
+            'submit_action' => $this->input('submit_action', $this->user()?->isAdminCabang() && blank($this->input('temporary_password')) ? 'send' : null),
         ]);
     }
 

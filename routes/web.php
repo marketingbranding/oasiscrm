@@ -511,11 +511,12 @@ Route::middleware(['auth', 'active', 'verified', 'password.changed', 'operationa
             Route::get('/import/batches/{user_import_batch}', [AdminUserImportController::class, 'show'])->name('import-batches.show');
         });
         Route::get('/', [AdminUserController::class, 'index'])->middleware('permission:users.view')->name('index');
-        Route::get('/sales-proposals', [SalesOnboardingProposalController::class, 'index'])->middleware('permission:users.approve_sales')->name('sales-proposals.index');
+        Route::get('/sales-proposals', [SalesOnboardingProposalController::class, 'index'])->name('sales-proposals.index');
         Route::get('/sales-proposals/create', [SalesOnboardingProposalController::class, 'create'])->middleware('permission:users.propose_sales')->name('sales-proposals.create');
         Route::post('/sales-proposals', [SalesOnboardingProposalController::class, 'store'])->middleware(['permission:users.propose_sales', 'not.impersonating'])->name('sales-proposals.store');
         Route::post('/sales-proposals/{sales_onboarding_proposal}/approve', [SalesOnboardingProposalController::class, 'approve'])->middleware(['permission:users.approve_sales', 'not.impersonating'])->name('sales-proposals.approve');
         Route::post('/sales-proposals/{sales_onboarding_proposal}/reject', [SalesOnboardingProposalController::class, 'reject'])->middleware(['permission:users.approve_sales', 'not.impersonating'])->name('sales-proposals.reject');
+        Route::patch('/sales-proposals/{sales_onboarding_proposal}/cancel', [SalesOnboardingProposalController::class, 'cancel'])->middleware(['permission:users.propose_sales', 'not.impersonating'])->name('sales-proposals.cancel');
         Route::get('/create', [AdminUserController::class, 'create'])->middleware('permission:users.create')->name('create');
         Route::post('/', [AdminUserController::class, 'store'])->middleware(['permission:users.create', 'not.impersonating'])->name('store');
         Route::post('/bulk-reset-access', [AdminUserController::class, 'bulkResetAccess'])->middleware(['permission:users.reset_password', 'not.impersonating'])->name('bulk-reset-access');

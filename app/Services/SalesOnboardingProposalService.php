@@ -172,6 +172,28 @@ class SalesOnboardingProposalService
         });
     }
 
+    public function cancel(SalesOnboardingProposal $proposal, User $actor): SalesOnboardingProposal
+    {
+        abort_unless($actor->isAdminCabang() && $actor->hasPermission('users.propose_sales'), 403);
+
+        return DB::transaction(function () use ($proposal, $actor): SalesOnboardingProposal {
+            $proposal = SalesOnboardingProposal::query()->lockForUpdate()->findOrFail($proposal->id);
+            abort_unless((int) $proposal->submitted_by === (int) $actor->id, 403);
+            $this->assertPendingDecision($proposal, $proposal->decision_token);
+            $proposal->forceFill([
+                'status' => SalesOnboardingProposal::STATUS_CANCELLED,
+                'decided_by' => $actor->id,
+                'decided_at' => now(),
+                'decision_token' => str()->uuid()->toString(),
+            ])->save();
+            $this->logProposal($proposal, 'sales_onboarding_cancelled', $actor, [
+                'status' => SalesOnboardingProposal::STATUS_CANCELLED,
+            ]);
+
+            return $proposal;
+        });
+    }
+
     public function reject(SalesOnboardingProposal $proposal, User $actor, string $decisionToken, ?string $reason = null): SalesOnboardingProposal
     {
         abort_unless($actor->isSuperadmin() && $actor->hasPermission('users.approve_sales'), 403);

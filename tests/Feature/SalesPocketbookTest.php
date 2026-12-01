@@ -125,7 +125,8 @@ class SalesPocketbookTest extends TestCase
         $this->actingAs($manager)->get(route('sales-pocketbook.index'))
             ->assertOk()
             ->assertSee('Koreksi Data')
-            ->assertSee('Alasan Koreksi Data');
+            ->assertSee('Alasan Koreksi Data')
+            ->assertDontSee('@js(', false);
     }
 
     public function test_br10_inline_edit_cannot_mutate_canonical_stage_without_stage_action(): void

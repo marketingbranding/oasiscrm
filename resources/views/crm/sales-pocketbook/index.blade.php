@@ -9,6 +9,9 @@
     $stageLabels = $stageV3Enabled
         ? array_merge(\App\Models\SalesLead::STAGES, \App\Models\SalesLead::STAGE_V3_LABELS)
         : \App\Models\SalesLead::STAGES;
+    $leadStageKeys = $stageV3Enabled
+        ? array_values(array_unique(array_merge(\App\Models\SalesLead::STAGE_V3_ORDER, array_keys(\App\Models\SalesLead::STAGES))))
+        : array_keys(\App\Models\SalesLead::STAGES);
     $scopeParams = array_filter(request()->only(['branch_id', 'project_id', 'sales_user_id']), fn ($value) => filled($value));
     $periodParams = array_filter(request()->only(['period_type', 'week', 'date_from', 'date_to']), fn ($value) => filled($value));
     $tabUrl = fn (string $target) => route('sales-pocketbook.index', array_merge(
@@ -436,7 +439,7 @@
 window.salesPocketbook = function salesPocketbook() {
     const projects = @js($cascadeProjects);
     const salesUsers = @js($cascadeSales);
-    const leadStages = @js($stageV3Enabled ? array_values(array_unique(array_merge(\App\Models\SalesLead::STAGE_V3_ORDER, array_keys(\App\Models\SalesLead::STAGES))) : array_keys(\App\Models\SalesLead::STAGES));
+    const leadStages = @js($leadStageKeys);
     const leadStageLabels = @js($stageLabels);
     const localParts = value => {
         const date = value ? new Date(value.replace(' ', 'T')) : new Date()

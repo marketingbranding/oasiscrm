@@ -7,9 +7,11 @@ use App\Models\Branch;
 use App\Models\SalesLead;
 use App\Services\CoordinatorLeadTeamService;
 use App\Services\OrganizationScopeService;
+use App\Services\PromoOptionService;
 use App\Services\SalesLeadSheetOptionService;
 use App\Services\WorkspaceAccessService;
 use App\Support\FeatureFlag;
+use App\Support\SalesLeadMasterData;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -29,7 +31,15 @@ class SalesLeadOptionController extends Controller
         }
 
         if (! config('services.google_sheets.sales_lead_sync_enabled')) {
-            return response()->json(['message' => 'Sinkronisasi Google Sheets Lead Sales sedang dinonaktifkan.'], 503);
+            return response()->json(['options' => [
+                'promo' => app(PromoOptionService::class)->availableForBranchAndDate($branch->id, today())->all(),
+                'source' => SalesLeadMasterData::SOURCES,
+                'channel' => SalesLeadMasterData::CHANNELS,
+                'activity' => SalesLeadMasterData::ACTIVITIES,
+                'project' => [],
+                'sales' => [],
+                'status' => [],
+            ]]);
         }
 
         $options = app(SalesLeadSheetOptionService::class)->forBranch($branch);

@@ -27,6 +27,20 @@ class SalesMonitoringScopeBoundaryTest extends TestCase
         config(['services.google_sheets.sales_lead_sync_enabled' => true]);
     }
 
+    public function test_local_first_lead_options_remain_available_when_sheet_sync_is_disabled(): void
+    {
+        [$coordinator, $workspaceBranch] = $this->coordinatorWithWorkspaceBranches();
+        config(['services.google_sheets.sales_lead_sync_enabled' => false]);
+
+        $this->actingAs($coordinator)
+            ->getJson(route('sales-leads.options', ['branch' => $workspaceBranch]))
+            ->assertOk()
+            ->assertJsonPath('options.source.0', 'Online')
+            ->assertJsonPath('options.channel.0', 'TikTok')
+            ->assertJsonPath('options.activity.0', 'Live')
+            ->assertJsonPath('options.promo.0', 'No Promo');
+    }
+
     public function test_br53_coordinator_lead_options_do_not_expose_another_coordinators_sales(): void
     {
         [$coordinator, $workspaceBranch, $outsideBranch] = $this->coordinatorWithWorkspaceBranches();

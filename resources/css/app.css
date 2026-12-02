@@ -6067,10 +6067,6 @@ body.sales-mobile-detail-page .sales-pocketbook-workspace .sales-agenda-detail-s
 @media (min-width: 768px) {
     .sales-lead-detail-mobile { display: none !important; }
     .sales-lead-detail-desktop { display: block !important; }
-    .sales-mobile-detail-page > header,
-    .sales-mobile-detail-page #crm-sidebar { display: revert !important; }
-    .sales-mobile-detail-page .crm-shell-frame { padding-top: revert !important; }
-    .sales-mobile-detail-page .crm-page-shell { width: auto !important; max-width: none !important; margin: revert !important; padding: revert !important; }
     .sales-mobile-detail-page .sales-pocketbook-workspace { display: block !important; gap: revert !important; }
     .sales-mobile-detail-page .sales-pocketbook-workspace .crm-page-header.sales-pocketbook-detail-hero { display: flex !important; }
 }

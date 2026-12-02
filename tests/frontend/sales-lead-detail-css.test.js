@@ -32,6 +32,25 @@ function mediaDepthAt(source, index) {
     return depth;
 }
 
+function mediaBlockAt(source, index) {
+    const openingBrace = source.indexOf('{', index);
+    let depth = 0;
+
+    for (let position = openingBrace; position < source.length; position += 1) {
+        if (source[position] === '{') {
+            depth += 1;
+        } else if (source[position] === '}') {
+            depth -= 1;
+
+            if (depth === 0) {
+                return source.slice(index, position + 1);
+            }
+        }
+    }
+
+    return source.slice(index);
+}
+
 test('keeps desktop lead detail media query at top level in built CSS', () => {
     const css = fs.readFileSync(cssPath, 'utf8');
     const mediaQuery = '@media (width>=768px){.sales-lead-detail-mobile';
@@ -40,4 +59,17 @@ test('keeps desktop lead detail media query at top level in built CSS', () => {
     assert.notEqual(mediaIndex, -1, `missing ${mediaQuery} in ${cssPath}`);
     assert.equal(mediaDepthAt(css, mediaIndex), 0, 'desktop media query is nested inside another media query');
     assert.match(css.slice(mediaIndex), /@media \(width>=768px\)\{\.sales-lead-detail-mobile\{display:none/);
+});
+
+test('keeps desktop lead detail header on shared layout without revert display', () => {
+    const css = fs.readFileSync(cssPath, 'utf8');
+    const leadDesktopRule = '@media (width>=768px){.sales-lead-detail-mobile{display:none';
+    const leadDesktopIndex = css.indexOf(leadDesktopRule);
+    const desktopMediaIndex = css.lastIndexOf('@media (width>=768px){', leadDesktopIndex);
+    const desktopBlock = mediaBlockAt(css, desktopMediaIndex);
+
+    assert.notEqual(leadDesktopIndex, -1, `missing ${leadDesktopRule} in ${cssPath}`);
+    assert.notEqual(desktopMediaIndex, -1, `missing desktop media query in ${cssPath}`);
+    assert.doesNotMatch(desktopBlock, /\.sales-mobile-detail-page>header[^}]*display:revert/);
+    assert.doesNotMatch(desktopBlock, /\.sales-mobile-detail-page#crm-sidebar[^}]*display:revert/);
 });

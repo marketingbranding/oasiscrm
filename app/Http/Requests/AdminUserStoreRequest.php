@@ -41,7 +41,6 @@ class AdminUserStoreRequest extends FormRequest
         $requiresBranch = $role?->slug !== 'superadmin';
         $requiresStaffType = $role?->slug === 'staff';
         $requiresCoordinator = $role?->slug === 'sales';
-        $requiresProposalProject = $requiresCoordinator && $this->user()?->isAdminCabang() && $this->input('provisioning_mode') === 'invitation';
 
         return [
             'name' => ['required', 'string', 'max:255'],
@@ -54,7 +53,7 @@ class AdminUserStoreRequest extends FormRequest
             'branch_id' => ['nullable', Rule::exists(Branch::class, 'id')->where('is_active', true)],
             'branch_ids' => [Rule::prohibitedIf(fn (): bool => blank($this->input('branch_id'))), 'nullable', 'array'],
             'branch_ids.*' => ['integer', 'distinct', Rule::exists(Branch::class, 'id')->where('is_active', true)],
-            'primary_project_id' => [$requiresProposalProject ? 'required' : 'nullable', 'integer', Rule::exists(LeadMaster::class, 'id')->where('is_active', true)],
+            'primary_project_id' => ['nullable', 'integer', Rule::exists(LeadMaster::class, 'id')->where('is_active', true)],
             'assigned_project_ids' => ['nullable', 'array'],
             'assigned_project_ids.*' => ['integer', 'distinct', Rule::exists(LeadMaster::class, 'id')->where('is_active', true)],
             'supervisor_user_id' => ['nullable', 'integer', Rule::exists(User::class, 'id')],
@@ -83,6 +82,10 @@ class AdminUserStoreRequest extends FormRequest
                 return;
             }
 
+            $requiresProposalProject = $role->slug === 'sales'
+                && $this->user()?->isAdminCabang()
+                && $this->input('provisioning_mode') === 'invitation';
+
             foreach (app(UserAdministrationService::class)->validateRoleAttributes(
                 $role,
                 $this->input('staff_type'),
@@ -97,6 +100,10 @@ class AdminUserStoreRequest extends FormRequest
 
             if ($role->slug === 'sales' && blank($this->input('coordinator_user_id'))) {
                 $validator->errors()->add('coordinator_user_id', 'Sales harus ditempatkan dalam Team melalui Koordinator Tim.');
+            }
+
+            if ($requiresProposalProject && blank($this->input('primary_project_id')) && blank($this->input('assigned_project_ids'))) {
+                $validator->errors()->add('primary_project_id', 'Sales harus memiliki minimal satu proyek aktif.');
             }
 
             if ($role->slug !== 'sales' && filled($this->input('coordinator_user_id'))) {

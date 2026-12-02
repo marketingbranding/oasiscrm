@@ -96,7 +96,7 @@ class SalesOnboardingProposalController extends Controller
     public function approve(SalesOnboardingDecisionRequest $request, SalesOnboardingProposal $sales_onboarding_proposal): RedirectResponse
     {
         $result = $this->proposals->approve($sales_onboarding_proposal, $request->user(), $request->validated('decision_token'));
-        $response = redirect()->route('admin-users.sales-proposals.index')->with('success', 'Proposal Sales disetujui dan akun berhasil diprovisikan.');
+        $response = redirect()->route('admin-users.sales-proposals.index', ['tab' => 'pending'])->with('success', 'Proposal Sales disetujui dan akun berhasil diprovisikan.');
 
         if ($result['temporary_password'] !== null) {
             $response = $response->with('temporary_password_reset', [

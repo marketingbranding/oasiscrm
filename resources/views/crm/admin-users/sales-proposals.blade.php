@@ -10,7 +10,7 @@
         'Email: '.($passwordReset['email'] ?? '—'),
         'Password awal: '.($passwordReset['password'] ?? '—'),
         'Berlaku sampai: '.\Illuminate\Support\Carbon::parse($passwordReset['expires_at'])->format('d/m/Y H:i'),
-        'wajib mengganti password saat login pertama.',
+        'Wajib mengganti password saat login pertama. Masuk melalui '.route('login').'.',
     ]) : null;
 @endphp
 <div x-data="{ copied: false, approval: null, cancellation: null, copyPassword(password) { navigator.clipboard?.writeText(password).then(() => this.copied = true) } }">
@@ -30,13 +30,13 @@
     <button class="border-2 border-black bg-[#fcc20f] px-3 py-2 text-xs font-bold">TERAPKAN</button>
 </form>
 @endif
-@if($passwordReset)
+@if($passwordReset && $tab === 'pending')
 <x-crm.alert variant="warning" title="Password awal — simpan sekarang" class="mb-4">
     <p>Password hanya ditampilkan sekali. Sampaikan melalui kanal pribadi tepercaya.</p>
     <div class="mt-2 flex flex-wrap items-center gap-2"><strong class="text-lg tracking-wide">{{ $passwordReset['password'] }}</strong><button type="button" @click="copyPassword(@js($passwordReset['password']))" class="border-2 border-black bg-white px-3 py-1 text-xs font-bold">Salin password</button>@if(filled($passwordReset['phone']))<a target="_blank" rel="noopener" href="https://wa.me/{{ $passwordReset['phone'] }}?text={{ rawurlencode($whatsappMessage) }}" class="border-2 border-black bg-[#25d366] px-3 py-1 text-xs font-bold">WhatsApp</a>@endif</div>
-    <p class="mt-1 text-xs">Email: {{ $passwordReset['email'] ?? '—' }}. URL: {{ $passwordReset['app_url'] ?? config('app.url') }}. Berlaku sampai {{ \Illuminate\Support\Carbon::parse($passwordReset['expires_at'])->format('d/m/Y H:i') }}. wajib mengganti password saat login pertama. <span x-show="copied">Password tersalin.</span></p>
+    <p class="mt-1 text-xs">Email: {{ $passwordReset['email'] ?? '—' }}. URL: {{ $passwordReset['app_url'] ?? config('app.url') }}. Berlaku sampai {{ \Illuminate\Support\Carbon::parse($passwordReset['expires_at'])->format('d/m/Y H:i') }}. Wajib mengganti password saat login pertama. Masuk melalui <a class="font-bold underline" href="{{ route('login') }}">halaman login</a>. <span x-show="copied">Password tersalin.</span></p>
 </x-crm.alert>
-@elseif($isApprover)
+@elseif($isApprover && $tab === 'pending')
 <div class="mb-4 border-2 border-black bg-[#fff3b0] px-4 py-3 text-sm">
     Setelah proposal disetujui, password awal tampil satu kali. Gunakan tombol <strong>Salin password</strong> atau sampaikan lewat <strong>WhatsApp (wa.me)</strong>.
 </div>

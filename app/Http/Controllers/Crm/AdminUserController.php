@@ -121,7 +121,7 @@ class AdminUserController extends Controller
             abort_unless($role->slug === 'sales' && $data['provisioning_mode'] === 'invitation' && $data['submit_action'] === 'send', 403, 'Admin Cabang hanya dapat mengajukan Sales untuk persetujuan.');
             $this->salesProposals->create([
                 ...$data,
-                'project_id' => $data['primary_project_id'],
+                'project_id' => $data['primary_project_id'] ?? $data['assigned_project_ids'][0],
                 'coordinator_user_id' => $data['coordinator_user_id'],
             ], $actor);
 

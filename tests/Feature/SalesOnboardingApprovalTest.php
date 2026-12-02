@@ -49,7 +49,8 @@ class SalesOnboardingApprovalTest extends TestCase
         $this->actingAs($admin)->get(route('admin-users.create'))
             ->assertOk()
             ->assertSee('Identitas &amp; Peran', false)
-            ->assertSee('Review &amp; Ajukan', false)
+            ->assertSee('Review & Ajukan', false)
+            ->assertSee('Ajukan ke Superadmin')
             ->assertDontSee('Aktifkan Langsung');
 
         $this->actingAs($admin)->post(route('admin-users.store'), [
@@ -280,7 +281,7 @@ class SalesOnboardingApprovalTest extends TestCase
             ->assertSee(config('app.url'))
             ->assertSee('whatsapp-fields@example.test')
             ->assertSee('Password awal')
-            ->assertSee('wajib mengganti password');
+            ->assertSee('Wajib mengganti password');
     }
 
     public function test_br71_approver_proposal_view_renders_summary_columns(): void
@@ -305,19 +306,38 @@ class SalesOnboardingApprovalTest extends TestCase
             ->assertSee('Email:');
     }
 
-    public function test_br71_sales_proposal_requires_primary_project(): void
+    public function test_br71_sales_proposal_requires_at_least_one_project(): void
     {
         [$admin, $branch, $project, $coordinator] = $this->proposalContext();
 
         $this->actingAs($admin)->post(route('admin-users.store'), [
             ...$this->proposalPayload($branch, $project, $coordinator),
-            'email' => 'missing-primary-project@example.test',
+            'email' => 'missing-project@example.test',
             'primary_project_id' => null,
             'project_id' => null,
             'assigned_project_ids' => [],
         ])->assertSessionHasErrors('primary_project_id');
 
-        $this->assertDatabaseMissing('sales_onboarding_proposals', ['email' => 'missing-primary-project@example.test']);
+        $this->assertDatabaseMissing('sales_onboarding_proposals', ['email' => 'missing-project@example.test']);
+    }
+
+    public function test_br71_sales_proposal_allows_an_additional_project_without_primary_project(): void
+    {
+        [$admin, $branch, $project, $coordinator] = $this->proposalContext();
+
+        $this->actingAs($admin)->post(route('admin-users.store'), [
+            ...$this->proposalPayload($branch, $project, $coordinator),
+            'email' => 'additional-project@example.test',
+            'primary_project_id' => null,
+            'project_id' => null,
+            'assigned_project_ids' => [$project->id],
+        ])->assertRedirect(route('admin-users.sales-proposals.index', ['tab' => 'mine']));
+
+        $this->assertDatabaseHas('sales_onboarding_proposals', [
+            'email' => 'additional-project@example.test',
+            'project_id' => $project->id,
+            'status' => SalesOnboardingProposal::STATUS_PENDING,
+        ]);
     }
 
     public function test_br71_rejected_proposal_shows_reason_and_resubmit_action_only_to_submitter(): void
@@ -345,7 +365,8 @@ class SalesOnboardingApprovalTest extends TestCase
         [$admin] = $this->proposalContext();
 
         $this->actingAs($admin)->get(route('admin-users.create'))
-            ->assertSee('Review &amp; Ajukan', false)
+            ->assertSee('Review & Ajukan', false)
+            ->assertSee('Ajukan ke Superadmin')
             ->assertSee('password awal akan tampil satu kali', false)
             ->assertSee('Proyek utama', false)
             ->assertSee('required', false);
@@ -659,7 +680,7 @@ class SalesOnboardingApprovalTest extends TestCase
             'decision_token' => $proposal->decision_token,
         ]);
 
-        $response->assertRedirect(route('admin-users.sales-proposals.index'));
+        $response->assertRedirect(route('admin-users.sales-proposals.index', ['tab' => 'pending']));
         $user = User::where('email', 'approved.sales@example.test')->firstOrFail();
         $proposal->refresh();
 
@@ -678,7 +699,7 @@ class SalesOnboardingApprovalTest extends TestCase
             ->assertSee('https://wa.me/628123456789', false)
             ->assertSee('?text=', false)
             ->assertSee('approved.sales@example.test', false)
-            ->assertSee('wajib mengganti password saat login pertama.', false);
+            ->assertSee('Wajib mengganti password saat login pertama.', false);
         $this->assertTrue(Hash::check($temporaryPassword, $user->password));
         $this->assertTrue($user->branches()->whereKey($branch->id)->exists());
         $this->assertTrue($user->assignedProjects()->whereKey($project->id)->wherePivot('is_primary', true)->wherePivot('is_active', true)->exists());
@@ -714,6 +735,9 @@ class SalesOnboardingApprovalTest extends TestCase
         $this->actingAs($superadmin)->get(route('admin-users.sales-proposals.index'))
             ->assertDontSee('href="https://wa.me/', false)
             ->assertSee('Salin password');
+
+        $this->actingAs($superadmin)->get(route('admin-users.sales-proposals.index', ['tab' => 'history']))
+            ->assertDontSee('Salin password');
     }
 
     public function test_br71_approval_is_idempotent_and_replays_existing_account_without_new_password(): void

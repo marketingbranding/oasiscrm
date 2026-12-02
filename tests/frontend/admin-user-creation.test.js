@@ -22,24 +22,32 @@ function registerComponent(config) {
     return component;
 }
 
+function evaluateAlpineExpression(expression, component) {
+    return Function('scope', `with (scope) { return (${expression}); }`)(component);
+}
+
+function runAlpineInitExpression(component) {
+    Function('scope', 'with (scope) { step = initialStep; }')(component);
+}
+
 test('proposal prefill renders selected coordinator and primary project options in DOM', () => {
     assert.match(view, /<template x-for="coordinator in visibleCoordinators"[^>]*>\s*<option[^>]*:selected="String\(coordinator\.id\) === String\(coordinatorId\)"/);
     assert.match(view, /<template x-for="project in filteredPrimaryProjects"[^>]*>\s*<option[^>]*:selected="String\(project\.id\) === String\(primaryProjectId\)"/);
 });
 
-test('proposal mode exposes Alpine properties used by create view', () => {
+test('proposal mode evaluates create view Alpine expressions without ReferenceError', () => {
     const component = registerComponent({ proposalMode: true, initialStep: 3 });
 
-    assert.equal(component.proposalMode, true);
-    assert.equal(component.initialStep, 3);
+    assert.doesNotThrow(() => runAlpineInitExpression(component));
+    assert.equal(evaluateAlpineExpression('proposalMode ? \'Review & Ajukan\' : \'Review & Aktivasi\'', component), 'Review & Ajukan');
     assert.equal(component.step, 3);
 });
 
-test('superadmin mode exposes Alpine properties used by create view', () => {
+test('superadmin mode evaluates create view Alpine expressions without ReferenceError', () => {
     const component = registerComponent({ proposalMode: false, initialStep: 1 });
 
-    assert.equal(component.proposalMode, false);
-    assert.equal(component.initialStep, 1);
+    assert.doesNotThrow(() => runAlpineInitExpression(component));
+    assert.equal(evaluateAlpineExpression('proposalMode ? \'Review & Ajukan\' : \'Review & Aktivasi\'', component), 'Review & Aktivasi');
     assert.equal(component.step, 1);
 });
 

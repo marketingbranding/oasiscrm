@@ -1,6 +1,6 @@
 # UAT WP 2.10 — Onboarding Sales dan Lead Stage v3
 
-Tanggal: 2026-12-01
+Tanggal: 2026-12-02
 Host: `https://staging.oasis.marison.id`
 Commit staging: `2f984666154a4e1d1a78518968bbc782201aa161`
 Scope: staging saja. Production tidak disentuh.
@@ -44,22 +44,26 @@ Mutasi terkontrol yang dilakukan: Lead `14835` dipindah dari `Lead Baru` ke `Dih
 ## Flag dan data DB
 
 - `lead_stages_v3` aktif scoped branch ID `4` (`KC MAGELANG`), value: `{"mode":"branches","branch_ids":[4]}`.
-- Verifikasi server-side langsung belum selesai. `php artisan tinker` dan Laravel Boost membaca SQLite lokal, bukan DB staging; tidak boleh dianggap sebagai bukti DB staging.
-- Karena itu, stage history, audit history, timestamp tahap, legacy status, notifikasi, dan payload Sheet belum dapat diverifikasi server-side.
+- Query read-only melalui SSH staging dan `/opt/alt/php83/usr/bin/php artisan tinker` berhasil.
+- Lead `14835`: `lead_stage=dihubungi`, `current_status=discussion`, `lead_stage_changed_at=2026-12-01T13:44:19.000000Z`.
+- Riwayat tahap terakhir lead `14835`: `lead_baru` → `dihubungi`, `changed_at=2026-12-01T13:44:19.000000Z`, `actor_id=15`, `source=web`.
+- User `UAT Sales Staging 2` (ID `118`): `must_change_password=true`, `password_changed_at=null`, `temporary_password_expires_at=2026-12-02T09:30:44.000000Z`. Password/hash tidak dibaca atau dicatat.
+- Cache staging berhasil: `php artisan optimize` dan `php artisan view:cache` selesai tanpa error.
 
-## Blocker
+## Blocker dan expected behavior
 
-1. Akun browser UAT tidak berwenang membuka `/buku-saku-sales/onboarding`; submit/approval penuh belum diuji melalui akun submitter/approver yang tepat.
-2. Aksi cycle yang bergantung Sheet menampilkan `Kontrak spreadsheet cabang belum diverifikasi`; hanya stage mutation diuji.
-3. Server-side staging DB belum tersedia untuk query read-only.
-4. Tab Browse terpisah menampilkan `OASIS sedang offline`; tab Orca authenticated dipakai sebagai sumber bukti browser.
+1. Onboarding Sales dijalankan owner bersama Claude di Chrome; agent tidak mengulang alur onboarding. `/admin-users` adalah alur onboarding valid; `/buku-saku-sales/onboarding` bukan alur valid.
+2. Aksi cycle yang bergantung Sheet menampilkan `Kontrak spreadsheet cabang belum diverifikasi`. Ini expected di staging karena sync dimatikan dan gerbang cutover belum lulus; bukan blocker UAT Lead Stage v3.
+3. Tab Browse terpisah menampilkan `OASIS sedang offline`; tab Orca authenticated dipakai sebagai sumber bukti browser.
 
 ## Deploy dan keamanan
 
 - Tidak ada deploy production.
-- Basic Auth staging dan `.htaccess` dipertahankan; checksum `.htaccess`: `1ad6003830ac488ab8d7a5ec6f2377dd1b921963fa96c7c265a2fa986c6984f0`.
-- Asset staging manual/pre-existing tidak di-reset atau dihapus: `public/.htaccess` modified, `public/build/assets/app-CWb-zvW6.js` deleted, `public/build/manifest.json` modified, `public/build/assets/app-DSEyabds.js` untracked.
+- Basic Auth staging aktif: `GET /login` tanpa kredensial mengembalikan `401 Unauthorized` dan `WWW-Authenticate: Basic realm="OASIS Staging"`.
+- `.htaccess` dipertahankan; checksum: `1ad6003830ac488ab8d7a5ec6f2377dd1b921963fa96c7c265a2fa986c6984f0`.
+- `public/build` staging disamakan dengan commit melalui `git checkout -- public/build` dan `git clean -f public/build`; status Git staging kini hanya menyisakan perubahan manual `public/.htaccess`.
+- Tidak menjalankan `npm build` di server.
 
 ## Kesimpulan
 
-UAT browser untuk Lead Stage v3, monitoring, ekspor Lead/Agenda/Fee, dan respons mobile dasar memiliki bukti lulus pada staging. UAT onboarding penuh, integrasi Sheet cycle, dan verifikasi DB server-side tetap tertunda karena blocker akses/scope di atas. Jangan menyatakan paket onboarding penuh lulus sebelum blocker ditutup.
+UAT browser untuk Lead Stage v3, monitoring, ekspor Lead/Agenda/Fee, dan respons mobile dasar memiliki bukti lulus pada staging. DB staging mengonfirmasi tahap lead dan riwayat transisi. Cache Laravel dan aset deployment sudah diverifikasi. Onboarding Sales owner sudah jalankan melalui alur `/admin-users`; integrasi Sheet cycle tetap expected `Kontrak spreadsheet cabang belum diverifikasi` selama sync/cutover belum aktif. Tidak ada perubahan production.

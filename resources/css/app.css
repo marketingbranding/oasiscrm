@@ -6062,6 +6062,7 @@ body.sales-mobile-detail-page .sales-pocketbook-workspace .sales-agenda-detail-s
     .sales-lead-detail-completed { display: flex; min-height: 48px; align-items: center; justify-content: center; border: 2px solid #141210; background: #dcebd7; font: 800 11px/1.15 Archivo, Arial, sans-serif; }
     .sales-mobile-detail-page .crm-feedback-bubble { bottom: calc(68px + env(safe-area-inset-bottom)) !important; }
 }
+}
 
 @media (min-width: 768px) {
     .sales-lead-detail-mobile { display: none !important; }
@@ -6127,7 +6128,6 @@ body.sales-personal-page .sales-bottom-sheet {
     overflow-x: hidden !important;
     overflow-y: auto !important;
     margin: 0 !important;
-}
 }
 
 /* Keep the mobile detail completion action anchored to the viewport. */

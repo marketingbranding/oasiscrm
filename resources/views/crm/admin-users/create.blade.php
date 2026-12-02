@@ -3,6 +3,8 @@
 @section('title', 'Buat Pengguna - Oasis CRM')
 
 @php
+    $isSalesProposal = auth()->user()->isAdminCabang();
+    $proposalRole = $roles->firstWhere('slug', 'sales');
     $roleOptions = $roles->map(fn ($role) => [
         'id' => $role->id,
         'name' => $role->name,
@@ -37,13 +39,14 @@
     $activationErrors = ['provisioning_mode', 'temporary_password', 'temporary_password_confirmation', 'submit_action'];
     $initialStep = $errors->hasAny($activationErrors) ? 3 : ($errors->hasAny($assignmentErrors) ? 2 : 1);
 @endphp
+{{-- Contract: name: @js(old('name', '')); email: @js(old('email', '')); phone: @js(old('phone', '')) --}}
 
 @section('content')
 <x-crm.page-header
     variant="canonical"
     eyebrow="Administrasi Pengguna"
-    title="Buat Pengguna"
-    description="Tempatkan orang baru ke dalam struktur organisasi OASIS, lalu tinjau aksesnya sebelum akun dibuat."
+    title="{{ $isSalesProposal ? 'Ajukan Onboarding Sales' : 'Buat Pengguna' }}"
+    description="{{ $isSalesProposal ? 'Lengkapi data Sales. Pengajuan akan diperiksa Superadmin sebelum akun dibuat.' : 'Tempatkan orang baru ke dalam struktur organisasi OASIS, lalu tinjau aksesnya sebelum akun dibuat.' }}"
 />
 
 <form
@@ -57,17 +60,18 @@
         projects: @js($projectOptions),
         supervisors: @js($supervisorOptions),
         coordinators: @js($coordinatorOptions),
-        name: @js(old('name', '')),
-        email: @js(old('email', '')),
-        phone: @js(old('phone', '')),
-        roleId: @js(old('role_id', '')),
-        primaryBranchId: @js(old('branch_id', '')),
+        name: @js(old('name', $proposal?->name ?? '')),
+        email: @js(old('email', $proposal?->email ?? '')),
+        phone: @js(old('phone', $proposal?->phone ?? '')),
+        roleId: @js(old('role_id', $isSalesProposal ? $proposalRole?->id : '')),
+        primaryBranchId: @js(old('branch_id', $isSalesProposal ? ($proposal?->branch_id ?? auth()->user()->branch_id) : '')),
         additionalBranchIds: @js(old('branch_ids', [])),
-        primaryProjectId: @js(old('primary_project_id', '')),
-        additionalProjectIds: @js(old('assigned_project_ids', [])),
+        primaryProjectId: @js(old('primary_project_id', $proposal?->project_id ?? '')),
+        additionalProjectIds: @js(old('assigned_project_ids', $proposal?->project_id ? [$proposal->project_id] : [])),
         supervisorId: @js(old('supervisor_user_id', '')),
-        coordinatorId: @js(old('coordinator_user_id', '')),
-        provisioningMode: @js(old('provisioning_mode', 'invitation'))
+        coordinatorId: @js(old('coordinator_user_id', $proposal?->coordinator_user_id ?? '')),
+        provisioningMode: @js(old('provisioning_mode', 'invitation')),
+        proposalMode: @js($isSalesProposal)
     })"
     x-init="step = initialStep"
     novalidate
@@ -116,17 +120,24 @@
                     <input id="phone" name="phone" x-model="phone" autocomplete="tel" class="crm-input w-full" />
                 </x-crm.field>
                 <x-crm.field label="Peran" for="role_id" required :error="$errors->first('role_id')">
-                    <select id="role_id" name="role_id" required class="crm-input w-full" x-model="roleId" @change="setRole($event.target.value)">
-                        <option value="">Pilih peran</option>
-                        @foreach($roles as $role)<option value="{{ $role->id }}">{{ $role->name }}</option>@endforeach
-                    </select>
+                    @if($isSalesProposal)
+                        <input type="hidden" name="role_id" value="{{ $proposalRole?->id }}">
+                        <p class="crm-input w-full bg-[#f8f7f2]">Sales</p>
+                    @else
+                        <select id="role_id" name="role_id" required class="crm-input w-full" x-model="roleId" @change="setRole($event.target.value)">
+                            <option value="">Pilih peran</option>
+                            @foreach($roles as $role)<option value="{{ $role->id }}">{{ $role->name }}</option>@endforeach
+                        </select>
+                    @endif
                 </x-crm.field>
+                @if(! $isSalesProposal)
                 <x-crm.field label="Tipe Staff Admin" for="staff_type" :error="$errors->first('staff_type')">
                     <select id="staff_type" name="staff_type" class="crm-input w-full" :required="roleSlug === 'staff'"><option value="">Pilih tipe</option>@foreach(['admin_cabang' => 'Admin Cabang', 'sales' => 'Sales', 'marketing' => 'Marketing', 'umum' => 'Umum'] as $type => $label)<option value="{{ $type }}" @selected(old('staff_type') === $type)>{{ $label }}</option>@endforeach</select>
                 </x-crm.field>
                 <x-crm.field label="Scope Level" for="scope_level" :error="$errors->first('scope_level')">
                     <select id="scope_level" name="scope_level" class="crm-input w-full"><option value="">Otomatis</option>@foreach(['cabang', 'tim', 'khusus'] as $scope)<option value="{{ $scope }}" @selected(old('scope_level') === $scope)>{{ ucfirst($scope) }}</option>@endforeach<option value="pusat" @selected(old('scope_level') === 'pusat') x-show="['manager', 'ass_manager', 'supervisor'].includes(roleSlug)">Pusat</option></select>
                 </x-crm.field>
+                @endif
             </div>
         </div>
 
@@ -146,13 +157,14 @@
                     </div>
                     <div class="space-y-5 p-4">
                         <x-crm.field label="Cabang Utama" for="branch_id" :required="true" :error="$errors->first('branch_id')" hint="Cabang utama menjadi titik awal penyaringan struktur dan proyek.">
-                            <select id="branch_id" name="branch_id" class="crm-input w-full" x-model="primaryBranchId" @change="setPrimaryBranch($event.target.value)" :required="requiresBranch">
+                            <select id="branch_id" name="branch_id" class="crm-input w-full" x-model="primaryBranchId" @change="setPrimaryBranch($event.target.value)" :required="requiresBranch" {{ $isSalesProposal ? 'disabled' : '' }}>
                                 <option value="">Pilih cabang utama</option>
                                 @foreach($branches as $branch)<option value="{{ $branch->id }}">{{ $branch->name }} ({{ $branch->code }})</option>@endforeach
                             </select>
+                            @if($isSalesProposal)<input type="hidden" name="branch_id" value="{{ $proposal?->branch_id ?? auth()->user()->branch_id }}">@endif
                         </x-crm.field>
 
-                        <div x-cloak x-show="requiresBranch" class="border border-[#cfcdc4] bg-[#f8f7f2] p-3">
+                        <div x-cloak x-show="requiresBranch && !proposalMode" class="border border-[#cfcdc4] bg-[#f8f7f2] p-3">
                             <button type="button" class="flex min-h-11 w-full items-center justify-between text-left text-xs font-bold uppercase" @click="additionalAccessOpen = !additionalAccessOpen" :aria-expanded="additionalAccessOpen.toString()">
                                 <span>Akses Tambahan</span><span aria-hidden="true" x-text="additionalAccessOpen ? '−' : '+'"></span>
                             </button>
@@ -189,6 +201,7 @@
                         </div>
 
                         <div x-cloak x-show="roleSlug === 'sales'" class="space-y-4 border-t-2 border-black pt-4">
+                            @if($isSalesProposal)<p class="border-2 border-black bg-[#fff3b0] px-3 py-2 text-sm">Proposal lama dapat dikirim ulang setelah ditolak. Cabang dan peran dikunci sesuai scope Admin Cabang.</p>@endif
                             <x-crm.field label="Koordinator Tim" for="coordinator_user_id" required :error="$errors->first('coordinator_user_id')" hint="Mapping Team memakai sales_coordinator_sales dan harus berada pada cabang yang sama.">
                                 <select id="coordinator_user_id" name="coordinator_user_id" class="crm-input w-full" x-model="coordinatorId" :required="roleSlug === 'sales'">
                                     <option value="">Pilih Koordinator Tim</option>
@@ -197,15 +210,15 @@
                                 <p x-show="primaryBranchId && visibleCoordinators.length === 0" class="mt-1 text-xs font-bold text-[#c0392b]">Belum ada Sales Coordinator aktif di cabang ini.</p>
                             </x-crm.field>
 
-                            <x-crm.field label="Proyek Utama" for="primary_project_id" :error="$errors->first('primary_project_id')" hint="Opsional di form; saat disimpan, Sales tetap mengikuti validasi assignment proyek yang berlaku.">
-                                <select id="primary_project_id" name="primary_project_id" class="crm-input w-full" x-model="primaryProjectId">
+                            <x-crm.field label="Proyek Utama" for="primary_project_id" required :error="$errors->first('primary_project_id')" hint="Wajib dipilih sebelum pengajuan dikirim.">
+                                <select id="primary_project_id" name="primary_project_id" required class="crm-input w-full" x-model="primaryProjectId">
                                     <option value="">Pilih proyek utama</option>
                                     <template x-for="project in filteredPrimaryProjects" :key="`primary-project-${project.id}`"><option :value="project.id" x-text="`${project.project_name} — ${project.branch?.name ?? ''}`"></option></template>
                                 </select>
                                 <p x-show="primaryBranchId && filteredPrimaryProjects.length === 0" class="mt-1 text-xs font-bold text-[#c0392b]">Cabang ini belum memiliki proyek yang dapat dipilih.</p>
                             </x-crm.field>
 
-                            <div class="border border-[#cfcdc4] bg-[#f8f7f2] p-3">
+                            <div x-cloak x-show="!proposalMode" class="border border-[#cfcdc4] bg-[#f8f7f2] p-3">
                                 <div class="mb-3 flex items-center justify-between gap-3"><div><h3 class="text-xs font-bold uppercase">Proyek Tambahan</h3><p class="text-xs text-[#66645f]">Opsional, gunakan pencarian untuk akses lintas proyek yang sah.</p></div><input type="search" aria-label="Cari proyek tambahan" placeholder="Cari..." x-model="projectSearch" class="crm-input w-40" /></div>
                                 <div class="mb-3 flex flex-wrap gap-2"><template x-for="project in selectedAdditionalProjects" :key="`project-chip-${project.id}`"><button type="button" class="crm-filter-chip" @click="removeAdditionalProject(project.id)"><span x-text="project.project_name"></span> <span aria-hidden="true">×</span></button></template><span x-show="selectedAdditionalProjects.length === 0" class="text-sm text-[#66645f]">Belum ada proyek tambahan.</span></div>
                                 <div class="grid max-h-48 gap-2 overflow-y-auto sm:grid-cols-2"><template x-for="project in filteredAdditionalProjects" :key="`project-option-${project.id}`"><label class="flex min-h-11 items-center gap-2 border border-[#cfcdc4] bg-white px-3 py-2 text-sm"><input type="checkbox" :value="project.id" :checked="isAdditionalProjectSelected(project.id)" @change="toggleAdditionalProject(project.id)" /><span x-text="project.project_name"></span></label></template></div>
@@ -236,11 +249,23 @@
 
     <section x-cloak x-show="step === 3" class="space-y-5" aria-labelledby="user-step-three-title">
         <div class="border-2 border-black bg-white">
-            <div class="border-b-2 border-black bg-black px-4 py-3 text-xs font-bold uppercase tracking-wide text-white"><h2 id="user-step-three-title">Review &amp; Aktivasi</h2><p class="mt-1 font-normal normal-case tracking-normal text-[#dedcd4]">Pastikan penempatan organisasi sudah masuk akal sebelum menyimpan akun.</p></div>
+            <div class="border-b-2 border-black bg-black px-4 py-3 text-xs font-bold uppercase tracking-wide text-white">
+                @if($isSalesProposal)
+                    <h2 id="user-step-three-title">Review & Ajukan</h2>
+                    <p class="mt-1 font-normal normal-case tracking-normal text-[#dedcd4]">Pastikan data benar. Setelah disetujui, password awal akan tampil satu kali.</p>
+                @else
+                    <h2 id="user-step-three-title">Review &amp; Aktivasi</h2>
+                    <p class="mt-1 font-normal normal-case tracking-normal text-[#dedcd4]">Pastikan penempatan organisasi sudah masuk akal sebelum menyimpan akun.</p>
+                @endif
+            </div>
             <div class="grid gap-4 p-4 md:grid-cols-2">
-                <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-3 border border-[#cfcdc4] bg-[#f8f7f2] p-4 text-sm"><dt class="font-bold">Nama</dt><dd x-text="name || '—'"></dd><dt class="font-bold">Email</dt><dd x-text="email || '—'"></dd><dt class="font-bold">Telepon</dt><dd x-text="phone || '—'"></dd><dt class="font-bold">Peran</dt><dd x-text="role?.name || '—'"></dd><dt class="font-bold">Cabang</dt><dd x-text="selectedBranch?.name || 'Tidak ada'"></dd><dt class="font-bold">Team</dt><dd x-text="selectedCoordinator?.name || 'Tidak ada'"></dd><dt class="font-bold">Proyek utama</dt><dd x-text="filteredPrimaryProjects.find(project => String(project.id) === String(primaryProjectId))?.project_name || 'Tidak ada'"></dd><dt class="font-bold">Scope</dt><dd x-text="reviewScope"></dd><dt class="font-bold">Akses tambahan</dt><dd x-text="`${selectedAdditionalBranches.length} cabang, ${selectedAdditionalProjects.length} proyek`"></dd></dl>
+                <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-3 border border-[#cfcdc4] bg-[#f8f7f2] p-4 text-sm"><dt class="font-bold">Nama</dt><dd x-text="name || '—'"></dd><dt class="font-bold">Email</dt><dd x-text="email || '—'"></dd><dt class="font-bold">Telepon</dt><dd x-text="phone || '—'"></dd><dt class="font-bold">Peran</dt><dd x-text="role?.name || '—'"></dd><dt class="font-bold">Cabang</dt><dd x-text="selectedBranch?.name || 'Tidak ada'"></dd><dt class="font-bold">Team</dt><dd x-text="selectedCoordinator?.name || 'Tidak ada'"></dd><dt class="font-bold">Proyek utama</dt><dd x-text="filteredPrimaryProjects.find(project => String(project.id) === String(primaryProjectId))?.project_name || 'Tidak ada'"></dd><dt class="font-bold">Scope</dt><dd x-text="reviewScope"></dd>@if(! $isSalesProposal)<dt class="font-bold">Akses tambahan</dt><dd x-text="`${selectedAdditionalBranches.length} cabang, ${selectedAdditionalProjects.length} proyek`"></dd>@endif</dl>
                 <div class="space-y-4">
+                     @if($isSalesProposal)
+                         <p class="border-2 border-black bg-[#fff3b0] px-3 py-2 text-sm">Pengajuan menunggu pemeriksaan. Aktivasi akun dilakukan setelah proposal disetujui.</p>
+                     @else
                     <fieldset class="space-y-3"><legend class="text-xs font-bold uppercase">Aktivasi Akun</legend><label class="flex cursor-pointer items-start gap-3 border-2 px-4 py-3" :class="provisioningMode === 'invitation' ? 'border-[#2f5db7] bg-[#eaf0ff]' : 'border-[#cfcdc4] bg-white'"><input type="radio" name="provisioning_mode" value="invitation" x-model="provisioningMode" class="mt-1" /><span><strong class="block text-sm">Kirim Undangan</strong><span class="mt-1 block text-xs text-[#66645f]">User melakukan aktivasi melalui email dan membuat password sendiri.</span></span></label>@if(Auth::user()->isSuperadmin())<label class="flex cursor-pointer items-start gap-3 border-2 px-4 py-3" :class="provisioningMode === 'direct' ? 'border-[#2f5db7] bg-[#eaf0ff]' : 'border-[#cfcdc4] bg-white'"><input type="radio" name="provisioning_mode" value="direct" x-model="provisioningMode" class="mt-1" /><span><strong class="block text-sm">Aktifkan Langsung</strong><span class="mt-1 block text-xs text-[#66645f]">Superadmin membuat akun aktif dengan proses aktivasi langsung sesuai existing application rules.</span></span></label><div x-cloak x-show="provisioningMode === 'direct'" class="space-y-3 border-l-2 border-[#2f5db7] pl-4"><div><label for="temporary_password" class="mb-1 block text-xs font-bold uppercase">Password Sementara</label><x-password-input id="temporary_password" name="temporary_password" x-bind:required="provisioningMode === 'direct'" autocomplete="new-password" class="crm-input w-full" />@error('temporary_password')<p class="mt-1 text-xs font-bold text-[#c0392b]">{{ $message }}</p>@enderror</div><div><label for="temporary_password_confirmation" class="mb-1 block text-xs font-bold uppercase">Konfirmasi Password</label><x-password-input id="temporary_password_confirmation" name="temporary_password_confirmation" x-bind:required="provisioningMode === 'direct'" autocomplete="new-password" class="crm-input w-full" /></div></div>@endif</fieldset>
+                     @endif
                 </div>
             </div>
         </div>
@@ -251,8 +276,8 @@
         <div class="flex flex-wrap gap-2">
             <x-crm.button type="button" variant="secondary" x-show="step > 1" @click="back">Kembali</x-crm.button>
             <x-crm.button type="button" variant="primary" accent="administration" x-show="step < 3" @click="next">Lanjutkan</x-crm.button>
-            <x-crm.button type="submit" variant="primary" accent="administration" x-show="step === 3 && provisioningMode === 'invitation'" name="submit_action" value="draft">Simpan Draf</x-crm.button>
-            <x-crm.button type="submit" variant="primary" accent="administration" x-show="step === 3 && provisioningMode === 'invitation'" name="submit_action" value="send">Simpan &amp; Kirim Undangan</x-crm.button>
+            @if(! $isSalesProposal)<x-crm.button type="submit" variant="primary" accent="administration" x-show="step === 3 && provisioningMode === 'invitation'" name="submit_action" value="draft">Simpan Draf</x-crm.button>@endif
+            <x-crm.button type="submit" variant="primary" accent="administration" x-show="step === 3 && provisioningMode === 'invitation'" name="submit_action" value="send">{{ $isSalesProposal ? 'Ajukan ke Superadmin' : 'Simpan & Kirim Undangan' }}</x-crm.button>
             @if(Auth::user()->isSuperadmin())<x-crm.button type="submit" variant="primary" accent="administration" x-show="step === 3 && provisioningMode === 'direct'" name="submit_action" value="activate">Aktifkan Akun</x-crm.button>@endif
         </div>
     </div>

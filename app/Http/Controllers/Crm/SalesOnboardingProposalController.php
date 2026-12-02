@@ -2,14 +2,12 @@
 
 namespace App\Http\Controllers\Crm;
 
-use App\Enums\AccountStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\SalesOnboardingDecisionRequest;
 use App\Http\Requests\SalesOnboardingProposalRequest;
-use App\Models\Role;
 use App\Models\SalesOnboardingProposal;
+use App\Services\PhoneNormalizationService;
 use App\Services\SalesOnboardingProposalService;
-use App\Services\UserAdministrationService;
 use App\Services\WorkspaceAccessService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -20,48 +18,99 @@ class SalesOnboardingProposalController extends Controller
     public function __construct(
         private readonly SalesOnboardingProposalService $proposals,
         private readonly WorkspaceAccessService $workspace,
-        private readonly UserAdministrationService $administration,
+        private readonly PhoneNormalizationService $phones,
     ) {}
 
-    public function index(): View
-    {
-        $proposals = SalesOnboardingProposal::query()
-            ->with(['branch', 'project', 'coordinator', 'submitter', 'decider'])
-            ->latest('id')
-            ->paginate(20);
-
-        return view('crm.admin-users.sales-proposals', compact('proposals'));
-    }
-
-    public function create(Request $request): View
+    public function index(Request $request): View
     {
         $actor = $request->user();
-        $branches = $this->workspace->accessibleBranches($actor);
-        $projects = $this->workspace->accessibleProjects($actor);
-        $coordinators = $this->administration->visibleQuery($actor)
-            ->where('account_status', AccountStatus::Active->value)
-            ->whereHas('role', fn ($query) => $query->where('slug', 'sales_coordinator'))
-            ->with('role')
-            ->orderBy('name')
-            ->get();
-        $salesRole = Role::query()->where('slug', 'sales')->where('is_active', true)->value('id');
+        $isApprover = $actor->hasPermission('users.approve_sales');
+        $isSubmitter = $actor->isAdminCabang() && $actor->hasPermission('users.propose_sales');
+        abort_unless($isApprover || $isSubmitter, 403);
 
-        return view('crm.admin-users.sales-proposal-create', compact('branches', 'projects', 'coordinators', 'salesRole'));
+        $tab = $request->string('tab', $isApprover ? 'pending' : 'mine')->toString();
+        $tab = in_array($tab, ['mine', 'pending', 'history'], true) ? $tab : ($isApprover ? 'pending' : 'mine');
+        if (! $isApprover) {
+            $tab = 'mine';
+        }
+
+        $accessibleBranchIds = $this->workspace->accessibleBranchIds($actor);
+        $requestedBranchId = $request->filled('branch_id') ? $request->integer('branch_id') : null;
+        abort_unless($requestedBranchId === null || in_array($requestedBranchId, $accessibleBranchIds, true), 404);
+
+        if (! $isSubmitter && $tab === 'mine') {
+            $tab = 'pending';
+        }
+
+        $mine = $tab === 'mine' && $isSubmitter;
+        $authorizedQuery = SalesOnboardingProposal::query();
+        if ($isApprover) {
+            $authorizedQuery->whereIn('branch_id', $accessibleBranchIds);
+        } else {
+            $authorizedQuery->where('submitted_by', $actor->id);
+        }
+
+        $query = (clone $authorizedQuery)
+            ->with(['branch', 'project', 'coordinator', 'submitter', 'decider'])
+            ->when($mine, fn ($query) => $query->where('submitted_by', $actor->id))
+            ->when($tab === 'pending' && $isApprover, fn ($query) => $query->where('status', SalesOnboardingProposal::STATUS_PENDING))
+            ->when($tab === 'history' && $isApprover, fn ($query) => $query->where('status', '!=', SalesOnboardingProposal::STATUS_PENDING))
+            ->when($requestedBranchId !== null && $isApprover, fn ($query) => $query->where('branch_id', $requestedBranchId))
+            ->latest('id');
+
+        $pendingCount = $isApprover
+            ? (clone $authorizedQuery)->where('status', SalesOnboardingProposal::STATUS_PENDING)->count()
+            : 0;
+        $pendingEmails = (clone $authorizedQuery)
+            ->where('status', SalesOnboardingProposal::STATUS_PENDING)
+            ->pluck('email')
+            ->map(fn (string $email): string => mb_strtolower($email))
+            ->all();
+        $proposals = $query->paginate(20)->withQueryString();
+
+        return view('crm.admin-users.sales-proposals', [
+            'proposals' => $proposals,
+            'mine' => $mine,
+            'isApprover' => $isApprover,
+            'isSubmitter' => $isSubmitter,
+            'pendingCount' => $pendingCount,
+            'pendingEmails' => $pendingEmails,
+            'branches' => $isApprover ? $this->workspace->accessibleBranches($actor) : collect(),
+            'tab' => $tab,
+        ]);
+    }
+
+    public function create(): RedirectResponse
+    {
+        return redirect()->route('admin-users.create');
     }
 
     public function store(SalesOnboardingProposalRequest $request): RedirectResponse
     {
         $this->proposals->create($request->validated(), $request->user());
 
-        return redirect()->route($request->user()->isSuperadmin() ? 'admin-users.sales-proposals.index' : 'admin-users.index')
+        return redirect()->route('admin-users.sales-proposals.index', ['tab' => 'mine'])
             ->with('success', 'Proposal onboarding Sales berhasil diajukan untuk persetujuan Superadmin.');
     }
 
     public function approve(SalesOnboardingDecisionRequest $request, SalesOnboardingProposal $sales_onboarding_proposal): RedirectResponse
     {
-        $this->proposals->approve($sales_onboarding_proposal, $request->user(), $request->validated('decision_token'));
+        $result = $this->proposals->approve($sales_onboarding_proposal, $request->user(), $request->validated('decision_token'));
+        $response = redirect()->route('admin-users.sales-proposals.index', ['tab' => 'pending'])->with('success', 'Proposal Sales disetujui dan akun berhasil diprovisikan.');
 
-        return redirect()->route('admin-users.sales-proposals.index')->with('success', 'Proposal Sales disetujui dan akun berhasil diprovisikan.');
+        if ($result['temporary_password'] !== null) {
+            $response = $response->with('temporary_password_reset', [
+                'user_id' => $result['user']->id,
+                'password' => $result['temporary_password'],
+                'expires_at' => $result['user']->temporary_password_expires_at?->toIso8601String(),
+                'phone' => $this->phones->normalize($result['user']->phone),
+                'app_url' => config('app.url'),
+                'email' => $result['user']->email,
+                'must_change_password' => true,
+            ]);
+        }
+
+        return $response;
     }
 
     public function reject(SalesOnboardingDecisionRequest $request, SalesOnboardingProposal $sales_onboarding_proposal): RedirectResponse
@@ -69,5 +118,12 @@ class SalesOnboardingProposalController extends Controller
         $this->proposals->reject($sales_onboarding_proposal, $request->user(), $request->validated('decision_token'), $request->validated('reason'));
 
         return redirect()->route('admin-users.sales-proposals.index')->with('success', 'Proposal Sales ditolak.');
+    }
+
+    public function cancel(Request $request, SalesOnboardingProposal $sales_onboarding_proposal): RedirectResponse
+    {
+        $this->proposals->cancel($sales_onboarding_proposal, $request->user());
+
+        return redirect()->route('admin-users.sales-proposals.index')->with('success', 'Pengajuan Sales dibatalkan.');
     }
 }

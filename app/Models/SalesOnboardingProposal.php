@@ -14,6 +14,8 @@ class SalesOnboardingProposal extends Model
 
     public const STATUS_REJECTED = 'rejected';
 
+    public const STATUS_CANCELLED = 'cancelled';
+
     protected $fillable = [
         'name', 'email', 'phone', 'role_id', 'branch_id', 'project_id', 'coordinator_user_id',
         'submitted_by', 'submitted_scope', 'submitted_at', 'status', 'decided_by', 'decided_at',

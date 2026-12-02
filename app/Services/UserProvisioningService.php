@@ -36,6 +36,7 @@ class UserProvisioningService
             'email_verified_at' => now(),
             'activated_at' => now(),
             'must_change_password' => true,
+            'temporary_password_expires_at' => now()->addDay(),
             'password_changed_at' => null,
             'created_by' => $actor->id,
             'updated_by' => $actor->id,

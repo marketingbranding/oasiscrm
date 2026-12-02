@@ -20,7 +20,8 @@ class AdminUserStoreRequest extends FormRequest
 
         return ($actor?->can('create', User::class) ?? false)
             && $actor->hasPermission('users.create')
-            && ($actor->isSuperadmin() || $actor->hasPrimaryRole('pusat'))
+            && (($actor->isSuperadmin() || $actor->hasPrimaryRole('pusat'))
+                || ($actor->isAdminCabang() && $actor->hasPermission('users.propose_sales') && $this->input('submit_action') === 'send'))
             && ($this->input('provisioning_mode', 'invitation') !== 'direct' || $actor->isSuperadmin());
     }
 
@@ -28,7 +29,9 @@ class AdminUserStoreRequest extends FormRequest
     {
         $this->merge([
             'email' => mb_strtolower(trim((string) $this->email)),
+            'primary_project_id' => $this->input('primary_project_id', $this->input('project_id')),
             'provisioning_mode' => $this->input('provisioning_mode', 'invitation'),
+            'submit_action' => $this->input('submit_action', $this->user()?->isAdminCabang() && blank($this->input('temporary_password')) ? 'send' : null),
         ]);
     }
 
@@ -38,6 +41,7 @@ class AdminUserStoreRequest extends FormRequest
         $requiresBranch = $role?->slug !== 'superadmin';
         $requiresStaffType = $role?->slug === 'staff';
         $requiresCoordinator = $role?->slug === 'sales';
+        $requiresProposalProject = $requiresCoordinator && $this->user()?->isAdminCabang() && $this->input('provisioning_mode') === 'invitation';
 
         return [
             'name' => ['required', 'string', 'max:255'],
@@ -50,7 +54,7 @@ class AdminUserStoreRequest extends FormRequest
             'branch_id' => ['nullable', Rule::exists(Branch::class, 'id')->where('is_active', true)],
             'branch_ids' => [Rule::prohibitedIf(fn (): bool => blank($this->input('branch_id'))), 'nullable', 'array'],
             'branch_ids.*' => ['integer', 'distinct', Rule::exists(Branch::class, 'id')->where('is_active', true)],
-            'primary_project_id' => ['nullable', 'integer', Rule::exists(LeadMaster::class, 'id')->where('is_active', true)],
+            'primary_project_id' => [$requiresProposalProject ? 'required' : 'nullable', 'integer', Rule::exists(LeadMaster::class, 'id')->where('is_active', true)],
             'assigned_project_ids' => ['nullable', 'array'],
             'assigned_project_ids.*' => ['integer', 'distinct', Rule::exists(LeadMaster::class, 'id')->where('is_active', true)],
             'supervisor_user_id' => ['nullable', 'integer', Rule::exists(User::class, 'id')],
@@ -105,6 +109,7 @@ class AdminUserStoreRequest extends FormRequest
     {
         return [
             'required' => ':attribute wajib diisi.',
+            'required_if' => ':attribute wajib diisi.',
             'email' => ':attribute harus berupa alamat email yang valid.',
             'unique' => ':attribute sudah digunakan oleh akun lain.',
             'exists' => ':attribute yang dipilih tidak aktif atau tidak ditemukan.',

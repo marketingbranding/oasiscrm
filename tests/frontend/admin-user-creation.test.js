@@ -1,12 +1,46 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import registerAdminUserCreation from '../../resources/js/admin-user-creation.js';
 
 const view = fs.readFileSync(new URL('../../resources/views/crm/admin-users/create.blade.php', import.meta.url), 'utf8');
+
+function registerComponent(config) {
+    let factory;
+    const Alpine = {
+        data(name, callback) {
+            assert.equal(name, 'adminUserCreation');
+            factory = callback;
+        },
+    };
+
+    registerAdminUserCreation(Alpine);
+
+    const component = factory(config);
+    component.init();
+
+    return component;
+}
 
 test('proposal prefill renders selected coordinator and primary project options in DOM', () => {
     assert.match(view, /<template x-for="coordinator in visibleCoordinators"[^>]*>\s*<option[^>]*:selected="String\(coordinator\.id\) === String\(coordinatorId\)"/);
     assert.match(view, /<template x-for="project in filteredPrimaryProjects"[^>]*>\s*<option[^>]*:selected="String\(project\.id\) === String\(primaryProjectId\)"/);
+});
+
+test('proposal mode exposes Alpine properties used by create view', () => {
+    const component = registerComponent({ proposalMode: true, initialStep: 3 });
+
+    assert.equal(component.proposalMode, true);
+    assert.equal(component.initialStep, 3);
+    assert.equal(component.step, 3);
+});
+
+test('superadmin mode exposes Alpine properties used by create view', () => {
+    const component = registerComponent({ proposalMode: false, initialStep: 1 });
+
+    assert.equal(component.proposalMode, false);
+    assert.equal(component.initialStep, 1);
+    assert.equal(component.step, 1);
 });
 
 const proposalsView = fs.readFileSync(new URL('../../resources/views/crm/admin-users/sales-proposals.blade.php', import.meta.url), 'utf8');

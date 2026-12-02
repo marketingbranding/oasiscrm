@@ -4,6 +4,11 @@ import fs from 'node:fs';
 import registerAdminUserCreation from '../../resources/js/admin-user-creation.js';
 
 const view = fs.readFileSync(new URL('../../resources/views/crm/admin-users/create.blade.php', import.meta.url), 'utf8');
+const initExpression = view.match(/x-init="([^"]+)"/)?.[1];
+const reviewLabelExpression = view.match(/label: (proposalMode \? '[^']+' : '[^']+')/)?.[1];
+
+assert.equal(initExpression, 'step = initialStep');
+assert.equal(reviewLabelExpression, "proposalMode ? 'Review & Ajukan' : 'Review & Aktivasi'");
 
 function registerComponent(config) {
     let factory;
@@ -27,7 +32,7 @@ function evaluateAlpineExpression(expression, component) {
 }
 
 function runAlpineInitExpression(component) {
-    Function('scope', 'with (scope) { step = initialStep; }')(component);
+    Function('scope', `with (scope) { ${initExpression}; }`)(component);
 }
 
 test('proposal prefill renders selected coordinator and primary project options in DOM', () => {
@@ -39,7 +44,7 @@ test('proposal mode evaluates create view Alpine expressions without ReferenceEr
     const component = registerComponent({ proposalMode: true, initialStep: 3 });
 
     assert.doesNotThrow(() => runAlpineInitExpression(component));
-    assert.equal(evaluateAlpineExpression('proposalMode ? \'Review & Ajukan\' : \'Review & Aktivasi\'', component), 'Review & Ajukan');
+    assert.equal(evaluateAlpineExpression(reviewLabelExpression, component), 'Review & Ajukan');
     assert.equal(component.step, 3);
 });
 
@@ -47,7 +52,7 @@ test('superadmin mode evaluates create view Alpine expressions without Reference
     const component = registerComponent({ proposalMode: false, initialStep: 1 });
 
     assert.doesNotThrow(() => runAlpineInitExpression(component));
-    assert.equal(evaluateAlpineExpression('proposalMode ? \'Review & Ajukan\' : \'Review & Aktivasi\'', component), 'Review & Aktivasi');
+    assert.equal(evaluateAlpineExpression(reviewLabelExpression, component), 'Review & Aktivasi');
     assert.equal(component.step, 1);
 });
 

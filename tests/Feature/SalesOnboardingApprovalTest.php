@@ -49,6 +49,7 @@ class SalesOnboardingApprovalTest extends TestCase
         $this->actingAs($admin)->get(route('admin-users.create'))
             ->assertOk()
             ->assertSee('Identitas &amp; Peran', false)
+            ->assertSee("label: proposalMode ? 'Review & Ajukan' : 'Review & Aktivasi'", false)
             ->assertSee('Review & Ajukan', false)
             ->assertSee('Ajukan ke Superadmin')
             ->assertDontSee('Aktifkan Langsung');
@@ -235,6 +236,65 @@ class SalesOnboardingApprovalTest extends TestCase
         $this->actingAs($admin)->get(route('admin-users.sales-proposals.index', ['tab' => 'mine']))
             ->assertOk()
             ->assertSee('Data perlu diperbaiki.')
+            ->assertDontSee('Perbaiki &amp; Ajukan Ulang', false);
+    }
+
+    public function test_br71_rejected_proposal_shows_already_resubmitted_when_same_email_is_approved(): void
+    {
+        [$admin, $branch, $project, $coordinator] = $this->proposalContext();
+        $email = 'resubmit-approved@example.test';
+        $payload = [
+            ...$this->proposalPayload($branch, $project, $coordinator),
+            'email' => $email,
+        ];
+
+        $this->actingAs($admin)->post(route('admin-users.sales-proposals.store'), $payload)->assertRedirect();
+        $rejected = SalesOnboardingProposal::query()->firstOrFail();
+        $decider = $this->user('superadmin', null, 'Resubmit Approved Decider');
+        $rejected->update([
+            'status' => SalesOnboardingProposal::STATUS_REJECTED,
+            'decided_by' => $decider->id,
+            'decided_at' => now(),
+            'decision_reason' => 'Data perlu diperbaiki.',
+        ]);
+        SalesOnboardingProposal::create($payload + [
+            'status' => SalesOnboardingProposal::STATUS_APPROVED,
+            'submitted_by' => $admin->id,
+            'submitted_scope' => ['branch_id' => $branch->id],
+            'submitted_at' => now(),
+            'decided_by' => $decider->id,
+            'decided_at' => now(),
+        ]);
+
+        $this->actingAs($admin)->get(route('admin-users.sales-proposals.index', ['tab' => 'mine']))
+            ->assertOk()
+            ->assertSee('Sudah diajukan ulang')
+            ->assertDontSee('Perbaiki &amp; Ajukan Ulang', false);
+    }
+
+    public function test_br71_rejected_proposal_shows_already_resubmitted_when_user_email_exists(): void
+    {
+        [$admin, $branch, $project, $coordinator] = $this->proposalContext();
+        $email = 'existing-user-resubmit@example.test';
+        $payload = [
+            ...$this->proposalPayload($branch, $project, $coordinator),
+            'email' => $email,
+        ];
+
+        $this->actingAs($admin)->post(route('admin-users.sales-proposals.store'), $payload)->assertRedirect();
+        $rejected = SalesOnboardingProposal::query()->firstOrFail();
+        $decider = $this->user('superadmin', null, 'Existing User Decider');
+        $rejected->update([
+            'status' => SalesOnboardingProposal::STATUS_REJECTED,
+            'decided_by' => $decider->id,
+            'decided_at' => now(),
+            'decision_reason' => 'Data perlu diperbaiki.',
+        ]);
+        User::factory()->create(['email' => $email]);
+
+        $this->actingAs($admin)->get(route('admin-users.sales-proposals.index', ['tab' => 'mine']))
+            ->assertOk()
+            ->assertSee('Sudah diajukan ulang')
             ->assertDontSee('Perbaiki &amp; Ajukan Ulang', false);
     }
 
@@ -776,7 +836,7 @@ class SalesOnboardingApprovalTest extends TestCase
                 'decision_token' => $proposal->decision_token,
                 'reason' => 'singkat',
             ])
-            ->assertSessionHasErrors('reason');
+            ->assertSessionHasErrors(['reason' => 'Alasan penolakan minimal 10 karakter.']);
 
         $this->assertSame(SalesOnboardingProposal::STATUS_PENDING, $proposal->fresh()->status);
     }

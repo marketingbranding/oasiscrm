@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\SalesOnboardingDecisionRequest;
 use App\Http\Requests\SalesOnboardingProposalRequest;
 use App\Models\SalesOnboardingProposal;
+use App\Models\User;
 use App\Services\PhoneNormalizationService;
 use App\Services\SalesOnboardingProposalService;
 use App\Services\WorkspaceAccessService;
@@ -61,10 +62,14 @@ class SalesOnboardingProposalController extends Controller
         $pendingCount = $isApprover
             ? (clone $authorizedQuery)->where('status', SalesOnboardingProposal::STATUS_PENDING)->count()
             : 0;
-        $pendingEmails = (clone $authorizedQuery)
-            ->where('status', SalesOnboardingProposal::STATUS_PENDING)
+        $blockedResubmissionEmails = SalesOnboardingProposal::query()
+            ->whereIn('status', [SalesOnboardingProposal::STATUS_PENDING, SalesOnboardingProposal::STATUS_APPROVED])
             ->pluck('email')
+            ->merge(User::query()->pluck('email'))
+            ->filter()
             ->map(fn (string $email): string => mb_strtolower($email))
+            ->unique()
+            ->values()
             ->all();
         $proposals = $query->paginate(20)->withQueryString();
 
@@ -74,7 +79,7 @@ class SalesOnboardingProposalController extends Controller
             'isApprover' => $isApprover,
             'isSubmitter' => $isSubmitter,
             'pendingCount' => $pendingCount,
-            'pendingEmails' => $pendingEmails,
+            'blockedResubmissionEmails' => $blockedResubmissionEmails,
             'branches' => $isApprover ? $this->workspace->accessibleBranches($actor) : collect(),
             'tab' => $tab,
         ]);

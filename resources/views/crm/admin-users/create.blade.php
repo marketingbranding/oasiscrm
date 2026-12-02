@@ -79,7 +79,7 @@
     @csrf
 
     <div class="flex flex-wrap items-center gap-2" aria-label="Tris langkah pembuatan pengguna">
-        <template x-for="item in [{ number: 1, label: 'Identitas & Peran' }, { number: 2, label: 'Penempatan Organisasi' }, { number: 3, label: 'Review & Aktivasi' }]" :key="item.number">
+        <template x-for="item in [{ number: 1, label: 'Identitas & Peran' }, { number: 2, label: 'Penempatan Organisasi' }, { number: 3, label: proposalMode ? 'Review & Ajukan' : 'Review & Aktivasi' }]" :key="item.number">
             <button
                 type="button"
                 class="flex min-h-11 items-center gap-2 border-2 px-3 py-2 text-left text-xs font-bold transition"
@@ -205,7 +205,7 @@
                             <x-crm.field label="Koordinator Tim" for="coordinator_user_id" required :error="$errors->first('coordinator_user_id')" hint="Mapping Team memakai sales_coordinator_sales dan harus berada pada cabang yang sama.">
                                 <select id="coordinator_user_id" name="coordinator_user_id" class="crm-input w-full" x-model="coordinatorId" :required="roleSlug === 'sales'">
                                     <option value="">Pilih Koordinator Tim</option>
-                                    <template x-for="coordinator in visibleCoordinators" :key="`coordinator-${coordinator.id}`"><option :value="coordinator.id" x-text="`${coordinator.name} — ${coordinator.branch?.name ?? ''}`"></option></template>
+                                    <template x-for="coordinator in visibleCoordinators" :key="`coordinator-${coordinator.id}`"><option :value="coordinator.id" :selected="String(coordinator.id) === String(coordinatorId)" x-text="`${coordinator.name} — ${coordinator.branch?.name ?? ''}`"></option></template>
                                 </select>
                                 <p x-show="primaryBranchId && visibleCoordinators.length === 0" class="mt-1 text-xs font-bold text-[#c0392b]">Belum ada Sales Coordinator aktif di cabang ini.</p>
                             </x-crm.field>
@@ -213,7 +213,7 @@
                             <x-crm.field label="Proyek Utama" for="primary_project_id" required :error="$errors->first('primary_project_id')" hint="Wajib dipilih sebelum pengajuan dikirim.">
                                 <select id="primary_project_id" name="primary_project_id" required class="crm-input w-full" x-model="primaryProjectId">
                                     <option value="">Pilih proyek utama</option>
-                                    <template x-for="project in filteredPrimaryProjects" :key="`primary-project-${project.id}`"><option :value="project.id" x-text="`${project.project_name} — ${project.branch?.name ?? ''}`"></option></template>
+                                    <template x-for="project in filteredPrimaryProjects" :key="`primary-project-${project.id}`"><option :value="project.id" :selected="String(project.id) === String(primaryProjectId)" x-text="`${project.project_name} — ${project.branch?.name ?? ''}`"></option></template>
                                 </select>
                                 <p x-show="primaryBranchId && filteredPrimaryProjects.length === 0" class="mt-1 text-xs font-bold text-[#c0392b]">Cabang ini belum memiliki proyek yang dapat dipilih.</p>
                             </x-crm.field>

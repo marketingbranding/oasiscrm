@@ -3,7 +3,7 @@
 @section('content')
 @php
     $passwordReset = session('temporary_password_reset');
-    $pendingEmails ??= [];
+    $blockedResubmissionEmails ??= [];
     $whatsappMessage = $passwordReset ? implode("\n", [
         'Akun Sales OASIS',
         'URL: '.($passwordReset['app_url'] ?? config('app.url')),
@@ -46,11 +46,11 @@
 <tr><td>{{ $proposal->name }}</td><td>{{ $proposal->email }}</td><td>{{ $proposal->branch?->name }}</td><td>{{ $proposal->project?->project_name }}</td><td>{{ $proposal->coordinator?->name }}</td>@if($isApprover)<td>{{ $proposal->submitter?->name }}</td><td>{{ $proposal->submitted_at?->format('d/m/Y H:i') }}</td>@if($tab === 'history')<td>{{ $proposal->decider?->name ?? '—' }}</td><td>{{ $proposal->decided_at?->format('d/m/Y H:i') ?? '—' }}</td><td>{{ $proposal->decision_reason ?? '—' }}</td>@endif @endif<td>{{ match($proposal->status) { 'pending' => 'Menunggu', 'approved' => 'Disetujui', 'rejected' => 'Ditolak', 'cancelled' => 'Dibatalkan', default => strtoupper($proposal->status) } }}</td><td>
 @if($proposal->status === \App\Models\SalesOnboardingProposal::STATUS_PENDING && $isApprover)
 <form method="POST" action="{{ route('admin-users.sales-proposals.approve', $proposal) }}" class="inline" @submit.prevent="approval = @js(['action' => route('admin-users.sales-proposals.approve', $proposal), 'token' => $proposal->decision_token, 'name' => $proposal->name, 'email' => $proposal->email, 'branch' => $proposal->branch?->name, 'project' => $proposal->project?->project_name, 'coordinator' => $proposal->coordinator?->name]); $dispatch('oasis:modal-open', { name: 'proposal-approval-confirm', trigger: $el })">@csrf<input type="hidden" name="decision_token" value="{{ $proposal->decision_token }}"><button class="font-bold text-[#0000ee] underline">SETUJUI</button></form>
-<form method="POST" action="{{ route('admin-users.sales-proposals.reject', $proposal) }}" class="mt-2 space-y-1">@csrf<input type="hidden" name="decision_token" value="{{ $proposal->decision_token }}"><label class="sr-only" for="reason-{{ $proposal->id }}">Alasan penolakan</label><input id="reason-{{ $proposal->id }}" name="reason" required minlength="10" placeholder="Alasan penolakan (min. 10 karakter)" class="border-2 border-black px-2 py-1 text-xs"><button class="font-bold text-[#c0392b] underline">TOLAK</button></form>
+<form method="POST" action="{{ route('admin-users.sales-proposals.reject', $proposal) }}" class="mt-2 space-y-1">@csrf<input type="hidden" name="decision_token" value="{{ $proposal->decision_token }}"><label class="sr-only" for="reason-{{ $proposal->id }}">Alasan penolakan</label><input id="reason-{{ $proposal->id }}" name="reason" required minlength="10" oninvalid="this.setCustomValidity(this.value.length < 10 ? 'Alasan penolakan minimal 10 karakter.' : '')" oninput="this.setCustomValidity('')" placeholder="Alasan penolakan (min. 10 karakter)" class="border-2 border-black px-2 py-1 text-xs"><button class="font-bold text-[#c0392b] underline">TOLAK</button></form>
 @elseif($proposal->status === \App\Models\SalesOnboardingProposal::STATUS_PENDING && $isSubmitter && (int) $proposal->submitted_by === (int) auth()->id())
 <form method="POST" action="{{ route('admin-users.sales-proposals.cancel', $proposal) }}" @submit.prevent="cancellation = @js(['action' => route('admin-users.sales-proposals.cancel', $proposal)]); $dispatch('oasis:modal-open', { name: 'proposal-cancellation-confirm', trigger: $el })">@csrf @method('PATCH')<button class="font-bold text-[#c0392b] underline">Batalkan Pengajuan</button></form>
 @elseif($proposal->status === \App\Models\SalesOnboardingProposal::STATUS_REJECTED && $isSubmitter && (int) $proposal->submitted_by === (int) auth()->id())
-<div class="text-xs">Alasan: {{ $proposal->decision_reason }}</div>@if(! in_array(mb_strtolower($proposal->email), $pendingEmails, true))<a href="{{ route('admin-users.create', ['proposal' => $proposal->id]) }}" class="font-bold text-[#0000ee] underline">Perbaiki &amp; Ajukan Ulang</a>@endif
+<div class="text-xs">Alasan: {{ $proposal->decision_reason }}</div>@if(in_array(mb_strtolower($proposal->email), $blockedResubmissionEmails, true))<span class="text-xs font-bold">Sudah diajukan ulang</span>@else<a href="{{ route('admin-users.create', ['proposal' => $proposal->id]) }}" class="font-bold text-[#0000ee] underline">Perbaiki &amp; Ajukan Ulang</a>@endif
 @else —
 @endif
 </td></tr>

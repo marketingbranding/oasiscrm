@@ -54,6 +54,7 @@ class CoordinatorSalesLeadWorkspaceController extends Controller
     {
         $filters = $request->validate([
             'tab' => ['nullable', 'in:today,lead,agenda,report'],
+            'q' => ['nullable', 'string', 'max:100'],
             'view' => ['nullable', 'in:today,plans,updates,detail'],
             'plan_day' => ['nullable', 'in:tomorrow,saturday,sunday'],
             'period' => ['nullable', 'in:today,week,month,custom'],

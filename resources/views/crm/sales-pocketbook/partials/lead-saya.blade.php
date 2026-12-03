@@ -7,10 +7,23 @@
     @if($submissionAttention['requires_submission'])
         <x-crm.alert variant="warning" title="Rencana Harian belum dikirim.">Kirim Struk Agenda Harian untuk {{ $submissionAttention['cutoff_time'] }} agar tercatat sebagai aktivitas hari ini.</x-crm.alert>
     @endif
+    <form method="GET" action="{{ route('sales-agendas.index') }}" class="mb-4 flex flex-wrap items-end gap-2">
+        <input type="hidden" name="tab" value="leads">
+        <input type="hidden" name="lead_status" value="{{ $leadStatus }}">
+        <label class="min-w-[16rem] flex-1"><span class="sales-lead-label">Cari nama atau nomor HP</span><input name="q" value="{{ request('q') }}" type="search" maxlength="100" placeholder="Nama atau minimal 4 digit nomor"></label>
+        <button class="crm-button crm-button--secondary crm-button--md" type="submit">Cari</button>
+        @if(filled(request('q')))<a class="crm-button crm-button--text crm-button--md" href="{{ route('sales-agendas.index', ['tab' => 'leads', 'lead_status' => $leadStatus]) }}">Hapus pencarian</a>@endif
+    </form>
     <nav class="sales-lead-status-tabs" aria-label="Status Lead Saya">
-        <a href="{{ route('sales-agendas.index', ['tab' => 'leads', 'lead_status' => 'open']) }}" class="{{ $leadStatus === 'open' ? 'is-active' : '' }}">Belum selesai ({{ $openLeadCount }})</a>
-        <a href="{{ route('sales-agendas.index', ['tab' => 'leads', 'lead_status' => 'completed']) }}" class="{{ $leadStatus === 'completed' ? 'is-active' : '' }}">Selesai ({{ $completedLeadCount }})</a>
+        <a href="{{ route('sales-agendas.index', array_filter(['tab' => 'leads', 'lead_status' => 'open', 'q' => request('q')])) }}" class="{{ $leadStatus === 'open' ? 'is-active' : '' }}">Belum selesai ({{ $openLeadCount }})</a>
+        <a href="{{ route('sales-agendas.index', array_filter(['tab' => 'leads', 'lead_status' => 'completed', 'q' => request('q')])) }}" class="{{ $leadStatus === 'completed' ? 'is-active' : '' }}">Selesai ({{ $completedLeadCount }})</a>
     </nav>
+
+    @if($leads->isEmpty() && filled(request('q')))
+        <x-crm.empty-state title="Tidak ada lead dengan nama atau nomor itu." description="Periksa kembali kata kunci atau nomor HP.">
+            <x-slot:actions><x-crm.button variant="secondary" :href="route('sales-agendas.index', ['tab' => 'leads', 'lead_status' => $leadStatus])">Hapus pencarian</x-crm.button></x-slot:actions>
+        </x-crm.empty-state>
+    @endif
 
     @if(request('tab') === 'leads' && auth()->user()->can('create', \App\Models\SalesLead::class))
         <details class="sales-lead-entry-panel" @if($errors->any() && request('tab') === 'leads') open @endif>

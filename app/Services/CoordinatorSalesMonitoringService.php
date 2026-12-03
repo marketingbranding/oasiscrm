@@ -23,6 +23,7 @@ class CoordinatorSalesMonitoringService
         private readonly WorkspaceAccessService $workspaceAccess,
         private readonly SalesAgendaReceiptService $receiptService,
         private readonly SalesMonitoringProjectionService $projection,
+        private readonly SalesLeadSearchService $leadSearch,
         private readonly LeadAttentionService $leadAttention,
     ) {}
 
@@ -213,7 +214,7 @@ class CoordinatorSalesMonitoringService
         $agendas = $this->agendaBase($salesIds, $scope, $period)
             ->with(['owner:id,name', 'branch:id,name', 'salesProject:id,project_name', 'evidence'])
             ->orderByDesc('scheduled_date')->orderByDesc('id');
-        $leads = $this->leadBase($salesIds, $scope)
+        $leads = $this->leadSearch->apply($this->leadBase($salesIds, $scope), $filters['q'] ?? null)
             ->when(in_array($filters['focus'] ?? null, ['attention', 'stale'], true), fn (Builder $query) => $this->leadAttention->attentionQueryFor($query))
             ->when(! in_array($filters['focus'] ?? null, ['attention', 'stale'], true), fn (Builder $query) => $this->leadAttention->decorate($query))
             ->whereDate('lead_date', '>=', $period['from']->toDateString())
@@ -263,6 +264,7 @@ class CoordinatorSalesMonitoringService
             'period' => $period,
             'filters' => [
                 'focus' => $filters['focus'] ?? null,
+                'q' => $filters['q'] ?? null,
                 'period' => $period['key'],
                 'date_from' => $period['from']->toDateString(),
                 'date_to' => $period['to']->toDateString(),

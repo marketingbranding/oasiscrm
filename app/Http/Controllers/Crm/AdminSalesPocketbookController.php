@@ -39,6 +39,7 @@ class AdminSalesPocketbookController extends Controller
             'source' => ['nullable', 'string', 'max:255'],
             'platform' => ['nullable', 'string', 'max:255'],
             'status' => ['nullable', 'string', 'max:30'],
+            'q' => ['nullable', 'string', 'max:100'],
             'agenda_category' => ['nullable', Rule::in(ContentItem::SALES_ACTIVITY_CATEGORIES)],
             'agenda_status' => ['nullable', Rule::in(ContentItem::STATUSES['agenda'])],
         ]);

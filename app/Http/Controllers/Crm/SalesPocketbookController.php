@@ -15,6 +15,7 @@ use App\Models\User;
 use App\Services\LeadAttentionService;
 use App\Services\OrganizationScopeService;
 use App\Services\SalesDailyReminderService;
+use App\Services\SalesLeadSearchService;
 use App\Services\SalesLeadSheetOptionService;
 use App\Services\SalesLeadSyncService;
 use App\Services\SalesLeadTargetService;
@@ -41,6 +42,7 @@ class SalesPocketbookController extends Controller
         private readonly SalesTeamScopeService $salesTeamScope,
         private readonly SalesMonitoringProjectionService $projection,
         private readonly LeadAttentionService $leadAttention,
+        private readonly SalesLeadSearchService $leadSearch,
     ) {}
 
     public function index(Request $request)
@@ -155,6 +157,7 @@ class SalesPocketbookController extends Controller
         $leadQuery = $canonicalScope
             ? $this->weeklyMetrics->canonicalLeadQuery($canonicalScope, [], $includeGugur)
             : $this->leadAttention->decorate(SalesLead::query()->visibleTo($user)->whereIn('sales_user_id', $visibleSalesIds)->when(! $includeGugur, fn (Builder $query) => $query->activeForLeadViews()));
+        $this->leadSearch->apply($leadQuery, $request->query('q'));
         $leads = $leadQuery
             ->with([
                 'branch:id,name,sheet_id', 'project:id,project_name,is_nup_eligible', 'sales:id,name,supervisor_user_id',
@@ -530,6 +533,7 @@ class SalesPocketbookController extends Controller
             'sales_user_id' => ['nullable', 'integer'],
             'lead_source' => ['nullable', 'string', 'max:255'],
             'lead_source_id' => ['nullable', 'integer', 'exists:lead_sources,id'],
+            'q' => ['nullable', 'string', 'max:100'],
             'stage' => ['nullable', 'string'],
             'needs_attention' => ['nullable', 'boolean'],
             'period_type' => ['nullable', 'required_with:week,date_from,date_to', Rule::in(['week', 'custom'])],

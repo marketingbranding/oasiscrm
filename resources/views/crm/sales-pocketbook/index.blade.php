@@ -39,9 +39,9 @@
         ['tab' => 'leads'],
     ));
     $hasLeadPeriodFilter = request()->filled('period_type') || request()->filled('week') || request()->filled('date_from') || request()->filled('date_to');
-    $hasLeadFilters = collect(['branch_id', 'project_id', 'sales_user_id', 'lead_source', 'lead_source_id', 'stage', 'needs_attention', 'report_metric'])
+    $hasLeadFilters = collect(['q', 'branch_id', 'project_id', 'sales_user_id', 'lead_source', 'lead_source_id', 'stage', 'needs_attention', 'report_metric'])
         ->contains(fn (string $key) => request()->filled($key)) || $hasLeadPeriodFilter;
-    $activeLeadFilterCount = collect(['branch_id', 'project_id', 'sales_user_id', 'lead_source', 'lead_source_id', 'stage', 'needs_attention', 'report_metric'])
+    $activeLeadFilterCount = collect(['q', 'branch_id', 'project_id', 'sales_user_id', 'lead_source', 'lead_source_id', 'stage', 'needs_attention', 'report_metric'])
         ->filter(fn (string $key) => request()->filled($key))->count() + ($hasLeadPeriodFilter ? 1 : 0);
     $selectedLeadSource = $leadSourceFilter;
     $selectedLeadStage = request()->filled('stage')
@@ -308,6 +308,12 @@
 
     @if($monitoring)
     <x-crm.toolbar label="Filter monitoring lead" class="sales-pocketbook-screen-section sales-lead-toolbar">
+        <form method="GET" action="{{ route('sales-pocketbook.index') }}" class="mb-3 flex flex-wrap items-end gap-2">
+            <input type="hidden" name="tab" value="{{ $tab }}">
+            <label class="min-w-[16rem] flex-1"><span class="sales-lead-label">Cari nama atau nomor HP</span><input name="q" value="{{ request('q') }}" type="search" maxlength="100" placeholder="Nama atau minimal 4 digit nomor"></label>
+            <x-crm.button type="submit" variant="secondary">Cari</x-crm.button>
+            @if(filled(request('q')))<x-crm.button variant="text" :href="$leadFilterUrl(['q'])">Hapus pencarian</x-crm.button>@endif
+        </form>
         <div class="sales-lead-filter-summary">
             <strong>Filter monitoring</strong>
             <span>{{ $activeLeadFilterCount ? $activeLeadFilterCount.' filter aktif' : 'Menampilkan seluruh lead dalam akses Anda' }}</span>
@@ -380,8 +386,8 @@
             </article>
             @empty
                 <x-crm.empty-state
-                    :title="$hasLeadFilters ? 'Tidak ada lead yang cocok dengan filter.' : 'Belum ada lead.'"
-                    :description="$hasLeadFilters ? 'Ubah atau hapus filter untuk melihat lead lain dalam akses Anda.' : 'Lead yang dicatat akan muncul di daftar ini.'"
+                    :title="filled(request('q')) ? 'Tidak ada lead dengan nama atau nomor itu.' : ($hasLeadFilters ? 'Tidak ada lead yang cocok dengan filter.' : 'Belum ada lead.')"
+                    :description="filled(request('q')) ? 'Periksa kembali kata kunci atau nomor HP.' : ($hasLeadFilters ? 'Ubah atau hapus filter untuk melihat lead lain dalam akses Anda.' : 'Lead yang dicatat akan muncul di daftar ini.')"
                 >
                     @if($hasLeadFilters)
                         <x-slot:actions>

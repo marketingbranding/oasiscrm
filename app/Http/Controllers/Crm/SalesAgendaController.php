@@ -25,6 +25,7 @@ use App\Services\SalesAgendaReceiptService;
 use App\Services\SalesAgendaSubmissionAttentionService;
 use App\Services\SalesAgendaWeekNavigationService;
 use App\Services\SalesDailyReminderService;
+use App\Services\SalesLeadSearchService;
 use App\Services\SalesPocketbookOnboardingService;
 use App\Services\WorkspaceAccessService;
 use App\Support\SalesAgendaEvidenceRules;
@@ -58,6 +59,7 @@ class SalesAgendaController extends Controller
         private readonly SalesAgendaSubmissionAttentionService $submissionAttention,
         private readonly SalesAgendaReceiptService $receiptService,
         private readonly SalesAgendaWeekNavigationService $weekNavigation,
+        private readonly SalesLeadSearchService $leadSearch,
     ) {}
 
     public function index(Request $request)
@@ -77,6 +79,7 @@ class SalesAgendaController extends Controller
             'plan_date' => ['nullable', 'date_format:Y-m-d'],
             'view' => ['nullable', Rule::in(['all'])],
             'lead_status' => ['nullable', Rule::in(['open', 'completed'])],
+            'q' => ['nullable', 'string', 'max:100'],
             'resume_receipt' => ['nullable', 'boolean'],
         ]);
         if (! $request->filled('work_date') && $request->filled('plan_date')) {
@@ -164,8 +167,9 @@ class SalesAgendaController extends Controller
         $leadQuery = $this->leadAttention->decorate(SalesLead::query()
             ->visibleTo($request->user())
             ->activeForLeadViews()
-            ->where('sales_user_id', $request->user()->id))
-            ->with(['branch:id,name', 'project:id,project_name']);
+            ->where('sales_user_id', $request->user()->id));
+        $this->leadSearch->apply($leadQuery, $request->query('q'));
+        $leadQuery->with(['branch:id,name', 'project:id,project_name']);
         $openLeadCount = (clone $leadQuery)->whereNull('completed_at')->count();
         $completedLeadCount = (clone $leadQuery)->whereNotNull('completed_at')->count();
         $leads = $leadQuery

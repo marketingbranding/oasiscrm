@@ -300,6 +300,71 @@ class SalesPocketbookScopeMatrixTest extends TestCase
         }
     }
 
+    public function test_sales_search_lead_by_name_stays_within_sales_scope_and_preserves_query(): void
+    {
+        $context = $this->context();
+        $ownLead = $this->lead($context['sales'], $context['project'], 'Nama Lead Dicari');
+        $this->lead($context['foreignSales'], $context['project'], 'Nama Lead Lain');
+
+        $this->actingAs($context['sales'])
+            ->get(route('sales-agendas.index', ['tab' => 'leads', 'q' => 'Nama Lead', 'lead_status' => 'open']))
+            ->assertOk()
+            ->assertSee('Nama Lead Dicari')
+            ->assertDontSee('Nama Lead Lain')
+            ->assertSee('q=Nama%20Lead', false)
+            ->assertViewHas('leads', fn ($leads): bool => $leads->contains('id', $ownLead->id));
+    }
+
+    public function test_coordinator_search_lead_stays_within_team_scope(): void
+    {
+        $context = $this->context();
+        $teamLead = $this->lead($context['sales'], $context['project'], 'Lead Tim Dicari');
+        $this->lead($context['foreignSales'], $context['project'], 'Lead Luar Tim');
+
+        $this->actingAs($context['coordinator'])
+            ->get(route('sales-pocketbook.index', ['tab' => 'lead', 'q' => 'Lead']))
+            ->assertOk()
+            ->assertSee('Lead Tim Dicari')
+            ->assertDontSee('Lead Luar Tim')
+            ->assertViewHas('leads', fn ($leads): bool => $leads->contains('id', $teamLead->id));
+    }
+
+    public function test_search_lead_phone_matches_08_62_and_plus62_formats_with_minimum_four_digits(): void
+    {
+        $context = $this->context();
+        $lead = $this->lead($context['sales'], $context['project'], 'Lead Nomor Dicari');
+        $lead->forceFill([
+            'phone' => '+62 812-3456-789',
+            'normalized_phone' => '628123456789',
+        ])->save();
+
+        foreach (['08123456789', '628123456789', '+628123456789'] as $phone) {
+            $this->actingAs($context['sales'])
+                ->get(route('sales-agendas.index', ['tab' => 'leads', 'q' => $phone]))
+                ->assertOk()
+                ->assertSee('Lead Nomor Dicari');
+        }
+
+        $this->actingAs($context['sales'])
+            ->get(route('sales-agendas.index', ['tab' => 'leads', 'q' => '812']))
+            ->assertOk()
+            ->assertSee('Tidak ada lead dengan nama atau nomor itu.')
+            ->assertSee('Hapus pencarian', false)
+            ->assertDontSee('Lead Nomor Dicari');
+    }
+
+    public function test_search_lead_empty_state_does_not_leak_out_of_scope_matches(): void
+    {
+        $context = $this->context();
+        $this->lead($context['foreignSales'], $context['project'], 'Lead Rahasia');
+
+        $this->actingAs($context['sales'])
+            ->get(route('sales-agendas.index', ['tab' => 'leads', 'q' => 'Rahasia']))
+            ->assertOk()
+            ->assertSee('Tidak ada lead dengan nama atau nomor itu.')
+            ->assertDontSee('Lead Rahasia');
+    }
+
     public function test_br54_coordinator_sees_transfer_form_and_checkbox_on_lead_workspace_http(): void
     {
         $context = $this->context();

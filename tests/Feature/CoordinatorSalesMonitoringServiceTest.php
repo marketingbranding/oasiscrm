@@ -8,6 +8,7 @@ use App\Models\ContentItem;
 use App\Models\LeadMaster;
 use App\Models\OrganizationAssignment;
 use App\Models\Role;
+use App\Models\SalesAgendaDaySubmission;
 use App\Models\SalesAgendaEvidence;
 use App\Models\SalesCoordinatorSales;
 use App\Models\SalesLead;
@@ -22,6 +23,7 @@ use App\Services\CoordinatorAgendaReminderService;
 use App\Services\CoordinatorSalesMonitoringService;
 use App\Services\LeadAttentionService;
 use App\Services\SalesMonitoringProjectionService;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -207,6 +209,28 @@ class CoordinatorSalesMonitoringServiceTest extends TestCase
 
         $this->assertSame([$this->sales->id], $groups->keys()->all());
         $this->assertSame([$resultMissing->id, $evidenceMissing->id], $groups->first()->pluck('id')->all());
+    }
+
+    public function test_br_submitted_coordinator_summary_uses_current_agenda_minutes_after_correction(): void
+    {
+        $this->agendaAt($this->sales, 'Agenda utama', $this->branch, $this->project, '2026-08-11', '08:00', '16:30');
+        SalesAgendaDaySubmission::create([
+            'owner_user_id' => $this->sales->id,
+            'scheduled_date' => '2026-08-11',
+            'target_minutes' => 480,
+            'normal_minutes_at_submission' => 480,
+            'submitted_at' => now(),
+        ]);
+
+        $workspace = app(CoordinatorSalesMonitoringService::class)->todayWorkspace($this->coordinator);
+
+        $this->assertSame(450, $workspace['cards']->first()['summary']['normal_minutes']);
+        $this->assertSame(30, $workspace['cards']->first()['summary']['remaining_minutes']);
+
+        $detail = app(CoordinatorSalesMonitoringService::class)->salesDetail($this->coordinator, $this->sales->id, CarbonImmutable::parse('2026-08-11'));
+
+        $this->assertSame(450, $detail['receipt_summary']['normal_minutes']);
+        $this->assertSame(30, $detail['receipt_summary']['remaining_minutes']);
     }
 
     public function test_today_workspace_uses_active_team_and_counts_submitted_plans_and_completed_agendas(): void
@@ -680,6 +704,18 @@ class CoordinatorSalesMonitoringServiceTest extends TestCase
         ]);
 
         $this->assertSame($status, $history->fresh()->status);
+    }
+
+    private function agendaAt(User $sales, string $title, Branch $branch, LeadMaster $project, string $date, string $startTime, string $endTime): ContentItem
+    {
+        $agenda = $this->agenda($sales, $title, $branch, $project, $date);
+        $agenda->update([
+            'start_time' => $startTime,
+            'end_time' => $endTime,
+            'duration_minutes' => Carbon::parse($startTime)->diffInMinutes(Carbon::parse($endTime)),
+        ]);
+
+        return $agenda->fresh();
     }
 
     private function agenda(User $sales, string $title, Branch $branch, LeadMaster $project, string $date, string $type = ContentItem::SALES_AGENDA_TYPE): ContentItem

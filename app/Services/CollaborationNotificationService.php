@@ -102,7 +102,7 @@ class CollaborationNotificationService
                     $user,
                     'agenda_schedule_revised',
                     'Agenda diperbarui',
-                    '[Sales] mengubah agenda '.$agenda->title.': '.$reason,
+                    $actor->name.' mengubah agenda '.$agenda->title.': '.$reason,
                     route('sales-agendas.show', $agenda),
                     $agenda,
                 ));

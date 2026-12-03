@@ -50,8 +50,11 @@
 
     @if($agenda->revisions->isNotEmpty())
         <x-crm.section id="agenda-revisions" title="Riwayat perubahan" description="Perubahan agenda tersimpan lengkap dengan aktor, waktu, alasan, dan nilai sebelum-sesudah." class="sales-pocketbook-screen-section">
+            @php
+                $revisionFormatter = app(\App\Support\SalesAgendaRevisionFormatter::class);
+            @endphp
             @foreach($agenda->revisions as $revision)
-                <details class="border-b border-gray-300 py-3"><summary class="cursor-pointer font-bold">{{ $revision->created_at?->format('d/m/Y H:i') }} · {{ $revision->actor?->name ?: '-' }}</summary><p class="mt-2 text-sm">Alasan: {{ $revision->reason }}</p><dl class="mt-2 grid gap-2 text-sm md:grid-cols-2">@foreach($revision->after_snapshot as $field => $after)<div><dt class="font-bold">{{ $field }}</dt><dd>{{ $revision->before_snapshot[$field] ?? '-' }} → {{ $after ?? '-' }}</dd></div>@endforeach</dl></details>
+                <details class="border-b border-gray-300 py-3"><summary class="cursor-pointer font-bold">{{ $revision->created_at?->format('d/m/Y H:i') }} · {{ $revision->actor?->name ?: '-' }}</summary><p class="mt-2 text-sm">Alasan: {{ $revision->reason }}</p><dl class="mt-2 grid gap-2 text-sm md:grid-cols-2">@foreach($revisionFormatter->changedFields($revision) as $change)<div><dt class="font-bold">{{ $change['label'] }}</dt><dd>{{ $revisionFormatter->value($change['before'], $change['field']) }} → {{ $revisionFormatter->value($change['after'], $change['field']) }}</dd></div>@endforeach</dl></details>
             @endforeach
         </x-crm.section>
     @endif

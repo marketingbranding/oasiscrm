@@ -138,6 +138,7 @@ class CoordinatorSalesMonitoringService
         abort_unless($sales, 403);
 
         $date = ($selectedDate ?? CarbonImmutable::today(config('app.timezone')))->startOfDay();
+        $receiptSummary = $this->receiptService->summarize($sales, $date);
         $weekStart = $date->startOfWeek();
         $weekEnd = $date->endOfWeek();
         $agendas = $this->agendaBase([$salesId], $scope, ['from' => $weekStart, 'to' => $weekEnd])
@@ -171,6 +172,7 @@ class CoordinatorSalesMonitoringService
         return [
             'sales' => $sales,
             'selected_date' => $date,
+            'receipt_summary' => $receiptSummary,
             'week' => $days,
             'agendas' => $selectedAgendas,
             'backlog' => $this->projection->projectCollection($actor, 'agenda', $backlog, 'owner_user_id'),

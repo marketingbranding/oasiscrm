@@ -36,9 +36,26 @@ class UpdateSubmittedSalesAgendaRequest extends FormRequest
     public function messages(): array
     {
         return [
+            'sales_activity_category.required' => 'Kategori kegiatan wajib dipilih.',
+            'sales_activity_category.string' => 'Kategori kegiatan tidak valid.',
+            'sales_activity_category.in' => 'Kategori kegiatan tidak tersedia.',
+            'title.required' => 'Judul kegiatan wajib diisi.',
+            'title.string' => 'Judul kegiatan harus berupa teks.',
+            'title.max' => 'Judul kegiatan maksimal 255 karakter.',
+            'start_time.required' => 'Waktu mulai wajib diisi.',
+            'start_time.date_format' => 'Format waktu mulai harus HH:MM.',
+            'end_time.required' => 'Waktu selesai wajib diisi.',
+            'end_time.date_format' => 'Format waktu selesai harus HH:MM.',
+            'end_time.after' => 'Waktu selesai harus setelah waktu mulai.',
+            'location.string' => 'Lokasi harus berupa teks.',
+            'location.max' => 'Lokasi maksimal 255 karakter.',
             'reason.required' => 'Alasan perubahan wajib diisi.',
+            'reason.string' => 'Alasan perubahan harus berupa teks.',
             'reason.min' => 'Alasan perubahan minimal 10 karakter.',
             'reason.max' => 'Alasan perubahan maksimal 2.000 karakter.',
+            'expected_updated_at.required' => 'Token pembaruan agenda wajib diisi.',
+            'expected_updated_at.string' => 'Token pembaruan agenda tidak valid.',
+            'expected_updated_at.max' => 'Token pembaruan agenda tidak valid.',
         ];
     }
 

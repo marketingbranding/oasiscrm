@@ -137,23 +137,25 @@ class SalesAgendaReceiptWorkflowTest extends TestCase
         $this->assertSame(0, $summary['remaining_minutes']);
     }
 
-    public function test_submitted_summary_preserves_the_recorded_historical_target_and_minutes(): void
+    public function test_br54_submitted_summary_uses_current_agenda_minutes_after_correction(): void
     {
         [$owner, $branch] = $this->salesContext();
         $date = CarbonImmutable::parse('2026-10-29');
-        $this->agendaAt($owner, $branch, $date, '09:00', '16:00');
+        $this->agendaAt($owner, $branch, $date, '09:00', '17:00');
         SalesAgendaDaySubmission::create([
             'owner_user_id' => $owner->id,
             'scheduled_date' => $date,
-            'target_minutes' => 420,
-            'normal_minutes_at_submission' => 420,
+            'target_minutes' => 480,
+            'normal_minutes_at_submission' => 480,
             'submitted_at' => now(),
         ]);
+        $this->agendaAt($owner, $branch, $date, '16:00', '16:30');
 
         $summary = app(SalesAgendaReceiptService::class)->summarize($owner, $date);
 
-        $this->assertSame(420, $summary['target_minutes']);
-        $this->assertSame(420, $summary['normal_minutes']);
+        $this->assertSame(480, $summary['target_minutes']);
+        $this->assertSame(450, $summary['normal_minutes']);
+        $this->assertSame(30, $summary['remaining_minutes']);
     }
 
     public function test_schedule_rejects_overlapping_slots(): void

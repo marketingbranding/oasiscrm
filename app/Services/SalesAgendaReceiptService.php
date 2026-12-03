@@ -49,9 +49,6 @@ class SalesAgendaReceiptService
             ->count();
         $normalMinutes = (int) $normalAgendas->sum(fn (ContentItem $agenda): int => $this->effectiveMinutes($date, $agenda->start_time, $agenda->end_time, $owner->branch_id));
         $submission = $this->submissionQuery($owner, $date)->first();
-        if ($submission) {
-            $normalMinutes = (int) $submission->normal_minutes_at_submission;
-        }
         $targetMinutes = $submission ? (int) $submission->target_minutes : $schedule['target_minutes'];
 
         return [
@@ -187,13 +184,14 @@ class SalesAgendaReceiptService
             'before_snapshot' => $before,
             'after_snapshot' => $after,
         ]);
-        $result = $agenda->fresh(['owner', 'revisions.actor'])
-            ->setAttribute('submitted_remaining_minutes', max(0, $targetMinutes - $normalMinutes));
+        $result = $agenda->fresh(['owner', 'revisions.actor']);
         DB::afterCommit(function () use ($result, $actor, $data): void {
             $this->notifications->salesAgendaRevised($result, $actor, $data['reason']);
         });
 
-        return $result->setAttribute('submitted_remaining_minutes', max(0, $targetMinutes - $normalMinutes));
+        $currentSummary = $this->summarize($agenda->owner, $date);
+
+        return $result->setAttribute('submitted_remaining_minutes', $currentSummary['remaining_minutes']);
     }
 
     public function updateDraft(User $actor, ContentItem $agenda, array $data): ContentItem

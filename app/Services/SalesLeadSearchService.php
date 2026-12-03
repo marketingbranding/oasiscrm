@@ -29,8 +29,8 @@ class SalesLeadSearchService
         $phoneSuffix = null;
 
         if (strlen($digits) >= 4) {
-            $isPhonePrefix = str_starts_with($term, '0')
-                || str_starts_with($term, '62')
+            $isPhonePrefix = str_starts_with($term, '08')
+                || str_starts_with($term, '628')
                 || str_starts_with($term, '+62');
 
             if ($isPhonePrefix) {

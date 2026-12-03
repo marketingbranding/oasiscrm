@@ -1070,7 +1070,7 @@ class SalesAgendaWorkspaceRenderTest extends TestCase
     public function test_submitted_receipt_renders_status_and_extra_work_state(): void
     {
         [$sales, $project] = $this->salesContext();
-        $this->agendaAt($sales, $project, '2026-10-30', '07:30', '17:00', 'Agenda utama');
+        $this->agendaAt($sales, $project, '2026-10-30', '07:30', '16:30', 'Agenda utama');
         $extra = $this->agenda($sales, $project, 30, true, '2026-10-30');
         SalesAgendaDaySubmission::create([
             'owner_user_id' => $sales->id,
@@ -1080,7 +1080,7 @@ class SalesAgendaWorkspaceRenderTest extends TestCase
             'submitted_at' => now(),
         ]);
 
-        $this->actingAs($sales)
+        $response = $this->actingAs($sales)
             ->get(route('sales-agendas.index', ['work_date' => '2026-10-30']))
             ->assertOk()
             ->assertDontSee('data-agenda-workflow-status="submitted"', false)
@@ -1091,9 +1091,12 @@ class SalesAgendaWorkspaceRenderTest extends TestCase
             ->assertSee('Terkirim ke Koordinator')
             ->assertSee('Agenda hari ini dapat dikoreksi dengan alasan minimal 10 karakter. Perubahan tercatat dalam riwayat.')
             ->assertSee('Kegiatan tambahan · di luar target')
+            ->assertSee('Rencana kurang 30 menit')
             ->assertSee('data-agenda-submitted="true"', false)
             ->assertSee($extra->title)
             ->assertDontSee('Sobek &amp; kirim ke Koordinator', false);
+
+        $this->assertSame(1, substr_count($response->getContent(), 'Rencana kurang'));
     }
 
     public function test_submitted_weekend_receipt_keeps_weekend_badge_and_no_target_footer(): void

@@ -345,6 +345,14 @@ class SalesPocketbookScopeMatrixTest extends TestCase
                 ->assertSee('Lead Nomor Dicari');
         }
 
+        foreach (['0001', '00001'] as $phoneSuffix) {
+            $this->actingAs($context['sales'])
+                ->get(route('sales-agendas.index', ['tab' => 'leads', 'q' => $phoneSuffix]))
+                ->assertOk()
+                ->assertSee('Tidak ada lead dengan nama atau nomor itu.')
+                ->assertDontSee('Lead Nomor Dicari');
+        }
+
         $this->actingAs($context['sales'])
             ->get(route('sales-agendas.index', ['tab' => 'leads', 'q' => '812']))
             ->assertOk()

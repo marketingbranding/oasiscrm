@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Http\Requests\Crm\UpdateSubmittedSalesAgendaRequest;
 use App\Models\Branch;
 use App\Models\ContentItem;
 use App\Models\LeadMaster;
@@ -467,6 +468,16 @@ class SalesAgendaReceiptAuthorizationTest extends TestCase
         $this->assertDatabaseHas('content_items', ['id' => $agenda->id, 'title' => 'Sudah diubah pihak lain']);
     }
 
+    public function test_br_submitted_update_validation_messages_are_indonesian(): void
+    {
+        $request = new UpdateSubmittedSalesAgendaRequest;
+        $messages = $request->messages();
+
+        $this->assertSame('Kategori kegiatan wajib dipilih.', $messages['sales_activity_category.required']);
+        $this->assertSame('Waktu selesai harus setelah waktu mulai.', $messages['end_time.after']);
+        $this->assertSame('Token pembaruan agenda tidak valid.', $messages['expected_updated_at.max']);
+    }
+
     public function test_br_submitted_owner_can_edit_today_with_reason_and_audit_revision(): void
     {
         [$sales, $project] = $this->salesContext();
@@ -490,6 +501,21 @@ class SalesAgendaReceiptAuthorizationTest extends TestCase
                 'expected_updated_at' => app(OptimisticLockService::class)->token($agenda),
             ])
             ->assertRedirect(route('sales-agendas.index', ['work_date' => '2026-11-18']));
+
+        $this->actingAs($sales)
+            ->withHeaders(['Accept' => 'application/json'])
+            ->patch(route('sales-agendas.submitted-plan.update', $agenda->fresh()), [
+                'sales_activity_category' => 'Canvassing',
+                'title' => 'Agenda diperbaiki',
+                'start_time' => '10:00',
+                'end_time' => '12:00',
+                'location' => 'Kantor',
+                'reason' => '',
+                'expected_updated_at' => app(OptimisticLockService::class)->token($agenda->fresh()),
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['reason'])
+            ->assertJsonPath('errors.reason.0', 'Alasan perubahan wajib diisi.');
 
         $this->assertDatabaseHas('content_items', [
             'id' => $agenda->id,
@@ -595,7 +621,7 @@ class SalesAgendaReceiptAuthorizationTest extends TestCase
         $this->assertDatabaseHas('user_notifications', [
             'user_id' => $coordinator->id,
             'type' => 'agenda_schedule_revised',
-            'message' => '[Sales] mengubah agenda Agenda diperbarui: Koreksi waktu agenda',
+            'message' => $sales->name.' mengubah agenda Agenda diperbarui: Koreksi waktu agenda',
         ]);
     }
 

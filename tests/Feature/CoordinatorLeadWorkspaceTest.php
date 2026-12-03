@@ -4,11 +4,18 @@ namespace Tests\Feature;
 
 use App\Http\Controllers\Crm\CoordinatorSalesLeadWorkspaceController;
 use App\Http\Requests\Crm\StoreSalesLeadRequest;
+use App\Models\Branch;
+use App\Models\LeadMaster;
+use App\Models\Permission;
 use App\Models\Role;
+use App\Models\SalesCoordinatorSales;
 use App\Models\User;
+use App\Services\AppSettingResolver;
+use App\Services\SalesLeadService;
 use App\Support\SalesLeadMasterData;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use ReflectionMethod;
 use Tests\TestCase;
 
@@ -132,6 +139,47 @@ class CoordinatorLeadWorkspaceTest extends TestCase
         }
         $this->assertStringContainsString('lead gagal sinkron Google Sheet', $view);
         $this->assertStringNotContainsString('{{ $lead->last_sync_error }}', $view);
+    }
+
+    public function test_br_coordinator_v3_form_uses_lead_baru_and_persists_sales_mapping(): void
+    {
+        $branch = Branch::create(['name' => 'Solo', 'code' => 'SO', 'is_active' => true]);
+        $project = LeadMaster::create(['branch_id' => $branch->id, 'project_name' => 'Proyek Solo', 'is_active' => true]);
+        $coordinatorRole = Role::firstOrCreate(['slug' => 'sales_coordinator'], ['name' => 'Sales Coordinator']);
+        $salesRole = Role::firstOrCreate(['slug' => 'sales'], ['name' => 'Sales']);
+        $coordinator = User::factory()->create(['role_id' => $coordinatorRole->id, 'branch_id' => $branch->id, 'password_changed_at' => now()]);
+        $sales = User::factory()->create(['role_id' => $salesRole->id, 'branch_id' => $branch->id, 'password_changed_at' => now()]);
+        $sales->assignedProjects()->attach($project->id, ['is_primary' => true, 'is_active' => true]);
+        $coordinator->role->permissions()->syncWithoutDetaching(
+            Permission::query()->whereIn('slug', ['sales_pocketbook.view_team', 'sales_pocketbook.manage_team'])->pluck('id')->all(),
+        );
+        SalesCoordinatorSales::create(['coordinator_user_id' => $coordinator->id, 'sales_user_id' => $sales->id]);
+        DB::table('app_settings')->updateOrInsert(['key' => 'lead_stages_v3'], [
+            'value' => json_encode(['mode' => 'branches', 'branch_ids' => [$branch->id]], JSON_THROW_ON_ERROR),
+            'group' => 'feature_flags', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        app(AppSettingResolver::class)->forget('lead_stages_v3');
+
+        $this->actingAs($coordinator)->get(route('sales-pocketbook.index', ['tab' => 'lead']))->assertOk()
+            ->assertSee('name="lead_stage" value="lead_baru"', false)
+            ->assertDontSee('name="current_status" value="no_response"', false);
+
+        $lead = app(SalesLeadService::class)->create([
+            'branch_id' => $branch->id,
+            'project_id' => $project->id,
+            'sales_user_id' => $sales->id,
+            'lead_date' => '2026-11-20',
+            'customer_name' => 'Lead Tim V3',
+            'phone' => '081234567890',
+            'source' => 'Online',
+            'platform' => 'WhatsApp',
+            'campaign_name' => 'Live',
+            'lead_stage' => 'lead_baru',
+            'operation_uuid' => (string) Str::uuid(),
+        ], $coordinator);
+
+        $this->assertSame('lead_baru', $lead->fresh()->lead_stage);
+        $this->assertSame('no_response', $lead->fresh()->current_status->value);
     }
 
     public function test_required_master_messages_use_oasis_language_not_spreadsheet_language(): void

@@ -8,6 +8,7 @@ use App\Http\Requests\Crm\DeleteSalesAgendaPlanRequest;
 use App\Http\Requests\Crm\RescheduleSalesAgendaRequest;
 use App\Http\Requests\Crm\StoreSalesAgendaRequest;
 use App\Http\Requests\Crm\UpdateSalesAgendaPlanRequest;
+use App\Http\Requests\Crm\UpdateSubmittedSalesAgendaRequest;
 use App\Models\ContentItem;
 use App\Models\LeadMaster;
 use App\Models\SalesLead;
@@ -232,7 +233,7 @@ class SalesAgendaController extends Controller
     public function show(Request $request, ContentItem $agenda)
     {
         $this->authorize('view', $agenda);
-        $agenda->load(['branch', 'salesProject', 'evidence', 'tasks.creator']);
+        $agenda->load(['branch', 'salesProject', 'evidence', 'tasks.creator', 'revisions.actor:id,name']);
         $canMutateEvidence = $this->evidenceAuthorization->canMutate($request->user(), $agenda);
         $deletableEvidenceIds = $agenda->evidence
             ->filter(fn ($evidence): bool => $canMutateEvidence
@@ -485,6 +486,33 @@ class SalesAgendaController extends Controller
         return $result instanceof Response
             ? $result
             : $this->successRedirect($request, 'Hasil agenda berhasil disimpan.', $agenda->scheduled_date?->toDateString(), $agenda->owner_user_id);
+    }
+
+    public function updateSubmittedPlan(UpdateSubmittedSalesAgendaRequest $request, ContentItem $agenda): RedirectResponse|Response
+    {
+        $this->authorizeAgenda($request, $agenda);
+        $data = $request->validated();
+
+        try {
+            $result = $this->optimisticLock->execute(
+                $request,
+                $agenda,
+                $data['expected_updated_at'],
+                fn (ContentItem $current): ContentItem => $this->receiptService->updateSubmitted($request->user(), $current, $data),
+            );
+        } catch (\RuntimeException $exception) {
+            throw ValidationException::withMessages(['agenda' => $exception->getMessage()]);
+        }
+
+        if ($result instanceof Response) {
+            return $result;
+        }
+
+        $message = $result->submitted_remaining_minutes > 0
+            ? 'Agenda terkirim berhasil diperbarui. Rencana kurang '.$result->submitted_remaining_minutes.' menit.'
+            : 'Agenda terkirim berhasil diperbarui.';
+
+        return $this->successRedirect($request, $message, $agenda->scheduled_date?->toDateString(), $agenda->owner_user_id);
     }
 
     public function updatePlan(UpdateSalesAgendaPlanRequest $request, ContentItem $agenda): RedirectResponse|Response

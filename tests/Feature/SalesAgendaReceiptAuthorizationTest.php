@@ -5,8 +5,11 @@ namespace Tests\Feature;
 use App\Models\Branch;
 use App\Models\ContentItem;
 use App\Models\LeadMaster;
+use App\Models\Permission;
 use App\Models\Role;
 use App\Models\SalesAgendaDaySubmission;
+use App\Models\SalesAgendaRevision;
+use App\Models\SalesCoordinatorSales;
 use App\Models\User;
 use App\Services\AppSettingResolver;
 use App\Services\OptimisticLockService;
@@ -462,6 +465,184 @@ class SalesAgendaReceiptAuthorizationTest extends TestCase
             ->assertStatus(409);
 
         $this->assertDatabaseHas('content_items', ['id' => $agenda->id, 'title' => 'Sudah diubah pihak lain']);
+    }
+
+    public function test_br_submitted_owner_can_edit_today_with_reason_and_audit_revision(): void
+    {
+        [$sales, $project] = $this->salesContext();
+        $agenda = $this->agendaAt($sales, $project, '2026-11-18', '09:00', '10:00');
+        SalesAgendaDaySubmission::create([
+            'owner_user_id' => $sales->id,
+            'scheduled_date' => '2026-11-18',
+            'target_minutes' => 480,
+            'normal_minutes_at_submission' => 60,
+            'submitted_at' => now(),
+        ]);
+
+        $this->actingAs($sales)
+            ->patch(route('sales-agendas.submitted-plan.update', $agenda), [
+                'sales_activity_category' => 'Canvassing',
+                'title' => 'Agenda diperbaiki',
+                'start_time' => '10:00',
+                'end_time' => '12:00',
+                'location' => 'Kantor',
+                'reason' => 'Koreksi jadwal dan lokasi agenda',
+                'expected_updated_at' => app(OptimisticLockService::class)->token($agenda),
+            ])
+            ->assertRedirect(route('sales-agendas.index', ['work_date' => '2026-11-18']));
+
+        $this->assertDatabaseHas('content_items', [
+            'id' => $agenda->id,
+            'title' => 'Agenda diperbaiki',
+            'start_time' => '10:00',
+            'end_time' => '12:00',
+        ]);
+        $revision = SalesAgendaRevision::query()->where('content_item_id', $agenda->id)->sole();
+        $this->assertSame('Follow-up', $revision->before_snapshot['sales_activity_category']);
+        $this->assertSame('Canvassing', $revision->after_snapshot['sales_activity_category']);
+        $this->assertSame('09:00', substr((string) $revision->before_snapshot['start_time'], 0, 5));
+        $this->assertSame('10:00', substr((string) $revision->after_snapshot['start_time'], 0, 5));
+    }
+
+    public function test_br_submitted_edit_preserves_submission_snapshot_and_notifies_monitoring_scope(): void
+    {
+        [$sales, $project] = $this->salesContext();
+        $coordinatorRole = Role::firstOrCreate(['slug' => 'sales_coordinator'], ['name' => 'Sales Coordinator']);
+        $coordinator = User::factory()->create([
+            'role_id' => $coordinatorRole->id,
+            'branch_id' => $project->branch_id,
+            'password_changed_at' => now(),
+        ]);
+        $coordinator->role->permissions()->syncWithoutDetaching(
+            Permission::query()->whereIn('slug', ['sales_pocketbook.view_team'])->pluck('id')->all(),
+        );
+        SalesCoordinatorSales::create(['coordinator_user_id' => $coordinator->id, 'sales_user_id' => $sales->id]);
+        $agenda = $this->agendaAt($sales, $project, '2026-11-18', '09:00', '10:00');
+        SalesAgendaDaySubmission::create([
+            'owner_user_id' => $sales->id,
+            'scheduled_date' => '2026-11-18',
+            'target_minutes' => 420,
+            'normal_minutes_at_submission' => 60,
+            'submitted_at' => now(),
+        ]);
+
+        $this->actingAs($sales)->patch(route('sales-agendas.submitted-plan.update', $agenda), [
+            'sales_activity_category' => 'Canvassing', 'title' => 'Agenda diperbarui', 'start_time' => '10:00', 'end_time' => '11:00',
+            'reason' => 'Koreksi waktu agenda', 'expected_updated_at' => app(OptimisticLockService::class)->token($agenda),
+        ])->assertRedirect();
+
+        $this->assertDatabaseHas('sales_agenda_day_submissions', [
+            'owner_user_id' => $sales->id,
+            'target_minutes' => 420,
+            'normal_minutes_at_submission' => 60,
+        ]);
+        $this->assertDatabaseHas('user_notifications', [
+            'user_id' => $coordinator->id,
+            'type' => 'agenda_schedule_revised',
+            'message' => '[Sales] mengubah agenda Agenda diperbarui: Koreksi waktu agenda',
+        ]);
+    }
+
+    public function test_br_submitted_edit_rejects_stale_token_and_overlap_without_mutation(): void
+    {
+        [$sales, $project] = $this->salesContext();
+        $agenda = $this->agendaAt($sales, $project, '2026-11-18', '09:00', '10:00');
+        $other = $this->agendaAt($sales, $project, '2026-11-18', '11:00', '12:00');
+        SalesAgendaDaySubmission::create([
+            'owner_user_id' => $sales->id,
+            'scheduled_date' => '2026-11-18',
+            'target_minutes' => 480,
+            'normal_minutes_at_submission' => 120,
+            'submitted_at' => now(),
+        ]);
+        $staleToken = app(OptimisticLockService::class)->token($agenda);
+        $agenda->forceFill(['title' => 'Sudah berubah', 'updated_at' => now()->addSecond()])->save();
+
+        $this->actingAs($sales)
+            ->withHeaders(['Accept' => 'application/json'])
+            ->patch(route('sales-agendas.submitted-plan.update', $agenda), [
+                'sales_activity_category' => 'Canvassing', 'title' => 'Perubahan stale', 'start_time' => '09:00', 'end_time' => '10:00',
+                'reason' => 'Alasan perubahan agenda', 'expected_updated_at' => $staleToken,
+            ])
+            ->assertStatus(409);
+
+        $this->actingAs($sales)
+            ->withHeaders(['Accept' => 'application/json'])
+            ->patch(route('sales-agendas.submitted-plan.update', $agenda->fresh()), [
+                'sales_activity_category' => 'Canvassing', 'title' => 'Agenda bentrok', 'start_time' => '10:30', 'end_time' => '11:30',
+                'reason' => 'Alasan perubahan agenda', 'expected_updated_at' => app(OptimisticLockService::class)->token($agenda->fresh()),
+            ])
+            ->assertStatus(422);
+
+        $this->assertDatabaseHas('content_items', ['id' => $agenda->id, 'title' => 'Sudah berubah']);
+        $this->assertDatabaseMissing('sales_agenda_revisions', ['content_item_id' => $agenda->id]);
+        $this->assertSame('11:00', substr((string) $other->fresh()->start_time, 0, 5));
+    }
+
+    public function test_br_submitted_agenda_edit_requires_reason_and_rejects_yesterday(): void
+    {
+        [$sales, $project] = $this->salesContext();
+        $agenda = $this->agendaAt($sales, $project, '2026-11-18', '09:00', '10:00');
+        SalesAgendaDaySubmission::create([
+            'owner_user_id' => $sales->id,
+            'scheduled_date' => '2026-11-18',
+            'target_minutes' => 480,
+            'normal_minutes_at_submission' => 60,
+            'submitted_at' => now(),
+        ]);
+
+        $payload = [
+            'sales_activity_category' => 'Canvassing',
+            'title' => 'Ditolak',
+            'start_time' => '10:00',
+            'end_time' => '11:00',
+            'expected_updated_at' => app(OptimisticLockService::class)->token($agenda),
+        ];
+        $this->actingAs($sales)->patch(route('sales-agendas.submitted-plan.update', $agenda), $payload)->assertSessionHasErrors('reason');
+
+        $agenda->update(['scheduled_date' => '2026-11-17']);
+        SalesAgendaDaySubmission::query()->where('owner_user_id', $sales->id)->delete();
+        SalesAgendaDaySubmission::create([
+            'owner_user_id' => $sales->id,
+            'scheduled_date' => '2026-11-17',
+            'target_minutes' => 60,
+            'normal_minutes_at_submission' => 60,
+            'submitted_at' => now(),
+        ]);
+
+        $payload['reason'] = 'Alasan perubahan agenda yang cukup';
+        $this->actingAs($sales)->patch(route('sales-agendas.submitted-plan.update', $agenda->fresh()), $payload)->assertSessionHasErrors('agenda');
+    }
+
+    public function test_br_submitted_agenda_edit_rejects_completed_cancelled_and_over_target_minutes(): void
+    {
+        [$sales, $project] = $this->salesContext();
+        foreach (['done', 'cancelled'] as $status) {
+            $agenda = $this->agendaAt($sales, $project, '2026-11-18', '09:00', '10:00');
+            $agenda->update(['status' => $status]);
+            SalesAgendaDaySubmission::create([
+                'owner_user_id' => $sales->id,
+                'scheduled_date' => '2026-11-18',
+                'target_minutes' => 480,
+                'normal_minutes_at_submission' => 60,
+                'submitted_at' => now(),
+            ]);
+            $this->actingAs($sales)->patch(route('sales-agendas.submitted-plan.update', $agenda), [
+                'sales_activity_category' => 'Canvassing', 'title' => 'Ditolak', 'start_time' => '10:00', 'end_time' => '11:00',
+                'reason' => 'Alasan perubahan agenda yang cukup', 'expected_updated_at' => app(OptimisticLockService::class)->token($agenda),
+            ])->assertSessionHasErrors('agenda');
+            SalesAgendaDaySubmission::query()->where('owner_user_id', $sales->id)->delete();
+        }
+
+        $agenda = $this->agendaAt($sales, $project, '2026-11-18', '09:00', '10:00');
+        SalesAgendaDaySubmission::create([
+            'owner_user_id' => $sales->id, 'scheduled_date' => '2026-11-18', 'target_minutes' => 60,
+            'normal_minutes_at_submission' => 60, 'submitted_at' => now(),
+        ]);
+        $this->actingAs($sales)->patch(route('sales-agendas.submitted-plan.update', $agenda), [
+            'sales_activity_category' => 'Canvassing', 'title' => 'Terlalu panjang', 'start_time' => '09:00', 'end_time' => '18:00',
+            'reason' => 'Alasan perubahan agenda yang cukup', 'expected_updated_at' => app(OptimisticLockService::class)->token($agenda),
+        ])->assertSessionHasErrors('agenda');
     }
 
     public function test_submitted_agenda_can_be_completed_and_receive_evidence(): void

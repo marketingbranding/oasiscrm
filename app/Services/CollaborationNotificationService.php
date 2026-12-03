@@ -85,6 +85,26 @@ class CollaborationNotificationService
         $this->attempt(fn () => $this->create($user, 'membership_changed', 'Akses cabang diperbarui', $message, $actionUrl, $user));
     }
 
+    public function salesAgendaRevised(ContentItem $agenda, User $actor, string $reason): void
+    {
+        $this->attempt(function () use ($agenda, $actor, $reason): void {
+            User::query()
+                ->where('is_active', true)
+                ->where('id', '!=', $actor->id)
+                ->whereHas('role', fn ($query) => $query->whereIn('slug', ['sales_coordinator', 'supervisor', 'manager', 'branch_manager']))
+                ->get()
+                ->filter(fn (User $user): bool => $this->canViewRecord($user, $agenda))
+                ->each(fn (User $user) => $this->create(
+                    $user,
+                    'agenda_schedule_revised',
+                    'Agenda diperbarui',
+                    '[Sales] mengubah agenda '.$agenda->title.': '.$reason,
+                    route('sales-agendas.show', $agenda),
+                    $agenda,
+                ));
+        });
+    }
+
     public function feedbackSubmitted(FeedbackReport $report): void
     {
         $this->attempt(function () use ($report) {

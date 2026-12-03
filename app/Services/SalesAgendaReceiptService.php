@@ -18,6 +18,7 @@ class SalesAgendaReceiptService
     public function __construct(
         private readonly CrmAuthorizationService $authorization,
         private readonly SalesWorkCalendarService $calendar,
+        private readonly CollaborationNotificationService $notifications,
     ) {}
 
     /**
@@ -147,6 +148,50 @@ class SalesAgendaReceiptService
         $effectiveMinutes ??= $durationMinutes;
 
         return ! $summary['requires_target'] || $summary['target_minutes'] >= $summary['normal_minutes'] + $effectiveMinutes;
+    }
+
+    public function updateSubmitted(User $actor, ContentItem $agenda, array $data): ContentItem
+    {
+        $this->assertSubmittedEditable($actor, $agenda);
+        $date = CarbonImmutable::parse($agenda->scheduled_date);
+        $submission = $this->submission($agenda->owner, $date);
+        $this->assertTimeSlotAvailable($agenda->owner, $date, $data['start_time'], $data['end_time'], $agenda->id);
+
+        $duration = $this->durationMinutes($data['start_time'], $data['end_time']);
+        $effectiveMinutes = $this->effectiveMinutes($date, $data['start_time'], $data['end_time'], $agenda->owner->branch_id);
+        $targetMinutes = (int) $submission->target_minutes;
+        $normalMinutes = $this->normalAgendaMinutes($agenda->owner, $date, $agenda->id);
+        if (! $agenda->is_outside_schedule) {
+            $normalMinutes += $effectiveMinutes;
+        }
+        if ($normalMinutes > $targetMinutes) {
+            throw new RuntimeException('Total menit agenda melebihi target '.$targetMinutes.' menit.');
+        }
+
+        $before = $this->agendaSnapshot($agenda);
+        $agenda->update([
+            'sales_activity_category' => $data['sales_activity_category'],
+            'title' => $data['title'],
+            'start_time' => $data['start_time'],
+            'end_time' => $data['end_time'],
+            'duration_minutes' => $duration,
+            'location' => $data['location'] ?? null,
+            'updated_by' => $actor->id,
+        ]);
+        $after = $this->agendaSnapshot($agenda->fresh());
+        $agenda->revisions()->create([
+            'actor_user_id' => $actor->id,
+            'reason' => $data['reason'],
+            'before_snapshot' => $before,
+            'after_snapshot' => $after,
+        ]);
+        $result = $agenda->fresh(['owner', 'revisions.actor'])
+            ->setAttribute('submitted_remaining_minutes', max(0, $targetMinutes - $normalMinutes));
+        DB::afterCommit(function () use ($result, $actor, $data): void {
+            $this->notifications->salesAgendaRevised($result, $actor, $data['reason']);
+        });
+
+        return $result;
     }
 
     public function updateDraft(User $actor, ContentItem $agenda, array $data): ContentItem
@@ -307,6 +352,45 @@ class SalesAgendaReceiptService
         return (int) $agenda->owner_user_id === (int) $actor->id
             && $agenda->status === 'planned'
             && ! $this->submissionQuery($actor, CarbonImmutable::parse($agenda->scheduled_date))->exists();
+    }
+
+    private function assertSubmittedEditable(User $actor, ContentItem $agenda): void
+    {
+        if (! $this->isSalesAgenda($agenda)) {
+            throw new RuntimeException('Item yang dipilih bukan Agenda Sales.');
+        }
+
+        if ((int) $agenda->owner_user_id !== (int) $actor->id) {
+            throw new AuthorizationException('Anda tidak dapat mengubah Agenda Sales ini.');
+        }
+
+        $date = CarbonImmutable::parse($agenda->scheduled_date);
+        if (! $date->isToday()) {
+            throw new RuntimeException('Agenda terkirim hanya dapat diubah pada hari yang sama.');
+        }
+
+        if (in_array($agenda->status, ['done', 'cancelled'], true)) {
+            throw new RuntimeException('Agenda yang sudah selesai atau dibatalkan tidak dapat diubah.');
+        }
+
+        if (! $this->submission($actor, $date)) {
+            throw new RuntimeException('Agenda ini belum dikirim ke Koordinator.');
+        }
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function agendaSnapshot(ContentItem $agenda): array
+    {
+        return collect([
+            'sales_activity_category',
+            'title',
+            'start_time',
+            'end_time',
+            'duration_minutes',
+            'location',
+        ])->mapWithKeys(fn (string $field): array => [$field => $agenda->getAttribute($field)])->all();
     }
 
     private function assertDraftEditable(User $actor, ContentItem $agenda): void

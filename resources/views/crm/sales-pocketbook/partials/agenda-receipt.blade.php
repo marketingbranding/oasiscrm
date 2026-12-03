@@ -108,7 +108,7 @@
         @if($daySubmission)
             <div class="sales-submitted-plan {{ $isFreeDay ? 'is-weekend' : '' }}" data-tour-target="work-summary">
                  <div class="sales-submitted-meter"><strong>{{ $receiptSummary['target_minutes'] ? $receiptSummary['target_minutes'].' / '.$receiptSummary['target_minutes'].' menit' : ucfirst($freeDayLabel).' · '.$receiptSummary['normal_minutes'].' menit' }}</strong><span>{{ $isFreeDay ? 'Tersimpan langsung' : 'Terkirim ke Koordinator' }}</span>@if($isFreeDay)<b class="sales-weekend-inline-stamp">{{ strtoupper($freeDayLabel) }}</b>@endif</div>
-                <p class="sales-submitted-note">{{ $isFreeDay ? ucfirst($freeDayLabel).' bebas jam dan menit.' : 'Waktu, judul, kategori, dan lokasi agenda terjadwal tidak dapat diubah.' }}</p>
+                <p class="sales-submitted-note">{{ $isFreeDay ? ucfirst($freeDayLabel).' bebas jam dan menit.' : 'Agenda hari ini dapat dikoreksi dengan alasan minimal 10 karakter. Perubahan tercatat dalam riwayat.' }}</p>
                 @if($receiptSummary['target_minutes'])<div class="sales-submitted-meter-track"><span style="width:100%"></span></div>@endif
                 <div class="sales-submitted-count">{{ $receiptSummary['completed_count'] }} dari {{ $receiptSummary['agenda_count'] }} kegiatan selesai</div>
                 <ol class="sales-submitted-list">
@@ -141,6 +141,12 @@
                          <li class="sales-submitted-row {{ $breakAgenda ? 'is-break' : '' }}" data-tour-target="agenda-row">
                              <a href="{{ route('sales-agendas.show', [$agenda, 'return_work_date' => $agendaDate->toDateString()]) }}" class="sales-submitted-row-main"><span class="sales-submitted-row-time">{{ $agenda->start_time && $agenda->end_time ? substr((string) $agenda->start_time, 0, 5).'–'.substr((string) $agenda->end_time, 0, 5) : 'Fleksibel' }}@if($agenda->start_time && $agenda->end_time)<small>{{ $agenda->duration_minutes }} mnt</small>@endif</span><span class="sales-submitted-row-copy"><strong>{{ $agenda->title }}</strong><em>{{ implode(' · ', $agendaLabels) }}</em></span></a>
                             <x-crm.status-badge :variant="$agendaStatusVariant">{{ $agendaStatusLabel }}</x-crm.status-badge>
+                            @if(isset($agenda->submitted_remaining_minutes) && $agenda->submitted_remaining_minutes > 0)
+                                <span class="text-xs font-bold">Rencana kurang {{ $agenda->submitted_remaining_minutes }} menit</span>
+                            @endif
+                            @if(! $isFreeDay && ! in_array($agenda->status, ['done', 'cancelled'], true) && $agenda->scheduled_date?->isToday())
+                                <button type="button" class="sales-receipt-row-action sales-receipt-row-action--edit" data-agenda-edit data-agenda-id="{{ $agenda->id }}" data-agenda-update-url="{{ route('sales-agendas.submitted-plan.update', $agenda) }}" data-agenda-token="{{ app(\App\Services\OptimisticLockService::class)->token($agenda) }}" data-agenda-title="{{ $agenda->title }}" data-agenda-category="{{ $agenda->sales_activity_category }}" data-agenda-start="{{ $agenda->start_time ? substr((string) $agenda->start_time, 0, 5) : '' }}" data-agenda-end="{{ $agenda->end_time ? substr((string) $agenda->end_time, 0, 5) : '' }}" data-agenda-location="{{ $agenda->location }}" @click="openAgendaEdit($event)">Edit</button>
+                            @endif
                         </li>
                     @endforeach
                 </ol>
@@ -214,6 +220,9 @@
                      <input type="hidden" name="expected_updated_at" value="" data-agenda-expected-updated-at>
                      <input type="hidden" name="scheduled_date" value="{{ $agendaDate->toDateString() }}">
                      <input type="hidden" name="receipt_context" value="0" data-receipt-context>
+                     <div class="sales-submitted-edit-reason" data-submitted-edit-reason hidden>
+                         <x-crm.field label="Alasan perubahan" for="sales-agenda-reason" required hint="Minimal 10 karakter."><textarea id="sales-agenda-reason" class="sales-input" name="reason" rows="3" minlength="10"></textarea></x-crm.field>
+                     </div>
                     <x-crm.field label="Kategori" for="sales-agenda-category" required><select id="sales-agenda-category" class="sales-input sales-chip-select" name="sales_activity_category" required><option value="">Pilih kategori</option>@foreach(\App\Models\ContentItem::SALES_ACTIVITY_CATEGORIES as $category)<option value="{{ $category }}" @selected(old('sales_activity_category') === $category)>{{ $category }}</option>@endforeach</select><div class="sales-category-chips" aria-label="Kategori agenda">@foreach(\App\Models\ContentItem::SALES_ACTIVITY_CATEGORIES as $category)<button type="button" class="sales-category-chip" data-category-option="{{ $category }}">{{ $category }}</button>@endforeach</div></x-crm.field>
                     <x-crm.field label="Judul agenda" for="sales-agenda-title" required><input id="sales-agenda-title" class="sales-input" name="title" value="{{ old('title') }}" required></x-crm.field>
                     <x-crm.field label="Mulai" for="sales-agenda-start-time" required><input id="sales-agenda-start-time" class="sales-input sales-agenda-start-input" name="start_time" type="time" value="{{ old('start_time', $defaultStart) }}" required @change="syncSlot()" @input="syncSlot()" data-slot-start><span class="sales-field-error" data-slot-error role="alert" aria-live="polite"></span></x-crm.field>

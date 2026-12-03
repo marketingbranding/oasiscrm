@@ -48,6 +48,14 @@
         <x-crm.alert variant="error" title="Foto belum tersimpan." id="sales-agenda-photo-error">{{ $errors->first('photo') }}</x-crm.alert>
     @endif
 
+    @if($agenda->revisions->isNotEmpty())
+        <x-crm.section id="agenda-revisions" title="Riwayat perubahan" description="Perubahan agenda tersimpan lengkap dengan aktor, waktu, alasan, dan nilai sebelum-sesudah." class="sales-pocketbook-screen-section">
+            @foreach($agenda->revisions as $revision)
+                <details class="border-b border-gray-300 py-3"><summary class="cursor-pointer font-bold">{{ $revision->created_at?->format('d/m/Y H:i') }} · {{ $revision->actor?->name ?: '-' }}</summary><p class="mt-2 text-sm">Alasan: {{ $revision->reason }}</p><dl class="mt-2 grid gap-2 text-sm md:grid-cols-2">@foreach($revision->after_snapshot as $field => $after)<div><dt class="font-bold">{{ $field }}</dt><dd>{{ $revision->before_snapshot[$field] ?? '-' }} → {{ $after ?? '-' }}</dd></div>@endforeach</dl></details>
+            @endforeach
+        </x-crm.section>
+    @endif
+
     <x-crm.section id="agenda-evidence" title="Bukti foto" description="Minimal 1 foto, maksimal 2" class="sales-pocketbook-screen-section">
         @php
             $activeEvidence = $agenda->evidence->filter(fn ($evidence): bool => ! $evidence->purged_at)->values();

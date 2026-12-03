@@ -97,7 +97,7 @@ class CoordinatorSalesMonitoringService
         }
         $salesIds = $salesUsers->pluck('id')->map(fn ($id) => (int) $id)->all();
         $agendaItems = $this->agendaBase($salesIds, $scope, ['from' => $date, 'to' => $date])
-            ->with(['evidence', 'rescheduledFrom:id,scheduled_date'])
+            ->with(['evidence', 'rescheduledFrom:id,scheduled_date', 'revisions.actor:id,name'])
             ->orderBy('start_time')
             ->get()
             ->groupBy('owner_user_id')
@@ -141,7 +141,7 @@ class CoordinatorSalesMonitoringService
         $weekStart = $date->startOfWeek();
         $weekEnd = $date->endOfWeek();
         $agendas = $this->agendaBase([$salesId], $scope, ['from' => $weekStart, 'to' => $weekEnd])
-            ->with(['evidence', 'branch:id,name', 'salesProject:id,project_name'])
+            ->with(['evidence', 'branch:id,name', 'salesProject:id,project_name', 'revisions.actor:id,name'])
             ->orderBy('scheduled_date')->orderBy('start_time')->get();
         $projectedAgendas = $this->projection->projectCollection($actor, 'agenda', $agendas, 'owner_user_id');
         $days = collect(range(0, 6))->map(function (int $offset) use ($weekStart, $projectedAgendas): array {
@@ -212,7 +212,7 @@ class CoordinatorSalesMonitoringService
             ];
         });
         $agendas = $this->agendaBase($salesIds, $scope, $period)
-            ->with(['owner:id,name', 'branch:id,name', 'salesProject:id,project_name', 'evidence'])
+            ->with(['owner:id,name', 'branch:id,name', 'salesProject:id,project_name', 'evidence', 'revisions.actor:id,name'])
             ->orderByDesc('scheduled_date')->orderByDesc('id');
         $leads = $this->leadSearch->apply($this->leadBase($salesIds, $scope), $filters['q'] ?? null)
             ->when(in_array($filters['focus'] ?? null, ['attention', 'stale'], true), fn (Builder $query) => $this->leadAttention->attentionQueryFor($query))

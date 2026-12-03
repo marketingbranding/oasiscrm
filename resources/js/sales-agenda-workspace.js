@@ -369,7 +369,15 @@ export default function registerSalesAgendaWorkspace(Alpine) {
             form.querySelector('[name="start_time"]').value = agenda.start;
             form.querySelector('[name="end_time"]').value = agenda.end;
             form.querySelector('[name="location"]').value = agenda.location;
-            form.querySelector('[name="activity_result"]').value = '';
+            const activityResult = form.querySelector('[name="activity_result"]');
+            const reason = form.querySelector('[name="reason"]');
+            const reasonPanel = form.querySelector('[data-submitted-edit-reason]');
+            if (activityResult) activityResult.value = '';
+            if (reason) {
+                reason.required = true;
+                reason.value = '';
+            }
+            if (reasonPanel) reasonPanel.hidden = false;
 
             const durationInput = form.querySelector('[name="duration_minutes"]');
             const customInput = form.querySelector('[name="custom_duration_minutes"]');
@@ -425,6 +433,13 @@ export default function registerSalesAgendaWorkspace(Alpine) {
             form.action = form.dataset.createAction;
             form.querySelector('[data-agenda-method]').value = '';
             form.querySelector('[data-agenda-expected-updated-at]').value = '';
+            const reason = form.querySelector('[name="reason"]');
+            const reasonPanel = form.querySelector('[data-submitted-edit-reason]');
+            if (reason) {
+                reason.required = false;
+                reason.value = '';
+            }
+            if (reasonPanel) reasonPanel.hidden = true;
             const receiptContext = form.querySelector('[data-receipt-context]');
             if (receiptContext) receiptContext.value = '0';
             this.setAgendaFormLabels('Tambah Rencana', form.dataset.createLabel || 'Tambahkan Rencana');

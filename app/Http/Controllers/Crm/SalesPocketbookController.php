@@ -192,7 +192,7 @@ class SalesPocketbookController extends Controller
         $agendas = ($canonicalScope
             ? $this->weeklyMetrics->canonicalAgendaQuery($canonicalScope)
             : ContentItem::query()->where('item_type', 'agenda')->where('agenda_type', ContentItem::SALES_AGENDA_TYPE))
-            ->with(['branch:id,name', 'owner:id,name', 'rescheduledFrom:id,scheduled_date'])
+            ->with(['branch:id,name', 'owner:id,name', 'rescheduledFrom:id,scheduled_date', 'revisions.actor:id,name'])
             ->withCount('comments')
             ->where(fn (Builder $query) => $query->whereIn('sales_project_id', $allowedProjectIds)
                 ->orWhere(fn (Builder $legacy) => $legacy->whereNull('sales_project_id')->whereIn('project_name', $allowedProjectNames))

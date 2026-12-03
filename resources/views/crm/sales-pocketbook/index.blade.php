@@ -238,6 +238,7 @@
                     <x-crm.alert variant="info" title="Kegiatan pengganti" class="sales-agenda-linkage">Dijadwalkan ulang dari agenda tanggal {{ $agenda->rescheduledFrom->scheduled_date?->format('d/m/Y') ?? 'yang tidak lagi tersedia' }}.</x-crm.alert>
                 @endif
                 @if($agenda->notes)<div class="sales-agenda-notes"><strong>Catatan</strong><p class="whitespace-pre-line">{{ $agenda->notes }}</p></div>@endif
+                @if($agenda->revisions->isNotEmpty())<div class="sales-agenda-notes"><strong>Diubah ({{ $agenda->revisions->count() }})</strong><a class="font-bold underline" href="{{ route('sales-agendas.show', $agenda) }}#agenda-revisions">Lihat riwayat perubahan</a></div>@endif
                 @if($agenda->activity_result)<div class="sales-agenda-result"><strong>Hasil Aktivitas</strong><p class="whitespace-pre-line">{{ $agenda->activity_result }}</p></div>@endif
                 @if($canManageAgenda && (!in_array($agenda->status, ['done', 'cancelled', 'rescheduled'], true) || $needsMissingResult))
                     <div class="sales-agenda-action-grid">

@@ -270,6 +270,10 @@
                                 <div class="coordinator-agenda-time">{{ substr((string) $agenda->start_time, 0, 5) }} · {{ $agenda->duration_minutes ?: 0 }} menit</div>
                                 <strong>{{ $agenda->title }}</strong>
                                 <span>{{ $agenda->status === 'done' ? 'Selesai · '.$agenda->evidence->whereNull('purged_at')->count().' foto' : (in_array($agenda->status, ['cancelled', 'rescheduled'], true) ? 'Ditunda' : 'Menunggu') }}</span>
+                                @if($agenda->revisions->isNotEmpty())
+                                    <x-crm.status-badge variant="warning">Diubah ({{ $agenda->revisions->count() }})</x-crm.status-badge>
+                                    <details class="mt-2 text-sm"><summary class="cursor-pointer font-bold">Lihat riwayat perubahan</summary>@foreach($agenda->revisions as $revision)<p class="mt-2">{{ $revision->created_at?->format('d/m/Y H:i') }} · {{ $revision->actor?->name ?: '-' }} · {{ $revision->reason }}</p><dl class="mt-1 grid gap-1 md:grid-cols-2">@foreach($revision->after_snapshot as $field => $after)<div><dt class="font-bold">{{ $field }}</dt><dd>{{ $revision->before_snapshot[$field] ?? '-' }} → {{ $after ?? '-' }}</dd></div>@endforeach</dl>@endforeach</details>
+                                @endif
                                 @if($agenda->activity_result)<p>{{ $agenda->activity_result }}</p>@endif
                                 @foreach($agenda->evidence->whereNull('purged_at') as $evidence)<a href="{{ route('sales-agendas.evidence.show', [$agenda, $evidence]) }}">Lihat bukti · {{ $evidence->original_name }}</a>@endforeach
                                 @if($canManageAgenda && !in_array($agenda->status, ['done', 'cancelled', 'rescheduled'], true))

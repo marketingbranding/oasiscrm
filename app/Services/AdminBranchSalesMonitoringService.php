@@ -61,7 +61,7 @@ class AdminBranchSalesMonitoringService
             ->orderByDesc('lead_date')->orderByDesc('id')
             ->paginate(20, ['*'], 'lead_page')->withQueryString();
         $agendas = $this->agendaQuery($scope, $period, $salesIds, $filters, $projectId)
-            ->with(['owner:id,name', 'salesProject:id,project_name', 'evidence'])
+            ->with(['owner:id,name', 'salesProject:id,project_name', 'evidence', 'revisions.actor:id,name'])
             ->orderByDesc('scheduled_date')->orderByDesc('id')
             ->paginate(20, ['*'], 'agenda_page')->withQueryString();
 

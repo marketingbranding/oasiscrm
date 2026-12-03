@@ -99,6 +99,7 @@ class SalesAgendaController extends Controller
             : null;
         $receiptSummary = $this->receiptService->summarize($request->user(), $agendaDate);
         $daySubmission = $this->receiptService->submission($request->user(), $agendaDate);
+        $submittedRemainingMinutes = $this->receiptService->submittedRemainingMinutes($request->user(), $agendaDate);
         $incompletePreviousAgendas = ContentItem::query()
             ->where('item_type', 'agenda')
             ->where('agenda_type', ContentItem::SALES_AGENDA_TYPE)
@@ -110,7 +111,7 @@ class SalesAgendaController extends Controller
             ->limit(5)
             ->get();
         $agendaBaseQuery = ContentItem::query()
-            ->with(['branch', 'salesProject', 'evidence'])
+            ->with(['branch', 'salesProject', 'evidence', 'revisions.actor:id,name'])
             ->where('item_type', 'agenda')
             ->where('agenda_type', ContentItem::SALES_AGENDA_TYPE)
             ->where('owner_user_id', $request->user()->id)
@@ -210,7 +211,7 @@ class SalesAgendaController extends Controller
         $canExport = $request->user()->hasPermission('sales_pocketbook.export_own');
         $submissionAttention = $this->submissionAttention->summaryFor($request->user(), CarbonImmutable::now(config('app.timezone')));
 
-        return view('crm.sales-pocketbook.sales-agenda', compact('project', 'agendas', 'allAgendas', 'agendaView', 'incompleteAgendaCount', 'agendaGroups', 'leads', 'followUpLeads', 'leadStatus', 'openLeadCount', 'completedLeadCount', 'tab', 'projects', 'defaultProjectId', 'cascadeProjects', 'leadOptionsEndpoint', 'leadDate', 'promos', 'dailyReminder', 'canExport', 'agendaDate', 'agendaWeek', 'receiptSummary', 'daySubmission', 'incompletePreviousAgendas', 'showSalesTour', 'resumeReceipt', 'submissionAttention'));
+        return view('crm.sales-pocketbook.sales-agenda', compact('project', 'agendas', 'allAgendas', 'agendaView', 'incompleteAgendaCount', 'agendaGroups', 'leads', 'followUpLeads', 'leadStatus', 'openLeadCount', 'completedLeadCount', 'tab', 'projects', 'defaultProjectId', 'cascadeProjects', 'leadOptionsEndpoint', 'leadDate', 'promos', 'dailyReminder', 'canExport', 'agendaDate', 'agendaWeek', 'receiptSummary', 'daySubmission', 'submittedRemainingMinutes', 'incompletePreviousAgendas', 'showSalesTour', 'resumeReceipt', 'submissionAttention'));
     }
 
     private function normalizeLeadDate(mixed $value): string

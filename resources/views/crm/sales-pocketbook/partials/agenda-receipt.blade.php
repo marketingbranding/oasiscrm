@@ -141,10 +141,10 @@
                          <li class="sales-submitted-row {{ $breakAgenda ? 'is-break' : '' }}" data-tour-target="agenda-row">
                              <a href="{{ route('sales-agendas.show', [$agenda, 'return_work_date' => $agendaDate->toDateString()]) }}" class="sales-submitted-row-main"><span class="sales-submitted-row-time">{{ $agenda->start_time && $agenda->end_time ? substr((string) $agenda->start_time, 0, 5).'–'.substr((string) $agenda->end_time, 0, 5) : 'Fleksibel' }}@if($agenda->start_time && $agenda->end_time)<small>{{ $agenda->duration_minutes }} mnt</small>@endif</span><span class="sales-submitted-row-copy"><strong>{{ $agenda->title }}</strong><em>{{ implode(' · ', $agendaLabels) }}</em></span></a>
                             <x-crm.status-badge :variant="$agendaStatusVariant">{{ $agendaStatusLabel }}</x-crm.status-badge>
-                            @if(isset($agenda->submitted_remaining_minutes) && $agenda->submitted_remaining_minutes > 0)
-                                <span class="text-xs font-bold">Rencana kurang {{ $agenda->submitted_remaining_minutes }} menit</span>
+                            @if($submittedRemainingMinutes !== null && $submittedRemainingMinutes > 0)
+                                <span class="text-xs font-bold">Rencana kurang {{ $submittedRemainingMinutes }} menit</span>
                             @endif
-                            @if(! $isFreeDay && ! in_array($agenda->status, ['done', 'cancelled'], true) && $agenda->scheduled_date?->isToday())
+                            @if(! $isFreeDay && ! in_array($agenda->status, ['done', 'cancelled', 'rescheduled'], true) && $agenda->scheduled_date?->isToday())
                                 <button type="button" class="sales-receipt-row-action sales-receipt-row-action--edit" data-agenda-edit data-agenda-id="{{ $agenda->id }}" data-agenda-update-url="{{ route('sales-agendas.submitted-plan.update', $agenda) }}" data-agenda-token="{{ app(\App\Services\OptimisticLockService::class)->token($agenda) }}" data-agenda-title="{{ $agenda->title }}" data-agenda-category="{{ $agenda->sales_activity_category }}" data-agenda-start="{{ $agenda->start_time ? substr((string) $agenda->start_time, 0, 5) : '' }}" data-agenda-end="{{ $agenda->end_time ? substr((string) $agenda->end_time, 0, 5) : '' }}" data-agenda-location="{{ $agenda->location }}" @click="openAgendaEdit($event)">Edit</button>
                             @endif
                         </li>

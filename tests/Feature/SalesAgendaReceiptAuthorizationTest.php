@@ -504,6 +504,62 @@ class SalesAgendaReceiptAuthorizationTest extends TestCase
         $this->assertSame('10:00', substr((string) $revision->after_snapshot['start_time'], 0, 5));
     }
 
+    public function test_br_submitted_edit_rejects_rescheduled_but_preserves_outside_schedule_semantics(): void
+    {
+        [$sales, $project] = $this->salesContext();
+        SalesAgendaDaySubmission::create([
+            'owner_user_id' => $sales->id,
+            'scheduled_date' => '2026-11-18',
+            'target_minutes' => 480,
+            'normal_minutes_at_submission' => 120,
+            'submitted_at' => now(),
+        ]);
+        $rescheduled = $this->agendaAt($sales, $project, '2026-11-18', '09:00', '10:00');
+        $rescheduled->forceFill(['status' => 'rescheduled'])->save();
+
+        $this->actingAs($sales)
+            ->withHeaders(['Accept' => 'application/json'])
+            ->patch(route('sales-agendas.submitted-plan.update', $rescheduled), [
+                'sales_activity_category' => 'Canvassing', 'title' => 'Tidak boleh dikoreksi',
+                'start_time' => '10:00', 'end_time' => '11:00', 'reason' => 'Alasan perubahan agenda',
+                'expected_updated_at' => app(OptimisticLockService::class)->token($rescheduled),
+            ])
+            ->assertStatus(422);
+        $this->assertDatabaseMissing('sales_agenda_revisions', ['content_item_id' => $rescheduled->id]);
+
+        $outside = $this->agendaAt($sales, $project, '2026-11-18', '18:00', '19:00');
+        $outside->forceFill(['is_outside_schedule' => true])->save();
+        $this->actingAs($sales)
+            ->patch(route('sales-agendas.submitted-plan.update', $outside), [
+                'sales_activity_category' => 'Canvassing', 'title' => 'Kegiatan tambahan dikoreksi',
+                'start_time' => '19:00', 'end_time' => '20:00', 'reason' => 'Koreksi agenda tambahan',
+                'expected_updated_at' => app(OptimisticLockService::class)->token($outside),
+            ])
+            ->assertRedirect();
+        $this->assertDatabaseHas('content_items', ['id' => $outside->id, 'title' => 'Kegiatan tambahan dikoreksi', 'is_outside_schedule' => true]);
+    }
+
+    public function test_br_revision_history_survives_agenda_deletion(): void
+    {
+        [$sales, $project] = $this->salesContext();
+        $agenda = $this->agendaAt($sales, $project, '2026-11-18', '09:00', '10:00');
+        SalesAgendaRevision::create([
+            'content_item_id' => $agenda->id,
+            'actor_user_id' => $sales->id,
+            'reason' => 'Riwayat koreksi tetap disimpan',
+            'before_snapshot' => ['title' => 'Sebelum'],
+            'after_snapshot' => ['title' => 'Sesudah'],
+        ]);
+
+        $agenda->delete();
+
+        $this->assertDatabaseHas('sales_agenda_revisions', [
+            'actor_user_id' => $sales->id,
+            'reason' => 'Riwayat koreksi tetap disimpan',
+        ]);
+        $this->assertDatabaseCount('sales_agenda_revisions', 1);
+    }
+
     public function test_br_submitted_edit_preserves_submission_snapshot_and_notifies_monitoring_scope(): void
     {
         [$sales, $project] = $this->salesContext();

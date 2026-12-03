@@ -13,7 +13,7 @@ return new class extends Migration
     {
         Schema::create('sales_agenda_revisions', function (Blueprint $table): void {
             $table->id();
-            $table->foreignId('content_item_id')->constrained('content_items')->cascadeOnDelete();
+            $table->foreignId('content_item_id')->nullable()->constrained('content_items')->nullOnDelete();
             $table->foreignId('actor_user_id')->constrained('users')->restrictOnDelete();
             $table->text('reason');
             $table->json('before_snapshot');

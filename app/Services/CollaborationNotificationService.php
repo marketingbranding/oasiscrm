@@ -91,8 +91,12 @@ class CollaborationNotificationService
             User::query()
                 ->where('is_active', true)
                 ->where('id', '!=', $actor->id)
-                ->whereHas('role', fn ($query) => $query->whereIn('slug', ['sales_coordinator', 'supervisor', 'manager', 'branch_manager']))
                 ->get()
+                ->filter(fn (User $user): bool => $user->hasPermission('sales_pocketbook.view_own')
+                    || $user->hasPermission('sales_pocketbook.view_team')
+                    || $user->hasPermission('sales_pocketbook.view_assigned')
+                    || $user->hasPermission('sales_pocketbook.view_branch')
+                    || $user->hasPermission('sales_pocketbook.view_all'))
                 ->filter(fn (User $user): bool => $this->canViewRecord($user, $agenda))
                 ->each(fn (User $user) => $this->create(
                     $user,

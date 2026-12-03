@@ -205,7 +205,7 @@ class SalesAgendaWorkspaceInteractionMarkupTest extends TestCase
         $submitted = $this->actingAs($sales)->get(route('sales-agendas.index'));
 
         $submitted->assertOk()
-            ->assertDontSee('data-agenda-edit', false)
+            ->assertSee('data-agenda-edit', false)
             ->assertDontSee('data-agenda-delete data-agenda-id', false)
             ->assertSee('Terkirim ke Koordinator');
     }

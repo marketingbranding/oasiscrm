@@ -1089,7 +1089,7 @@ class SalesAgendaWorkspaceRenderTest extends TestCase
             ->assertSee('id="agenda-workspace-title"', false)
             ->assertSee('sales-submitted-plan', false)
             ->assertSee('Terkirim ke Koordinator')
-            ->assertSee('Waktu, judul, kategori, dan lokasi agenda terjadwal tidak dapat diubah.')
+            ->assertSee('Agenda hari ini dapat dikoreksi dengan alasan minimal 10 karakter. Perubahan tercatat dalam riwayat.')
             ->assertSee('Kegiatan tambahan · di luar target')
             ->assertSee('data-agenda-submitted="true"', false)
             ->assertSee($extra->title)

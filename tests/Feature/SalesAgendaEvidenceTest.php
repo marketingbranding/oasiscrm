@@ -369,7 +369,7 @@ class SalesAgendaEvidenceTest extends TestCase
 
         $detailScript = file_get_contents(resource_path('js/sales-agenda-detail.js'));
         $this->assertIsString($detailScript);
-        $this->assertStringContainsString('form.dataset.evidenceCount', $detailScript);
+        $this->assertStringContainsString('form.dataset?.evidenceCount', $detailScript);
         $this->assertStringContainsString('const hasEvidence', $detailScript);
 
         $this->actingAs($sales)

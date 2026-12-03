@@ -329,16 +329,16 @@ class SalesPocketbookScopeMatrixTest extends TestCase
             ->assertViewHas('leads', fn ($leads): bool => $leads->contains('id', $teamLead->id));
     }
 
-    public function test_search_lead_phone_matches_08_62_and_plus62_formats_with_minimum_four_digits(): void
+    public function test_search_lead_phone_matches_08_62_plus62_and_last_digits(): void
     {
         $context = $this->context();
         $lead = $this->lead($context['sales'], $context['project'], 'Lead Nomor Dicari');
         $lead->forceFill([
-            'phone' => '+62 812-3456-789',
-            'normalized_phone' => '628123456789',
+            'phone' => '+62 812-1234-5678',
+            'normalized_phone' => '6281212345678',
         ])->save();
 
-        foreach (['08123456789', '628123456789', '+628123456789'] as $phone) {
+        foreach (['081212345678', '6281212345678', '+6281212345678', '5678'] as $phone) {
             $this->actingAs($context['sales'])
                 ->get(route('sales-agendas.index', ['tab' => 'leads', 'q' => $phone]))
                 ->assertOk()
@@ -351,6 +351,59 @@ class SalesPocketbookScopeMatrixTest extends TestCase
             ->assertSee('Tidak ada lead dengan nama atau nomor itu.')
             ->assertSee('Hapus pencarian', false)
             ->assertDontSee('Lead Nomor Dicari');
+    }
+
+    public function test_search_lead_name_matches_any_word_and_escapes_like_wildcards(): void
+    {
+        $context = $this->context();
+        $this->lead($context['sales'], $context['project'], 'Rina Puspita');
+        $this->lead($context['sales'], $context['project'], 'Sri Rina');
+        $wildcardCandidate = $this->lead($context['sales'], $context['project'], 'Wildcard Candidate');
+        $literalWildcardLead = $this->lead($context['sales'], $context['project'], '100% Aman');
+
+        $this->actingAs($context['sales'])
+            ->get(route('sales-agendas.index', ['tab' => 'leads', 'q' => 'Puspita']))
+            ->assertOk()
+            ->assertSee('Rina Puspita')
+            ->assertDontSee('Sri Rina');
+
+        $this->actingAs($context['sales'])
+            ->get(route('sales-agendas.index', ['tab' => 'leads', 'q' => 'rin']))
+            ->assertOk()
+            ->assertSee('Rina Puspita')
+            ->assertSee('Sri Rina');
+
+        $this->actingAs($context['sales'])
+            ->get(route('sales-agendas.index', ['tab' => 'leads', 'q' => '100%']))
+            ->assertOk()
+            ->assertSee($literalWildcardLead->customer_name)
+            ->assertDontSee($wildcardCandidate->customer_name);
+
+        $this->actingAs($context['sales'])
+            ->get(route('sales-agendas.index', ['tab' => 'leads', 'q' => '%']))
+            ->assertOk()
+            ->assertSee('Tidak ada lead dengan nama atau nomor itu.')
+            ->assertDontSee($wildcardCandidate->customer_name);
+
+        $this->actingAs($context['sales'])
+            ->get(route('sales-agendas.index', ['tab' => 'leads', 'q' => '_']))
+            ->assertOk()
+            ->assertSee('Tidak ada lead dengan nama atau nomor itu.')
+            ->assertDontSee($wildcardCandidate->customer_name);
+    }
+
+    public function test_sales_search_cannot_find_foreign_lead_by_name_suffix_or_phone(): void
+    {
+        $context = $this->context();
+        $foreignLead = $this->lead($context['foreignSales'], $context['project'], 'Rina Puspita Rahasia');
+        $foreignLead->forceFill(['normalized_phone' => '6281212345678'])->save();
+
+        foreach (['Puspita', '5678', '%'] as $term) {
+            $this->actingAs($context['sales'])
+                ->get(route('sales-agendas.index', ['tab' => 'leads', 'q' => $term]))
+                ->assertOk()
+                ->assertDontSee($foreignLead->customer_name);
+        }
     }
 
     public function test_search_lead_empty_state_does_not_leak_out_of_scope_matches(): void

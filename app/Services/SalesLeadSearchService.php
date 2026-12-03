@@ -8,6 +8,11 @@ class SalesLeadSearchService
 {
     public function __construct(private readonly PhoneNormalizationService $phones) {}
 
+    private function escapeLike(string $value): string
+    {
+        return str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $value);
+    }
+
     public function apply(Builder $query, ?string $term): Builder
     {
         $term = trim((string) $term);
@@ -17,13 +22,34 @@ class SalesLeadSearchService
         }
 
         $digits = preg_replace('/\D+/', '', $term) ?? '';
-        $phone = strlen($digits) >= 4 ? $this->phones->normalize($term) : null;
+        $escapedTerm = $this->escapeLike($term);
+        $namePrefix = $escapedTerm.'%';
+        $nameWord = '% '.$escapedTerm.'%';
+        $phone = null;
+        $phoneSuffix = null;
 
-        return $query->where(function (Builder $search) use ($term, $phone): void {
-            $search->where('customer_name', 'like', $term.'%');
+        if (strlen($digits) >= 4) {
+            $isPhonePrefix = str_starts_with($term, '0')
+                || str_starts_with($term, '62')
+                || str_starts_with($term, '+62');
+
+            if ($isPhonePrefix) {
+                $phone = $this->escapeLike((string) $this->phones->normalize($term)).'%';
+            } else {
+                $phoneSuffix = '%'.$this->escapeLike($digits).'%';
+            }
+        }
+
+        return $query->where(function (Builder $search) use ($namePrefix, $nameWord, $phone, $phoneSuffix): void {
+            $search->whereRaw("customer_name LIKE ? ESCAPE '!'", [$namePrefix])
+                ->orWhereRaw("customer_name LIKE ? ESCAPE '!'", [$nameWord]);
 
             if ($phone !== null) {
-                $search->orWhere('normalized_phone', 'like', $phone.'%');
+                $search->orWhereRaw("normalized_phone LIKE ? ESCAPE '!'", [$phone]);
+            }
+
+            if ($phoneSuffix !== null) {
+                $search->orWhereRaw("normalized_phone LIKE ? ESCAPE '!'", [$phoneSuffix]);
             }
         });
     }

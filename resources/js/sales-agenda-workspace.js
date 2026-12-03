@@ -379,8 +379,40 @@ export default function registerSalesAgendaWorkspace(Alpine) {
             const preset = ['30', '60', '90', '120'].includes(String(duration)) ? String(duration) : '';
             durationInput.value = preset;
             customInput.value = preset ? '' : String(duration || '');
-            this.$refs.agendaFormTitle.textContent = 'Edit agenda';
-            this.$refs.agendaFormSubmit.textContent = 'Simpan perubahan';
+            this.setAgendaFormLabels('Edit agenda', 'Simpan perubahan');
+        },
+
+        resolveAgendaFormElement(refName, selector) {
+            const ref = this.$refs?.[refName];
+            if (ref) {
+                return ref.querySelector?.(selector) || ref;
+            }
+
+            const panel = this.$refs?.agendaPanel;
+            if (panel) {
+                const panelElement = panel.querySelector(selector);
+                if (panelElement) {
+                    return panelElement;
+                }
+            }
+
+            if (refName === 'agendaFormTitle') {
+                return document.getElementById('sales-agenda-create-title');
+            }
+
+            return document.querySelector(`#sales-agenda-create-sheet ${selector}`);
+        },
+
+        setAgendaFormLabels(title, submit) {
+            const titleElement = this.resolveAgendaFormElement('agendaFormTitle', '#sales-agenda-create-title');
+            const submitElement = this.resolveAgendaFormElement('agendaFormSubmit', '[data-agenda-submit-label]');
+
+            if (titleElement) {
+                titleElement.textContent = title;
+            }
+            if (submitElement) {
+                submitElement.textContent = submit;
+            }
         },
 
         resetAgendaForm() {
@@ -395,8 +427,7 @@ export default function registerSalesAgendaWorkspace(Alpine) {
             form.querySelector('[data-agenda-expected-updated-at]').value = '';
             const receiptContext = form.querySelector('[data-receipt-context]');
             if (receiptContext) receiptContext.value = '0';
-             this.$refs.agendaFormTitle.textContent = 'Tambah Rencana';
-             this.$refs.agendaFormSubmit.textContent = form.dataset.createLabel || 'Tambahkan Rencana';
+            this.setAgendaFormLabels('Tambah Rencana', form.dataset.createLabel || 'Tambahkan Rencana');
         },
 
         timeToMinutes(value) {

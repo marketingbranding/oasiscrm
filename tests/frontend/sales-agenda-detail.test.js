@@ -15,6 +15,7 @@ function completionForm(resultValue = '') {
     return {
         result,
         submit,
+        dataset: { evidenceCount: '1' },
         attributes,
         querySelector(selector) {
             if (selector === '[data-agenda-result]') {

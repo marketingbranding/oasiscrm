@@ -4,6 +4,14 @@
 
 @section('content')
 @php
+    $stageScope = \App\Support\FeatureFlag::branchScope('lead_stages_v3');
+    $stageV3Enabled = $stageScope === 'all' || (is_array($stageScope) && $stageScope !== []);
+    $stageLabels = $stageV3Enabled
+        ? array_merge(\App\Models\SalesLead::STAGES, \App\Models\SalesLead::STAGE_V3_LABELS)
+        : \App\Models\SalesLead::STAGES;
+    $leadStageKeys = $stageV3Enabled
+        ? array_values(array_unique(array_merge(\App\Models\SalesLead::STAGE_V3_ORDER, array_keys(\App\Models\SalesLead::STAGES))))
+        : array_keys(\App\Models\SalesLead::STAGES);
     $scopeParams = array_filter(request()->only(['branch_id', 'project_id', 'sales_user_id']), fn ($value) => filled($value));
     $periodParams = array_filter(request()->only(['period_type', 'week', 'date_from', 'date_to']), fn ($value) => filled($value));
     $tabUrl = fn (string $target) => route('sales-pocketbook.index', array_merge(
@@ -31,12 +39,14 @@
         ['tab' => 'leads'],
     ));
     $hasLeadPeriodFilter = request()->filled('period_type') || request()->filled('week') || request()->filled('date_from') || request()->filled('date_to');
-    $hasLeadFilters = collect(['branch_id', 'project_id', 'sales_user_id', 'lead_source', 'lead_source_id', 'stage', 'report_metric'])
+    $hasLeadFilters = collect(['q', 'branch_id', 'project_id', 'sales_user_id', 'lead_source', 'lead_source_id', 'stage', 'needs_attention', 'report_metric'])
         ->contains(fn (string $key) => request()->filled($key)) || $hasLeadPeriodFilter;
-    $activeLeadFilterCount = collect(['branch_id', 'project_id', 'sales_user_id', 'lead_source', 'lead_source_id', 'stage', 'report_metric'])
+    $activeLeadFilterCount = collect(['q', 'branch_id', 'project_id', 'sales_user_id', 'lead_source', 'lead_source_id', 'stage', 'needs_attention', 'report_metric'])
         ->filter(fn (string $key) => request()->filled($key))->count() + ($hasLeadPeriodFilter ? 1 : 0);
     $selectedLeadSource = $leadSourceFilter;
-    $selectedLeadStage = request()->filled('stage') ? (\App\Models\SalesLead::STAGES[request('stage')] ?? null) : null;
+    $selectedLeadStage = request()->filled('stage')
+        ? ($stageLabels[request('stage')] ?? null)
+        : null;
     $reportMetricLabels = [
         'lead_new' => 'Lead Baru',
         'contacted' => 'Dihubungi',
@@ -154,7 +164,7 @@
     @endif
 
     <nav class="sales-pocketbook-tabs crm-horizontal-tabs" data-horizontal-tabs aria-label="Tampilan Buku Saku Sales">
-        @foreach(['leads' => 'Lead', 'agenda' => 'Agenda', 'report' => 'Laporan'] as $key => $label)
+        @foreach(['leads' => 'Lead', 'agenda' => 'Rencana Harian Sales', 'report' => 'Laporan'] as $key => $label)
             <a href="{{ $tabUrl($key) }}"
                @if($tab === $key) aria-current="page" @endif
                class="sales-pocketbook-tab {{ $tab === $key ? 'active' : '' }}">{{ $label }}</a>
@@ -166,13 +176,13 @@
     @elseif($tab === 'agenda')
     <x-crm.toolbar label="Filter agenda" class="sales-pocketbook-screen-section sales-agenda-toolbar">
         <div class="sales-agenda-filter-summary">
-            <strong>Daftar agenda</strong>
-            <span>{{ $agendas->total() }} agenda ditemukan{{ $activeAgendaFilterCount ? ' dengan '.$activeAgendaFilterCount.' filter aktif' : ' pada minggu berjalan' }}</span>
+            <strong>Daftar kegiatan</strong>
+            <span>{{ $agendas->total() }} kegiatan ditemukan{{ $activeAgendaFilterCount ? ' dengan '.$activeAgendaFilterCount.' filter aktif' : ' pada minggu berjalan' }}</span>
         </div>
         @if($selectedBranch)<x-crm.filter-chip label="Cabang: {{ $selectedBranch->name }}" :remove-href="$agendaFilterUrl(['branch_id'])" remove-label="Hapus filter cabang" />@endif
         @if($selectedProject)<x-crm.filter-chip label="Proyek: {{ $selectedProject->project_name }}" :remove-href="$agendaFilterUrl(['project_id'])" remove-label="Hapus filter proyek" />@endif
         @if($selectedSales)<x-crm.filter-chip label="Sales: {{ $selectedSales->name }}" :remove-href="$agendaFilterUrl(['sales_user_id'])" remove-label="Hapus filter sales" />@endif
-        @if($completedAgendaDrilldown)<x-crm.filter-chip label="Drilldown: Agenda selesai" :remove-href="$agendaFilterUrl(['report_agenda_completed'])" remove-label="Hapus drilldown agenda selesai" />@endif
+        @if($completedAgendaDrilldown)<x-crm.filter-chip label="Drilldown: Kegiatan selesai" :remove-href="$agendaFilterUrl(['report_agenda_completed'])" remove-label="Hapus drilldown kegiatan selesai" />@endif
         @if($missingAgendaResultDrilldown)<x-crm.filter-chip label="Drilldown: Hasil belum lengkap" :remove-href="$agendaFilterUrl(['report_agenda_missing_result'])" remove-label="Hapus drilldown hasil belum lengkap" />@endif
         @if($hasExplicitAgendaPeriod)<x-crm.filter-chip label="Periode: {{ $reportPeriod['start']->format('d/m/Y') }} - {{ $reportPeriod['end']->format('d/m/Y') }}" :remove-href="$agendaFilterUrl(['period_type', 'week', 'date_from', 'date_to'])" remove-label="Kembali ke minggu berjalan" />@endif
         <x-slot:actions>
@@ -196,7 +206,7 @@
     </form>
 
     <section class="sales-pocketbook-screen-section sales-agenda-monitor">
-        <header class="sales-agenda-monitor-header"><h2>{{ $monitoring ? 'Monitoring Agenda' : 'Agenda Saya' }}</h2><span>{{ $agendas->total() }} agenda</span></header>
+        <header class="sales-agenda-monitor-header"><h2>{{ $monitoring ? 'Monitoring Rencana Harian' : 'Rencana Harian Saya' }}</h2><span>{{ $agendas->total() }} kegiatan</span></header>
         <div class="sales-agenda-list">
             @forelse($agendas as $agenda)
             @php
@@ -225,15 +235,16 @@
                     @if($agenda->status === 'done' && $agenda->completed_at)<div><dt>Selesai pada</dt><dd>{{ $agenda->completed_at->format('d/m/Y H:i') }}</dd></div>@endif
                 </dl>
                 @if($agenda->rescheduledFrom)
-                    <x-crm.alert variant="info" title="Agenda pengganti" class="sales-agenda-linkage">Dijadwalkan ulang dari agenda tanggal {{ $agenda->rescheduledFrom->scheduled_date?->format('d/m/Y') ?? 'yang tidak lagi tersedia' }}.</x-crm.alert>
+                    <x-crm.alert variant="info" title="Kegiatan pengganti" class="sales-agenda-linkage">Dijadwalkan ulang dari agenda tanggal {{ $agenda->rescheduledFrom->scheduled_date?->format('d/m/Y') ?? 'yang tidak lagi tersedia' }}.</x-crm.alert>
                 @endif
                 @if($agenda->notes)<div class="sales-agenda-notes"><strong>Catatan</strong><p class="whitespace-pre-line">{{ $agenda->notes }}</p></div>@endif
+                @if($agenda->revisions->isNotEmpty())<div class="sales-agenda-notes"><strong>Diubah ({{ $agenda->revisions->count() }})</strong><a class="font-bold underline" href="{{ route('sales-agendas.show', $agenda) }}#agenda-revisions">Lihat riwayat perubahan</a></div>@endif
                 @if($agenda->activity_result)<div class="sales-agenda-result"><strong>Hasil Aktivitas</strong><p class="whitespace-pre-line">{{ $agenda->activity_result }}</p></div>@endif
                 @if($canManageAgenda && (!in_array($agenda->status, ['done', 'cancelled', 'rescheduled'], true) || $needsMissingResult))
                     <div class="sales-agenda-action-grid">
-                        <form method="POST" action="{{ route('sales-agendas.update', $agenda) }}" x-data="{ submitting: false }" @submit="submitting = true" class="sales-agenda-action-form">@csrf @method('PATCH')<input type="hidden" name="expected_updated_at" value="{{ app(\App\Services\OptimisticLockService::class)->token($agenda) }}"><x-crm.field label="Hasil Aktivitas" for="agenda-result-{{ $agenda->id }}" required><textarea id="agenda-result-{{ $agenda->id }}" class="sales-input" name="activity_result" rows="3" required></textarea></x-crm.field><x-crm.button type="submit" variant="primary" accent="sales" x-bind:disabled="submitting" x-bind:aria-busy="submitting"><span x-show="!submitting">Tandai Selesai</span><span x-show="submitting" x-cloak>Menyimpan hasil...</span></x-crm.button><span class="sr-only" aria-live="polite" x-text="submitting ? 'Hasil agenda sedang disimpan.' : ''"></span></form>
+                        <form method="POST" action="{{ route('sales-agendas.update', $agenda) }}" x-data="{ submitting: false }" @submit="submitting = true" class="sales-agenda-action-form">@csrf @method('PATCH')<input type="hidden" name="expected_updated_at" value="{{ app(\App\Services\OptimisticLockService::class)->token($agenda) }}"><x-crm.field label="Hasil Aktivitas" for="agenda-result-{{ $agenda->id }}" required><textarea id="agenda-result-{{ $agenda->id }}" class="sales-input" name="activity_result" rows="3" required></textarea></x-crm.field><x-crm.button type="submit" variant="primary" accent="sales" x-bind:disabled="submitting" x-bind:aria-busy="submitting"><span x-show="!submitting">Tandai Selesai</span><span x-show="submitting" x-cloak>Menyimpan hasil...</span></x-crm.button><span class="sr-only" aria-live="polite" x-text="submitting ? 'Hasil kegiatan sedang disimpan.' : ''"></span></form>
                         @unless($needsMissingResult)
-                        <form method="POST" action="{{ route('sales-agendas.reschedule', $agenda) }}" x-data="{ submitting: false }" @submit="submitting = true" class="sales-agenda-action-form">@csrf<input type="hidden" name="expected_updated_at" value="{{ app(\App\Services\OptimisticLockService::class)->token($agenda) }}"><x-crm.field label="Tanggal Baru" for="agenda-reschedule-date-{{ $agenda->id }}" required><x-crm.date-field id="agenda-reschedule-date-{{ $agenda->id }}" name="scheduled_date" required /></x-crm.field><div class="sales-agenda-time-grid"><x-crm.field label="Jam Mulai" for="agenda-reschedule-start-{{ $agenda->id }}" required><x-crm.time-field id="agenda-reschedule-start-{{ $agenda->id }}" name="start_time" required /></x-crm.field><x-crm.field label="Jam Selesai" for="agenda-reschedule-end-{{ $agenda->id }}" required><x-crm.time-field id="agenda-reschedule-end-{{ $agenda->id }}" name="end_time" required /></x-crm.field></div><x-crm.button type="submit" variant="secondary" x-bind:disabled="submitting" x-bind:aria-busy="submitting"><span x-show="!submitting">Jadwalkan Ulang</span><span x-show="submitting" x-cloak>Menjadwalkan...</span></x-crm.button><span class="sr-only" aria-live="polite" x-text="submitting ? 'Agenda sedang dijadwalkan ulang.' : ''"></span></form>
+                        <form method="POST" action="{{ route('sales-agendas.reschedule', $agenda) }}" x-data="{ submitting: false }" @submit="submitting = true" class="sales-agenda-action-form">@csrf<input type="hidden" name="expected_updated_at" value="{{ app(\App\Services\OptimisticLockService::class)->token($agenda) }}"><x-crm.field label="Tanggal Baru" for="agenda-reschedule-date-{{ $agenda->id }}" required><x-crm.date-field id="agenda-reschedule-date-{{ $agenda->id }}" name="scheduled_date" required /></x-crm.field><div class="sales-agenda-time-grid"><x-crm.field label="Jam Mulai" for="agenda-reschedule-start-{{ $agenda->id }}" required><x-crm.time-field id="agenda-reschedule-start-{{ $agenda->id }}" name="start_time" required /></x-crm.field><x-crm.field label="Jam Selesai" for="agenda-reschedule-end-{{ $agenda->id }}" required><x-crm.time-field id="agenda-reschedule-end-{{ $agenda->id }}" name="end_time" required /></x-crm.field></div><x-crm.button type="submit" variant="secondary" x-bind:disabled="submitting" x-bind:aria-busy="submitting"><span x-show="!submitting">Jadwalkan Ulang</span><span x-show="submitting" x-cloak>Menjadwalkan...</span></x-crm.button><span class="sr-only" aria-live="polite" x-text="submitting ? 'Kegiatan sedang dijadwalkan ulang.' : ''"></span></form>
                         @endunless
                     </div>
                 @endif
@@ -241,8 +252,8 @@
             </article>
             @empty
                 <x-crm.empty-state
-                    :title="$missingAgendaResultDrilldown ? 'Semua hasil agenda sudah lengkap.' : ($hasAgendaFilters ? 'Tidak ada agenda yang cocok dengan filter.' : 'Belum ada agenda minggu ini.')"
-                    :description="$missingAgendaResultDrilldown ? 'Tidak ada agenda selesai yang masih membutuhkan hasil aktivitas.' : ($hasAgendaFilters ? 'Ubah atau hapus filter untuk melihat agenda lain dalam akses Anda.' : 'Agenda pada minggu berjalan akan muncul di daftar ini.')"
+                    :title="$missingAgendaResultDrilldown ? 'Semua hasil kegiatan sudah lengkap.' : ($hasAgendaFilters ? 'Tidak ada kegiatan yang cocok dengan filter.' : 'Belum ada kegiatan minggu ini.')"
+                    :description="$missingAgendaResultDrilldown ? 'Tidak ada kegiatan selesai yang masih membutuhkan hasil aktivitas.' : ($hasAgendaFilters ? 'Ubah atau hapus filter untuk melihat kegiatan lain dalam akses Anda.' : 'Kegiatan pada minggu berjalan akan muncul di daftar ini.')"
                 >
                     @if($hasAgendaFilters)
                         <x-slot:actions>
@@ -263,7 +274,7 @@
     @endphp
     <section id="quick-lead-input" class="sales-pocketbook-screen-section sales-pocketbook-composer border-2 border-black bg-white">
         <div class="bg-black text-[#fcc20f] px-4 py-2 font-[Helvetica] font-bold text-xs uppercase">+ Input Lead Hari Ini</div>
-        <form method="POST" action="{{ route('sales-leads.store') }}" x-data="salesCascade(@js($cascadeProjects), @js($cascadeSales), @js(['branch' => $quickBranchId ?? null, 'project' => $quickProjectId ?? null, 'sales' => $quickSalesId ?? null, 'optionsEndpoint' => $leadOptionsEndpoint, 'source' => old('source'), 'platform' => old('platform'), 'campaignName' => old('campaign_name'), 'promo' => old('id_promo')]))" @submit="setSubmitting()" class="sales-pocketbook-quick-form p-4 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3" aria-describedby="quick-lead-required-note">
+        <form method="POST" action="{{ route('sales-leads.store') }}" x-data="salesCascade(@js($cascadeProjects), @js($cascadeSales), @js(['branch' => $quickBranchId ?? null, 'project' => $quickProjectId ?? null, 'sales' => $quickSalesId ?? null, 'optionsEndpoint' => $leadOptionsEndpoint, 'source' => old('source'), 'platform' => old('platform'), 'campaignName' => old('campaign_name'), 'promo' => old('id_promo'), 'v3AllBranches' => $stageScope === 'all', 'v3Branches' => is_array($stageScope) ? $stageScope : []]))" @submit="setSubmitting()" class="sales-pocketbook-quick-form p-4 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3" aria-describedby="quick-lead-required-note">
             @csrf
             <input type="hidden" name="operation_uuid" value="{{ old('operation_uuid', (string) \Illuminate\Support\Str::uuid()) }}">
             <p id="quick-lead-required-note" class="sales-pocketbook-required-note md:col-span-2 xl:col-span-4"><span aria-hidden="true">*</span> Wajib diisi</p>
@@ -281,7 +292,8 @@
             <x-crm.field label="Aktivitas Lead" for="quick-lead-campaign" required :error="$errors->first('campaign_name')"><select id="quick-lead-campaign" class="sales-input" name="campaign_name" x-model="campaignName" required><option value="">Pilih aktivitas</option><template x-if="campaignName && !sheetOptions.activity.includes(campaignName)"><option :value="campaignName" x-text="campaignName"></option></template><template x-for="option in sheetOptions.activity" :key="option"><option :value="option" x-text="option"></option></template></select></x-crm.field>
             <x-crm.field label="Nama Promo" for="quick-lead-promo" :error="$errors->first('id_promo')"><select id="quick-lead-promo" class="sales-input" name="id_promo" x-model="promo"><option value="">Pilih promo (opsional)</option><template x-if="promo && !sheetOptions.promo.includes(promo)"><option :value="promo" x-text="promo"></option></template><template x-for="option in sheetOptions.promo" :key="option"><option :value="option" x-text="option"></option></template></select></x-crm.field>
             <p x-show="optionsLoading || optionsError" class="text-xs md:col-span-2 xl:col-span-4" :class="optionsError ? 'text-red-700' : ''" x-text="optionsError || 'Memuat pilihan spreadsheet cabang...'"></p>
-            <x-crm.field label="Status Lead" for="quick-lead-status" required :error="$errors->first('current_status')"><select id="quick-lead-status" class="sales-input" name="current_status" required><option value="no_response" @selected(old('current_status', 'no_response') === 'no_response')>No Respon</option><option value="discussion" @selected(old('current_status') === 'discussion')>Diskusi</option><option value="face_to_face" @selected(old('current_status') === 'face_to_face')>Tatap Muka</option><option value="site_visit" @selected(old('current_status') === 'site_visit')>Cek Lokasi</option></select></x-crm.field>
+            <template x-if="v3Enabled()"><input type="hidden" name="lead_stage" value="{{ old('lead_stage', 'lead_baru') }}"></template>
+            <template x-if="!v3Enabled()"><x-crm.field label="Status Lead" for="quick-lead-status" required :error="$errors->first('current_status')"><select id="quick-lead-status" class="sales-input" name="current_status" required><option value="no_response" @selected(old('current_status', 'no_response') === 'no_response')>No Respon</option><option value="discussion" @selected(old('current_status') === 'discussion')>Diskusi</option><option value="face_to_face" @selected(old('current_status') === 'face_to_face')>Tatap Muka</option><option value="site_visit" @selected(old('current_status') === 'site_visit')>Cek Lokasi</option></select></x-crm.field></template>
             <x-crm.field label="Cabang" for="quick-lead-branch" required :error="$errors->first('branch_id')"><select id="quick-lead-branch" class="sales-input" name="branch_id" x-model="branch" required @change="branchChanged()" aria-invalid="{{ $errors->has('branch_id') ? 'true' : 'false' }}" @if($errors->has('branch_id')) aria-describedby="quick-lead-branch-error" @endif>@foreach($branches as $branch)<option value="{{ $branch->id }}">{{ $branch->name }}</option>@endforeach</select></x-crm.field>
             <x-crm.field label="Proyek" for="quick-lead-project" required :error="$errors->first('project_id')"><select id="quick-lead-project" class="sales-input" name="project_id" x-model="project" required @change="projectChanged()" aria-invalid="{{ $errors->has('project_id') ? 'true' : 'false' }}" @if($errors->has('project_id')) aria-describedby="quick-lead-project-error" @endif><option value="">Pilih proyek</option>@foreach($projects as $project)<option value="{{ $project->id }}" data-branch="{{ $project->branch_id }}" @selected($quickProjectId == $project->id) x-show="projectVisible('{{ $project->id }}')" :disabled="!projectVisible('{{ $project->id }}')">{{ $project->project_name }}</option>@endforeach</select></x-crm.field>
             <x-crm.field label="Sales" for="quick-lead-sales" required :error="$errors->first('sales_user_id')"><select id="quick-lead-sales" class="sales-input" name="sales_user_id" x-model="sales" required @disabled(!$monitoring) aria-invalid="{{ $errors->has('sales_user_id') ? 'true' : 'false' }}" @if($errors->has('sales_user_id')) aria-describedby="quick-lead-sales-error" @endif>@foreach($salesUsers as $sales)<option value="{{ $sales->id }}" x-show="salesVisible('{{ $sales->id }}')" :disabled="!salesVisible('{{ $sales->id }}')">{{ $sales->name }}</option>@endforeach</select>@unless($monitoring)<input type="hidden" name="sales_user_id" value="{{ Auth::id() }}">@endunless</x-crm.field>
@@ -297,6 +309,12 @@
 
     @if($monitoring)
     <x-crm.toolbar label="Filter monitoring lead" class="sales-pocketbook-screen-section sales-lead-toolbar">
+        <form method="GET" action="{{ route('sales-pocketbook.index') }}" class="mb-3 flex flex-wrap items-end gap-2">
+            <input type="hidden" name="tab" value="{{ $tab }}">
+            <label class="min-w-[16rem] flex-1"><span class="sales-lead-label">Cari nama atau nomor HP</span><input name="q" value="{{ request('q') }}" type="search" maxlength="100" placeholder="Nama atau minimal 4 digit nomor"></label>
+            <x-crm.button type="submit" variant="secondary">Cari</x-crm.button>
+            @if(filled(request('q')))<x-crm.button variant="text" :href="$leadFilterUrl(['q'])">Hapus pencarian</x-crm.button>@endif
+        </form>
         <div class="sales-lead-filter-summary">
             <strong>Filter monitoring</strong>
             <span>{{ $activeLeadFilterCount ? $activeLeadFilterCount.' filter aktif' : 'Menampilkan seluruh lead dalam akses Anda' }}</span>
@@ -306,7 +324,8 @@
         @if($selectedSales)<x-crm.filter-chip label="Sales: {{ $selectedSales->name }}" :remove-href="$leadFilterUrl(['sales_user_id'])" remove-label="Hapus filter sales" />@endif
         @if($selectedLeadSource)<x-crm.filter-chip label="Sumber: {{ $selectedLeadSource }}" :remove-href="$leadFilterUrl(['lead_source', 'lead_source_id'])" remove-label="Hapus filter sumber lead" />@endif
         @if($selectedLeadStage)<x-crm.filter-chip label="Tahap: {{ $selectedLeadStage }}" :remove-href="$leadFilterUrl(['stage'])" remove-label="Hapus filter tahap" />@endif
-        @if($selectedReportMetric)<x-crm.filter-chip label="Drilldown: {{ $selectedReportMetric }}" :remove-href="$leadFilterUrl(['report_metric'])" remove-label="Hapus drilldown laporan" />@endif
+        @if(request()->boolean('needs_attention'))<x-crm.filter-chip label="Perlu perhatian" :remove-href="$leadFilterUrl(['needs_attention'])" remove-label="Hapus penanda perhatian" />@endif
+         @if($selectedReportMetric)<x-crm.filter-chip label="Drilldown: {{ $selectedReportMetric }}" :remove-href="$leadFilterUrl(['report_metric'])" remove-label="Hapus drilldown laporan" />@endif
         @if($hasLeadPeriodFilter)<x-crm.filter-chip label="Periode: {{ $reportPeriod['start']->format('d/m/Y') }} - {{ $reportPeriod['end']->format('d/m/Y') }}" :remove-href="$leadFilterUrl(['period_type', 'week', 'date_from', 'date_to'])" remove-label="Hapus filter periode" />@endif
         <x-slot:actions>
             @if($hasLeadFilters)<x-crm.button variant="text" :href="$leadResetUrl">Hapus semua filter</x-crm.button>@endif
@@ -318,11 +337,13 @@
         <form method="GET" action="{{ route('sales-pocketbook.index') }}" x-data="salesCascade(@js($cascadeProjects), @js($cascadeSales), @js(['branch' => request('branch_id'), 'project' => request('project_id'), 'sales' => request('sales_user_id')]))" class="sales-lead-filter-form">
             <input type="hidden" name="tab" value="leads">
             @if(request()->filled('report_metric'))<input type="hidden" name="report_metric" value="{{ request('report_metric') }}">@endif
+            @if(request()->boolean('needs_attention'))<input type="hidden" name="needs_attention" value="1">@endif
             <x-crm.field label="Cabang" for="lead-filter-branch"><select id="lead-filter-branch" class="sales-input" name="branch_id" x-model="branch" @change="branchChanged()"><option value="">Semua cabang</option>@foreach($branches as $branch)<option value="{{ $branch->id }}">{{ $branch->name }}</option>@endforeach</select></x-crm.field>
             <x-crm.field label="Proyek" for="lead-filter-project"><select id="lead-filter-project" class="sales-input" name="project_id" x-model="project" @change="projectChanged()"><option value="">Semua proyek</option>@foreach($projects as $project)<option value="{{ $project->id }}" x-show="projectVisible('{{ $project->id }}')" :disabled="!projectVisible('{{ $project->id }}')">{{ $project->project_name }}</option>@endforeach</select></x-crm.field>
             <x-crm.field label="Sales" for="lead-filter-sales"><select id="lead-filter-sales" class="sales-input" name="sales_user_id" x-model="sales"><option value="">Semua sales</option>@foreach($salesUsers as $sales)<option value="{{ $sales->id }}" x-show="salesVisible('{{ $sales->id }}')" :disabled="!salesVisible('{{ $sales->id }}')">{{ $sales->name }}</option>@endforeach</select></x-crm.field>
             <x-crm.field label="Sumber Lead" for="lead-filter-source"><select id="lead-filter-source" class="sales-input" name="lead_source"><option value="">Semua sumber</option>@foreach($leadSourceOptions as $source)<option value="{{ $source }}" @selected($selectedLeadSource === $source)>{{ $source }}</option>@endforeach</select></x-crm.field>
-            <x-crm.field label="Tahap Saat Ini" for="lead-filter-stage"><select id="lead-filter-stage" class="sales-input" name="stage"><option value="">Semua tahap</option>@foreach(\App\Models\SalesLead::STAGES as $stage => $label)<option value="{{ $stage }}" @selected(request('stage') === $stage)>{{ $label }}</option>@endforeach</select></x-crm.field>
+            <x-crm.field label="Tahap Saat Ini" for="lead-filter-stage"><select id="lead-filter-stage" class="sales-input" name="stage"><option value="">Semua tahap</option>@foreach($stageLabels as $stage => $label)<option value="{{ $stage }}" @selected(request('stage') === $stage)>{{ $label }}</option>@endforeach</select></x-crm.field>
+            <x-crm.field label="Penanda perhatian" for="lead-filter-attention"><select id="lead-filter-attention" class="sales-input" name="needs_attention"><option value="">Semua Lead</option><option value="1" @selected(request()->boolean('needs_attention'))>Perlu perhatian</option></select></x-crm.field>
             <div class="crm-field"><span class="crm-field-label" id="lead-period-label">Periode</span><div class="crm-field-control">@include('crm.sales-pocketbook._period-picker', ['periodPickerId' => 'lead-period'])</div></div>
             <div class="sales-lead-filter-actions">
                 <x-crm.button type="submit" variant="primary" accent="sales">Terapkan Filter</x-crm.button>
@@ -337,15 +358,16 @@
         <div class="sales-lead-list">
             @forelse($leads as $lead)
             @php
-                $leadStage = $lead->currentStage();
+                $leadStageV3 = \App\Support\FeatureFlag::enabledForBranch('lead_stages_v3', $lead->branch_id);
+                 $leadStage = $leadStageV3 ? $lead->resolveStageV3() : $lead->currentStage();
                 $leadActivityAt = $lead->lastActivityAt();
-                $leadStageVariant = $leadStage === 'akad_at' ? 'success' : ($leadStage ? 'processing' : 'pending');
-                $leadEditPayload = ['id' => $lead->id, 'url' => route('sales-leads.update', $lead), 'fallback_url' => route('sales-leads.edit', $lead), 'site_visit_modal' => 'lead-site-visit-'.$lead->id, 'token' => app(\App\Services\OptimisticLockService::class)->token($lead), 'branch_id' => (string) $lead->branch_id, 'project_id' => (string) $lead->project_id, 'sales_user_id' => (string) $lead->sales_user_id, 'source' => $lead->source, 'platform' => $lead->platform, 'campaign_name' => $lead->campaign_name, 'id_promo' => $lead->id_promo, 'current_status' => $lead->current_status->value, 'current_status_label' => $lead->current_status->label(), 'status_manual' => $lead->current_status->isManual(), 'lead_date' => $lead->lead_date->toDateString(), 'customer_name' => $lead->customer_name, 'phone' => $lead->phone, 'notes' => $lead->notes, 'linked_consumer_reference' => $lead->linked_consumer_reference];
+                $leadStageVariant = in_array($leadStage, ['utj', 'gugur'], true) ? 'success' : ($leadStage ? 'processing' : 'pending');
+                $leadEditPayload = ['id' => $lead->id, 'url' => route('sales-leads.update', $lead), 'fallback_url' => route('sales-leads.edit', $lead), 'site_visit_modal' => 'lead-site-visit-'.$lead->id, 'token' => app(\App\Services\OptimisticLockService::class)->token($lead), 'branch_id' => (string) $lead->branch_id, 'project_id' => (string) $lead->project_id, 'sales_user_id' => (string) $lead->sales_user_id, 'source' => $lead->source, 'platform' => $lead->platform, 'campaign_name' => $lead->campaign_name, 'id_promo' => $lead->id_promo, 'current_status' => $lead->current_status->value, 'current_status_label' => $lead->current_status->label(), 'lead_stage' => $lead->resolveStageV3(), 'lead_stage_label' => $lead->stageV3Label(), 'stage_v3_enabled' => $leadStageV3, 'status_manual' => ! $leadStageV3 && $lead->current_status->isManual(), 'lead_date' => $lead->lead_date->toDateString(), 'customer_name' => $lead->customer_name, 'phone' => $lead->phone, 'notes' => $lead->notes, 'linked_consumer_reference' => $lead->linked_consumer_reference];
             @endphp
             <article class="sales-lead-item" data-lead-row="{{ $lead->id }}">
                 <div class="sales-lead-identity">
                     <div><span class="sales-lead-kicker">Lead <span data-lead-field="date">{{ $lead->lead_date->format('d/m/Y') }}</span></span><h3 data-lead-field="name">{{ $lead->customer_name }}</h3></div>
-                    <x-crm.status-badge :variant="$leadStageVariant" data-stage-label="{{ $lead->id }}">{{ $lead->currentStageLabel() }}</x-crm.status-badge>
+                    <x-crm.status-badge :variant="$leadStageVariant" data-stage-label="{{ $lead->id }}">{{ $leadStageV3 ? $lead->stageV3Label() : $lead->currentStageLabel() }}</x-crm.status-badge>
                 </div>
                 <dl class="sales-lead-facts">
                     <div><dt>Telepon</dt><dd data-lead-field="phone">{{ $lead->phone ?: '—' }}</dd></div>
@@ -353,10 +375,10 @@
                     <div><dt>Sumber</dt><dd data-lead-field="source">{{ $lead->effective_source ?: '—' }}</dd></div>
                     <div><dt>Cabang / Sales</dt><dd data-lead-field="assignment">{{ $lead->branch?->name }} / {{ $lead->sales?->name }}</dd></div>
                     <div><dt>Platform / Campaign</dt><dd>{{ $lead->platform ?: '—' }} / {{ $lead->campaign_name ?: '—' }}</dd></div>
-                    <div class="sales-lead-activity"><dt>Aktivitas terbaru</dt><dd><strong data-lead-activity-label="{{ $lead->id }}">{{ $leadStage ? 'Tahap '.$lead->currentStageLabel() : 'Lead dicatat' }}</strong><span data-lead-activity-time="{{ $lead->id }}" data-activity-stage="{{ $leadStage }}" data-lead-baseline="{{ $lead->lead_date->format('d/m/Y') }} 00:00">{{ $leadActivityAt?->format('d/m/Y H:i') ?: '—' }}</span></dd></div>
+                    <div class="sales-lead-activity"><dt>Aktivitas terbaru</dt><dd><strong data-lead-activity-label="{{ $lead->id }}">{{ $leadStage ? 'Tahap '.($leadStageV3 ? $lead->stageV3Label() : $lead->currentStageLabel()) : 'Lead dicatat' }}</strong><span data-lead-activity-time="{{ $lead->id }}" data-activity-stage="{{ $leadStage }}" data-lead-baseline="{{ $lead->lead_date->format('d/m/Y') }} 00:00">{{ $leadActivityAt?->format('d/m/Y H:i') ?: '—' }}</span></dd></div>
                 </dl>
                 @include('crm.sales-pocketbook._lead-lifecycle', ['lead' => $lead])
-                @can('updateStage', $lead)<div class="sales-lead-progress"><span class="sales-lead-section-label">Perbarui progres</span>@include('crm.sales-pocketbook._stage-controls', ['lead' => $lead])</div>@endcan
+                @can($leadStageV3 ? 'updateStageV3' : 'updateStage', $lead)<div class="sales-lead-progress"><span class="sales-lead-section-label">Perbarui progres</span>@include('crm.sales-pocketbook._stage-controls', ['lead' => $lead])</div>@endcan
                 <footer class="sales-lead-actions">
                     @can('viewSiteVisit', $lead)<x-crm.button variant="text" :href="route('sales-leads.show', $lead)">Detail</x-crm.button>@endcan
                     @if(auth()->user()->hasPermission('comments.view'))<x-crm.button variant="text" :href="route('comments.thread', ['alias' => 'sales-lead', 'id' => $lead->id])">Komentar ({{ $lead->comments_count }})</x-crm.button>@endif
@@ -365,8 +387,8 @@
             </article>
             @empty
                 <x-crm.empty-state
-                    :title="$hasLeadFilters ? 'Tidak ada lead yang cocok dengan filter.' : 'Belum ada lead.'"
-                    :description="$hasLeadFilters ? 'Ubah atau hapus filter untuk melihat lead lain dalam akses Anda.' : 'Lead yang dicatat akan muncul di daftar ini.'"
+                    :title="filled(request('q')) ? 'Tidak ada lead dengan nama atau nomor itu.' : ($hasLeadFilters ? 'Tidak ada lead yang cocok dengan filter.' : 'Belum ada lead.')"
+                    :description="filled(request('q')) ? 'Periksa kembali kata kunci atau nomor HP.' : ($hasLeadFilters ? 'Ubah atau hapus filter untuk melihat lead lain dalam akses Anda.' : 'Lead yang dicatat akan muncul di daftar ini.')"
                 >
                     @if($hasLeadFilters)
                         <x-slot:actions>
@@ -394,7 +416,7 @@
                 <x-crm.field label="Kanal Masuk" for="modal-lead-platform" required><select id="modal-lead-platform" class="sales-input" name="platform" x-model="edit.platform" required><template x-for="option in leadOptions.channel" :key="option"><option :value="option" x-text="option"></option></template></select></x-crm.field>
                 <x-crm.field label="Aktivitas Lead" for="modal-lead-campaign" required><select id="modal-lead-campaign" class="sales-input" name="campaign_name" x-model="edit.campaign_name" required><template x-for="option in leadOptions.activity" :key="option"><option :value="option" x-text="option"></option></template></select></x-crm.field>
                 <x-crm.field label="Nama Promo" for="modal-lead-promo"><select id="modal-lead-promo" class="sales-input" name="id_promo" x-model="edit.id_promo"><option value="">Pilih promo (opsional)</option><template x-for="option in leadOptions.promo" :key="option"><option :value="option" x-text="option"></option></template></select></x-crm.field>
-                <template x-if="edit.status_manual"><x-crm.field label="Status Lead" for="modal-lead-status"><select id="modal-lead-status" class="sales-input" name="current_status" x-model="edit.current_status"><option value="no_response">No Respon</option><option value="discussion">Diskusi</option><option value="face_to_face">Tatap Muka</option><option value="site_visit">Cek Lokasi</option></select></x-crm.field></template><template x-if="!edit.status_manual"><div class="crm-field"><span id="modal-lead-status-label" class="crm-field-label">Status Lead</span><div class="crm-field-control"><span class="block border border-gray-400 bg-gray-100 px-3 py-2 text-sm font-bold" aria-labelledby="modal-lead-status-label" x-text="`${edit.current_status_label} (status sistem, baca-saja)`"></span></div></div></template>
+                <template x-if="edit.stage_v3_enabled"><div class="crm-field"><span class="crm-field-label">Tahap Lead</span><div class="crm-field-control"><span class="block border border-gray-400 bg-gray-100 px-3 py-2 text-sm font-bold" x-text="edit.lead_stage_label + ' (ubah lewat aksi tahap atau Koreksi Data)'"></span></div></div></template><template x-if="!edit.stage_v3_enabled && edit.status_manual"><x-crm.field label="Status Lead" for="modal-lead-status"><select id="modal-lead-status" class="sales-input" name="current_status" x-model="edit.current_status"><option value="no_response">No Respon</option><option value="discussion">Diskusi</option><option value="face_to_face">Tatap Muka</option><option value="site_visit">Cek Lokasi</option></select></x-crm.field></template><template x-if="!edit.stage_v3_enabled && !edit.status_manual"><div class="crm-field"><span id="modal-lead-status-label" class="crm-field-label">Status Lead</span><div class="crm-field-control"><span class="block border border-gray-400 bg-gray-100 px-3 py-2 text-sm font-bold" aria-labelledby="modal-lead-status-label" x-text="edit.current_status_label"></span></div></div></template>
                 <x-crm.field label="Cabang" for="modal-lead-branch" required><select id="modal-lead-branch" class="sales-input" name="branch_id" x-model="edit.branch_id" @change="editBranchChanged()" required>@foreach($branches as $branch)<option value="{{ $branch->id }}">{{ $branch->name }}</option>@endforeach</select></x-crm.field>
                 <x-crm.field label="Proyek" for="modal-lead-project" required><select id="modal-lead-project" class="sales-input" name="project_id" x-model="edit.project_id" @change="editProjectChanged()" required>@foreach($projects as $project)<option value="{{ $project->id }}" x-show="editProjectVisible('{{ $project->id }}')" :disabled="!editProjectVisible('{{ $project->id }}')">{{ $project->project_name }}</option>@endforeach</select></x-crm.field>
                 <x-crm.field label="Sales" for="modal-lead-sales" required><select id="modal-lead-sales" class="sales-input" name="sales_user_id" x-model="edit.sales_user_id" required @disabled(Auth::user()->isSales())>@foreach($salesUsers as $sales)<option value="{{ $sales->id }}" x-show="editSalesVisible('{{ $sales->id }}')" :disabled="!editSalesVisible('{{ $sales->id }}')">{{ $sales->name }}</option>@endforeach</select></x-crm.field>
@@ -407,10 +429,11 @@
 
     <div x-show="stageModalOpen" x-cloak class="sales-pocketbook-dialog-backdrop" @keydown.escape.window="if (!conflictDialogOpen()) closeStageModal()">
         <div x-ref="stageDialog" role="dialog" aria-modal="true" aria-labelledby="stage-dialog-title" aria-describedby="stage-dialog-description" class="sales-pocketbook-dialog sales-pocketbook-dialog--stage" :aria-busy="stageSaving" @click.outside="if (!conflictDialogOpen()) closeStageModal()" @keydown.tab="trapFocus($event, $refs.stageDialog)">
-            <div class="sales-pocketbook-dialog-header"><div><h2 id="stage-dialog-title" x-text="stageEdit.reverse ? 'Batalkan Tahap' : 'Catat Tahap'"></h2><p id="stage-dialog-description">Konfirmasi tanggal dan waktu progres lead.</p></div><button type="button" class="sales-pocketbook-dialog-close" aria-label="Tutup dialog tahapan lead" @click="closeStageModal()">&times;</button></div>
+            <div class="sales-pocketbook-dialog-header"><div><h2 id="stage-dialog-title" x-text="stageEdit.correction ? 'Koreksi Data' : (stageEdit.reverse ? 'Batalkan Tahap' : 'Catat Tahap')"></h2><p id="stage-dialog-description" x-text="stageEdit.correction ? 'Catat alasan perubahan mundur tahap untuk audit.' : 'Konfirmasi tanggal dan waktu progres lead.'"></p></div><button type="button" class="sales-pocketbook-dialog-close" aria-label="Tutup dialog tahapan lead" @click="closeStageModal()">&times;</button></div>
             <div x-ref="stageValidationAlert" x-show="stageValidationError" x-text="stageValidationError" class="sales-pocketbook-dialog-error" role="alert" aria-live="assertive" tabindex="-1"></div>
             <form x-ref="stageForm" data-conflict-form @submit.prevent="saveStage()" :aria-busy="stageSaving">
                 <p class="mb-3 text-sm"><strong x-text="stageEdit.label"></strong><span x-show="stageEdit.current" class="block text-xs" x-text="`Nilai saat ini: ${stageEdit.currentLabel}`"></span></p>
+                <template x-if="stageEdit.correction"><x-crm.field label="Alasan Koreksi Data" for="stage-correction-reason" required hint="Perubahan mundur tahap dicatat sebagai koreksi data."><textarea id="stage-correction-reason" class="sales-input" rows="3" x-model="stageEdit.reason" required></textarea></x-crm.field></template>
                 <template x-if="!stageEdit.reverse"><div class="space-y-3"><x-crm.field label="Tanggal" for="stage-edit-date" required><x-crm.date-field id="stage-edit-date" name="stage_date" x-ref="stageDate" x-model="stageEdit.date" required /></x-crm.field><x-crm.field label="Jam" for="stage-edit-time" required><x-crm.time-field id="stage-edit-time" name="stage_time" x-ref="stageTime" x-model="stageEdit.time" required /></x-crm.field><label x-show="stageEdit.current" class="sales-pocketbook-dialog-confirm"><input type="checkbox" x-model="stageEdit.confirmed"> <span>Timpa waktu tahap yang sudah tersimpan.</span></label></div></template>
                 <template x-if="stageEdit.reverse"><label class="sales-pocketbook-dialog-confirm sales-pocketbook-dialog-confirm--danger"><input type="checkbox" x-model="stageEdit.confirmed"> <span>Batalkan tahap ini dan seluruh tahap setelahnya.</span></label></template>
                 <div class="sales-pocketbook-dialog-actions"><x-crm.button type="submit" variant="primary" accent="sales" x-bind:disabled="stageSaving || ((stageEdit.current || stageEdit.reverse) && !stageEdit.confirmed)" x-bind:aria-busy="stageSaving"><span x-text="stageSaving ? 'Menyimpan...' : 'Simpan'"></span></x-crm.button><x-crm.button type="button" variant="secondary" @click="closeStageModal()">Batal</x-crm.button><span class="sr-only" aria-live="polite" x-text="stageSaving ? 'Tahap lead sedang disimpan.' : ''"></span></div>
@@ -423,8 +446,8 @@
 window.salesPocketbook = function salesPocketbook() {
     const projects = @js($cascadeProjects);
     const salesUsers = @js($cascadeSales);
-    const leadStages = @js(array_keys(\App\Models\SalesLead::STAGES));
-    const leadStageLabels = @js(\App\Models\SalesLead::STAGES);
+    const leadStages = @js($leadStageKeys);
+    const leadStageLabels = @js($stageLabels);
     const localParts = value => {
         const date = value ? new Date(value.replace(' ', 'T')) : new Date()
         return {
@@ -542,7 +565,8 @@ window.salesPocketbook = function salesPocketbook() {
                         branch_id: this.edit.branch_id, project_id: this.edit.project_id, sales_user_id: this.edit.sales_user_id,
                         lead_date: this.edit.lead_date, customer_name: this.edit.customer_name,
                         phone: this.edit.phone, source: this.edit.source, platform: this.edit.platform, campaign_name: this.edit.campaign_name,
-                        id_promo: this.edit.id_promo, current_status: this.edit.status_manual ? this.edit.current_status : null,
+                        id_promo: this.edit.id_promo,
+                         ...(this.edit.stage_v3_enabled ? { lead_stage: this.edit.lead_stage } : { current_status: this.edit.status_manual ? this.edit.current_status : null }),
                         notes: this.edit.notes, linked_consumer_reference: this.edit.linked_consumer_reference,
                         expected_updated_at: this.edit.token, presence_session_key: event.currentTarget.elements.presence_session_key?.value || null,
                     }),
@@ -595,7 +619,7 @@ window.salesPocketbook = function salesPocketbook() {
             const reverse = button.dataset.reverse === '1'
             const current = button.dataset.current || ''
             const parts = localParts(current)
-            this.stageEdit = { button, controls, reverse, current, currentLabel: current ? new Date(current.replace(' ', 'T')).toLocaleString('id-ID') : '', label: button.dataset.label, date: parts.date, time: parts.time, confirmed: false }
+            this.stageEdit = { button, controls, reverse, correction: button.dataset.correction === '1', current, currentLabel: current ? new Date(current.replace(' ', 'T')).toLocaleString('id-ID') : '', label: button.dataset.label, date: parts.date, time: parts.time, reason: '', confirmed: false }
             this.stageValidationError = ''
             this.stageModalOpen = true
             this.$salesBodyScroll.lock('sales-pocketbook-stage-dialog')
@@ -628,7 +652,7 @@ window.salesPocketbook = function salesPocketbook() {
                 const response = await fetch(button.dataset.url, {
                     method: 'PATCH',
                     headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': @json(csrf_token()) },
-                    body: JSON.stringify({ stage: button.dataset.stage, action: reverse ? 'reverse' : 'set', timestamp: reverse ? null : `${this.stageEdit.date} ${this.stageEdit.time}`, reversal_confirmed: reverse ? 1 : null, expected_updated_at: controls.dataset.token }),
+                    body: JSON.stringify({ stage: button.dataset.stage, action: this.stageEdit.correction || reverse ? 'reverse' : 'set', reason: this.stageEdit.correction || reverse ? this.stageEdit.reason : null, timestamp: this.stageEdit.correction || reverse ? null : `${this.stageEdit.date} ${this.stageEdit.time}`, reversal_confirmed: this.stageEdit.correction || reverse ? 1 : null, expected_updated_at: controls.dataset.token }),
                 })
                 const data = await this.responseData(response)
                 if (response.status === 409) {
@@ -650,7 +674,7 @@ window.salesPocketbook = function salesPocketbook() {
                 document.querySelectorAll(`[data-stage-label="${controls.dataset.leadId}"]`).forEach(el => {
                     el.textContent = data.current_stage_label
                     el.classList.remove('crm-status-badge--pending', 'crm-status-badge--processing', 'crm-status-badge--success')
-                    el.classList.add(currentStage === 'akad_at' ? 'crm-status-badge--success' : (currentStage ? 'crm-status-badge--processing' : 'crm-status-badge--pending'))
+                    el.classList.add(['utj', 'gugur'].includes(currentStage) ? 'crm-status-badge--success' : (currentStage ? 'crm-status-badge--processing' : 'crm-status-badge--pending'))
                 })
                 document.querySelectorAll(`[data-lead-activity-label="${controls.dataset.leadId}"]`).forEach(el => { el.textContent = currentStage ? `Tahap ${leadStageLabels[currentStage]}` : 'Lead dicatat' })
                 document.querySelectorAll(`[data-lead-activity-time="${controls.dataset.leadId}"]`).forEach(el => {

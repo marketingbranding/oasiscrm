@@ -15,7 +15,11 @@ class SalesAgendaReceiptService
 {
     public const TARGET_MINUTES = SalesAgendaDaySubmission::TARGET_MINUTES;
 
-    public function __construct(private readonly CrmAuthorizationService $authorization) {}
+    public function __construct(
+        private readonly CrmAuthorizationService $authorization,
+        private readonly SalesWorkCalendarService $calendar,
+        private readonly CollaborationNotificationService $notifications,
+    ) {}
 
     /**
      * @return array{
@@ -26,26 +30,25 @@ class SalesAgendaReceiptService
      *     agenda_count: int,
      *     submitted: bool,
      *     extra_count: int,
+     *     late_activity_count: int,
      *     is_weekend: bool,
+     *     is_free_day: bool,
      *     requires_target: bool,
-     *     schedule: array{is_weekend: bool, start_time: ?string, end_time: ?string, break_start: ?string, break_end: ?string, target_minutes: int, requires_target: bool},
+     *     schedule: array{is_weekend: bool, is_free_day: bool, start_time: ?string, end_time: ?string, break_start: ?string, break_end: ?string, target_minutes: int, requires_target: bool},
      * }
      */
     public function summarize(User $owner, CarbonImmutable $date): array
     {
-        $schedule = $this->schedule($date);
-        $normalAgendas = ($schedule['is_weekend'] ? $this->agendaQuery($owner, $date) : $this->normalAgendaQuery($owner, $date))
+        $schedule = $this->schedule($date, $owner->branch_id);
+        $normalAgendas = ($schedule['is_free_day'] ? $this->agendaQuery($owner, $date) : $this->normalAgendaQuery($owner, $date))
             ->whereNotIn('status', ['cancelled', 'rescheduled'])
             ->get(['id', 'duration_minutes', 'status', 'start_time', 'end_time']);
         $extraAgendas = $this->agendaQuery($owner, $date)
             ->where('is_outside_schedule', true)
             ->whereNotIn('status', ['cancelled', 'rescheduled'])
             ->count();
-        $normalMinutes = (int) $normalAgendas->sum(fn (ContentItem $agenda): int => $this->effectiveMinutes($date, $agenda->start_time, $agenda->end_time));
+        $normalMinutes = (int) $normalAgendas->sum(fn (ContentItem $agenda): int => $this->effectiveMinutes($date, $agenda->start_time, $agenda->end_time, $owner->branch_id));
         $submission = $this->submissionQuery($owner, $date)->first();
-        if ($submission) {
-            $normalMinutes = (int) $submission->normal_minutes_at_submission;
-        }
         $targetMinutes = $submission ? (int) $submission->target_minutes : $schedule['target_minutes'];
 
         return [
@@ -55,50 +58,54 @@ class SalesAgendaReceiptService
             'completed_count' => $normalAgendas->where('status', 'done')->count(),
             'agenda_count' => $normalAgendas->count(),
             'submitted' => $submission !== null,
-            'extra_count' => $schedule['is_weekend'] ? 0 : $extraAgendas,
+            'extra_count' => $schedule['is_free_day'] ? 0 : $extraAgendas,
+            'late_activity_count' => $normalAgendas->filter(fn (ContentItem $agenda): bool => $this->isLate($date, $agenda))->count(),
             'is_weekend' => $schedule['is_weekend'],
+            'is_free_day' => $schedule['is_free_day'],
             'requires_target' => $schedule['requires_target'],
             'schedule' => $schedule,
         ];
     }
 
     /**
-     * @return array{is_weekend: bool, start_time: ?string, end_time: ?string, break_start: ?string, break_end: ?string, target_minutes: int, requires_target: bool}
+     * @return array{is_weekend: bool, is_free_day: bool, start_time: ?string, end_time: ?string, break_start: ?string, break_end: ?string, target_minutes: int, requires_target: bool}
      */
-    public function schedule(CarbonImmutable $date): array
+    private function isLate(CarbonImmutable $date, ContentItem $agenda): bool
     {
-        if ($date->isWeekend()) {
-            return [
-                'is_weekend' => true,
-                'start_time' => null,
-                'end_time' => null,
-                'break_start' => null,
-                'break_end' => null,
-                'target_minutes' => 0,
-                'requires_target' => false,
-            ];
+        if (in_array($agenda->status, ['done', 'cancelled', 'rescheduled'], true)) {
+            return false;
         }
 
-        $isFriday = $date->dayOfWeekIso === 5;
+        $now = CarbonImmutable::now(config('app.timezone'));
+        if ($date->isBefore($now->startOfDay())) {
+            return true;
+        }
 
-        return [
-            'is_weekend' => false,
-            'start_time' => $isFriday ? '07:30' : '08:00',
-            'end_time' => '17:00',
-            'break_start' => $isFriday ? '11:30' : '12:00',
-            'break_end' => '13:00',
-            'target_minutes' => self::TARGET_MINUTES,
-            'requires_target' => true,
-        ];
+        if (! $date->isSameDay($now) || blank($agenda->end_time)) {
+            return false;
+        }
+
+        $endTime = substr((string) $agenda->end_time, 0, 5);
+        $endAt = CarbonImmutable::parse($date->toDateString().' '.$endTime, config('app.timezone'));
+
+        return $now->gte($endAt);
+    }
+
+    /**
+     * @return array{is_weekend: bool, is_free_day: bool, start_time: ?string, end_time: ?string, break_start: ?string, break_end: ?string, target_minutes: int, requires_target: bool}
+     */
+    public function schedule(CarbonImmutable $date, ?int $branchId = null): array
+    {
+        return $this->calendar->schedule($date, $branchId);
     }
 
     public function assertTimeSlotAvailable(User $owner, CarbonImmutable $date, string $startTime, string $endTime, ?int $ignoreAgendaId = null): void
     {
-        $schedule = $this->schedule($date);
+        $schedule = $this->schedule($date, $owner->branch_id);
         $startMinute = $this->timeToMinutes($startTime);
         $endMinute = $this->timeToMinutes($endTime);
 
-        if (! $schedule['is_weekend']) {
+        if (! $schedule['is_free_day']) {
             $scheduleStart = $this->timeToMinutes($schedule['start_time']);
             $scheduleEnd = $this->timeToMinutes($schedule['end_time']);
 
@@ -118,7 +125,7 @@ class SalesAgendaReceiptService
             $query->where('id', '<>', $ignoreAgendaId);
         }
 
-        $overlaps = $query->get(['start_time', 'end_time'])->contains(function (ContentItem $agenda) use ($startMinute, $endMinute): bool {
+        $overlaps = $query->lockForUpdate()->get(['start_time', 'end_time'])->contains(function (ContentItem $agenda) use ($startMinute, $endMinute): bool {
             return $startMinute < $this->timeToMinutes(substr((string) $agenda->end_time, 0, 5))
                 && $endMinute > $this->timeToMinutes(substr((string) $agenda->start_time, 0, 5));
         });
@@ -140,6 +147,53 @@ class SalesAgendaReceiptService
         return ! $summary['requires_target'] || $summary['target_minutes'] >= $summary['normal_minutes'] + $effectiveMinutes;
     }
 
+    public function updateSubmitted(User $actor, ContentItem $agenda, array $data): ContentItem
+    {
+        $this->assertSubmittedEditable($actor, $agenda);
+        $date = CarbonImmutable::parse($agenda->scheduled_date);
+        $submission = $this->submissionQuery($agenda->owner, $date)->lockForUpdate()->first();
+        if (! $agenda->is_outside_schedule) {
+            $this->assertTimeSlotAvailable($agenda->owner, $date, $data['start_time'], $data['end_time'], $agenda->id);
+        }
+
+        $duration = $this->durationMinutes($data['start_time'], $data['end_time']);
+        $effectiveMinutes = $this->effectiveMinutes($date, $data['start_time'], $data['end_time'], $agenda->owner->branch_id);
+        $targetMinutes = (int) $submission->target_minutes;
+        $normalMinutes = $this->normalAgendaMinutesLocked($agenda->owner, $date, $agenda->id);
+        if (! $agenda->is_outside_schedule) {
+            $normalMinutes += $effectiveMinutes;
+        }
+        if ($normalMinutes > $targetMinutes) {
+            throw new RuntimeException('Total menit agenda melebihi target '.$targetMinutes.' menit.');
+        }
+
+        $before = $this->agendaSnapshot($agenda);
+        $agenda->update([
+            'sales_activity_category' => $data['sales_activity_category'],
+            'title' => $data['title'],
+            'start_time' => $data['start_time'],
+            'end_time' => $data['end_time'],
+            'duration_minutes' => $duration,
+            'location' => $data['location'] ?? null,
+            'updated_by' => $actor->id,
+        ]);
+        $after = $this->agendaSnapshot($agenda->fresh());
+        $agenda->revisions()->create([
+            'actor_user_id' => $actor->id,
+            'reason' => $data['reason'],
+            'before_snapshot' => $before,
+            'after_snapshot' => $after,
+        ]);
+        $result = $agenda->fresh(['owner', 'revisions.actor']);
+        DB::afterCommit(function () use ($result, $actor, $data): void {
+            $this->notifications->salesAgendaRevised($result, $actor, $data['reason']);
+        });
+
+        $currentSummary = $this->summarize($agenda->owner, $date);
+
+        return $result->setAttribute('submitted_remaining_minutes', $currentSummary['remaining_minutes']);
+    }
+
     public function updateDraft(User $actor, ContentItem $agenda, array $data): ContentItem
     {
         $this->assertDraftEditable($actor, $agenda);
@@ -153,8 +207,10 @@ class SalesAgendaReceiptService
 
         $duration = $this->durationMinutes($data['start_time'], $data['end_time']);
         $effectiveMinutes = $this->effectiveMinutes($date, $data['start_time'], $data['end_time']);
-        if (! $this->canUpdateNormal($actor, $date, $agenda->id, $duration, $effectiveMinutes)) {
-            throw new RuntimeException('Durasi agenda melebihi sisa waktu kerja '.self::TARGET_MINUTES.' menit.');
+        $submission = $this->submission($actor, $date);
+        if (! $this->canUpdateNormal($actor, $date, $agenda->id, $duration, $effectiveMinutes, $submission?->target_minutes)) {
+            $targetMinutes = $submission?->target_minutes ?? $this->schedule($date)['target_minutes'];
+            throw new RuntimeException('Durasi agenda melebihi sisa waktu kerja '.$targetMinutes.' menit.');
         }
 
         $agenda->update([
@@ -176,25 +232,36 @@ class SalesAgendaReceiptService
         $agenda->delete();
     }
 
-    public function canUpdateNormal(User $owner, CarbonImmutable $date, int $ignoreAgendaId, int $durationMinutes, int $effectiveMinutes): bool
+    public function canUpdateNormal(User $owner, CarbonImmutable $date, int $ignoreAgendaId, int $durationMinutes, int $effectiveMinutes, ?int $targetMinutes = null): bool
     {
-        if ($durationMinutes < 1 || $this->submissionQuery($owner, $date)->exists()) {
+        if ($durationMinutes < 1) {
             return false;
         }
 
-        $schedule = $this->schedule($date);
+        $schedule = $this->schedule($date, $owner->branch_id);
         if (! $schedule['requires_target']) {
             return true;
         }
 
         $normalMinutes = $this->normalAgendaMinutes($owner, $date, $ignoreAgendaId);
+        $targetMinutes ??= $this->submission($owner, $date)?->target_minutes ?? $schedule['target_minutes'];
 
-        return $schedule['target_minutes'] >= $normalMinutes + $effectiveMinutes;
+        return $targetMinutes >= $normalMinutes + $effectiveMinutes;
     }
 
     public function submission(User $owner, CarbonImmutable $date): ?SalesAgendaDaySubmission
     {
         return $this->submissionQuery($owner, $date)->first();
+    }
+
+    public function submittedRemainingMinutes(User $owner, CarbonImmutable $date): ?int
+    {
+        $submission = $this->submission($owner, $date);
+        if (! $submission) {
+            return null;
+        }
+
+        return max(0, (int) $submission->target_minutes - $this->normalAgendaMinutes($owner, $date));
     }
 
     public function submit(User $owner, CarbonImmutable $date): SalesAgendaDaySubmission
@@ -212,11 +279,11 @@ class SalesAgendaReceiptService
 
             $summary = $this->summarize($owner, $date);
             if (! $summary['requires_target'] && $summary['agenda_count'] < 1) {
-                throw new RuntimeException('Agenda akhir pekan harus memiliki minimal satu agenda sebelum dikirim ke Koordinator.');
+                throw new RuntimeException(($summary['is_weekend'] ? 'Agenda akhir pekan' : 'Agenda hari libur').' harus memiliki minimal satu agenda sebelum dikirim ke Koordinator.');
             }
 
-            if ($summary['requires_target'] && $summary['normal_minutes'] !== self::TARGET_MINUTES) {
-                throw new RuntimeException('Agenda harus mencapai 480 menit sebelum dikirim ke Koordinator.');
+            if ($summary['requires_target'] && $summary['normal_minutes'] !== $summary['target_minutes']) {
+                throw new RuntimeException('Agenda harus mencapai '.$summary['target_minutes'].' menit sebelum dikirim ke Koordinator.');
             }
 
             return SalesAgendaDaySubmission::create([
@@ -225,6 +292,7 @@ class SalesAgendaReceiptService
                 'target_minutes' => $summary['target_minutes'],
                 'normal_minutes_at_submission' => $summary['normal_minutes'],
                 'is_weekend' => $summary['is_weekend'],
+                'is_free_day' => $summary['schedule']['is_free_day'],
                 'submitted_at' => now(),
             ]);
         });
@@ -296,6 +364,45 @@ class SalesAgendaReceiptService
             && ! $this->submissionQuery($actor, CarbonImmutable::parse($agenda->scheduled_date))->exists();
     }
 
+    private function assertSubmittedEditable(User $actor, ContentItem $agenda): void
+    {
+        if (! $this->isSalesAgenda($agenda)) {
+            throw new RuntimeException('Item yang dipilih bukan Agenda Sales.');
+        }
+
+        if ((int) $agenda->owner_user_id !== (int) $actor->id) {
+            throw new AuthorizationException('Anda tidak dapat mengubah Agenda Sales ini.');
+        }
+
+        $date = CarbonImmutable::parse($agenda->scheduled_date);
+        if (! $date->isToday()) {
+            throw new RuntimeException('Agenda terkirim hanya dapat diubah pada hari yang sama.');
+        }
+
+        if (in_array($agenda->status, ['done', 'cancelled', 'rescheduled'], true)) {
+            throw new RuntimeException('Agenda yang sudah selesai, dibatalkan, atau ditunda tidak dapat diubah.');
+        }
+
+        if (! $this->submission($actor, $date)) {
+            throw new RuntimeException('Agenda ini belum dikirim ke Koordinator.');
+        }
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function agendaSnapshot(ContentItem $agenda): array
+    {
+        return collect([
+            'sales_activity_category',
+            'title',
+            'start_time',
+            'end_time',
+            'duration_minutes',
+            'location',
+        ])->mapWithKeys(fn (string $field): array => [$field => $agenda->getAttribute($field)])->all();
+    }
+
     private function assertDraftEditable(User $actor, ContentItem $agenda): void
     {
         if (! $this->isSalesAgenda($agenda)) {
@@ -343,12 +450,21 @@ class SalesAgendaReceiptService
             ->whereNotIn('status', ['cancelled', 'rescheduled']);
     }
 
+    private function normalAgendaMinutesLocked(User $owner, CarbonImmutable $date, ?int $ignoreAgendaId = null): int
+    {
+        return (int) $this->normalAgendaQuery($owner, $date)
+            ->lockForUpdate()
+            ->when($ignoreAgendaId !== null, fn (Builder $query) => $query->where('id', '<>', $ignoreAgendaId))
+            ->get(['start_time', 'end_time'])
+            ->sum(fn (ContentItem $agenda): int => $this->effectiveMinutes($date, $agenda->start_time, $agenda->end_time, $owner->branch_id));
+    }
+
     private function normalAgendaMinutes(User $owner, CarbonImmutable $date, ?int $ignoreAgendaId = null): int
     {
         return (int) $this->normalAgendaQuery($owner, $date)
             ->when($ignoreAgendaId !== null, fn (Builder $query) => $query->where('id', '<>', $ignoreAgendaId))
             ->get(['start_time', 'end_time'])
-            ->sum(fn (ContentItem $agenda): int => $this->effectiveMinutes($date, $agenda->start_time, $agenda->end_time));
+            ->sum(fn (ContentItem $agenda): int => $this->effectiveMinutes($date, $agenda->start_time, $agenda->end_time, $owner->branch_id));
     }
 
     private function submissionQuery(User $owner, CarbonImmutable $date): Builder
@@ -358,37 +474,20 @@ class SalesAgendaReceiptService
             ->whereDate('scheduled_date', $date->toDateString());
     }
 
-    public function effectiveMinutes(CarbonImmutable $date, ?string $startTime, ?string $endTime): int
+    public function effectiveMinutes(CarbonImmutable $date, ?string $startTime, ?string $endTime, ?int $branchId = null): int
     {
-        if ($startTime === null || $endTime === null) {
-            return 0;
-        }
-
-        $startMinute = $this->timeToMinutes($startTime);
-        $endMinute = $this->timeToMinutes($endTime);
-        $duration = max(0, $endMinute - $startMinute);
-
-        if ($duration === 0 || $date->isWeekend()) {
-            return $duration;
-        }
-
-        $schedule = $this->schedule($date);
-        $breakStart = $this->timeToMinutes($schedule['break_start']);
-        $breakEnd = $this->timeToMinutes($schedule['break_end']);
-        $breakMinutes = max(0, min($endMinute, $breakEnd) - max($startMinute, $breakStart));
-
-        return max(0, $duration - $breakMinutes);
+        return $this->calendar->effectiveMinutes($date, $startTime, $endTime, $branchId);
     }
 
-    public function isBreakAgenda(CarbonImmutable $date, ?string $startTime, ?string $endTime): bool
+    public function isBreakAgenda(CarbonImmutable $date, ?string $startTime, ?string $endTime, ?int $branchId = null): bool
     {
-        if ($date->isWeekend() || $startTime === null || $endTime === null) {
+        if ($this->calendar->isFreeDay($date, $branchId) || $startTime === null || $endTime === null) {
             return false;
         }
 
         $startMinute = $this->timeToMinutes($startTime);
         $endMinute = $this->timeToMinutes($endTime);
-        $schedule = $this->schedule($date);
+        $schedule = $this->schedule($date, $branchId);
 
         return $startMinute < $this->timeToMinutes($schedule['break_end'])
             && $endMinute > $this->timeToMinutes($schedule['break_start']);

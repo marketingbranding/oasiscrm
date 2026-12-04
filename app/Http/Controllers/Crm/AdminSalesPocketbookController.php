@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Crm;
 
-use App\Enums\SalesLeadStatus;
 use App\Http\Controllers\Controller;
 use App\Models\ContentItem;
 use App\Services\AdminBranchSalesMonitoringService;
@@ -17,7 +16,7 @@ class AdminSalesPocketbookController extends Controller
 
     public function index(Request $request): View|RedirectResponse
     {
-        abort_unless($request->user()->hasPrimaryRole('admin'), 403);
+        abort_unless($request->user()->isAdminCabang(), 403);
         abort_unless($request->user()->hasScopedPermission('sales_pocketbook'), 403);
 
         if ($request->query('tab') === 'report') {
@@ -39,7 +38,8 @@ class AdminSalesPocketbookController extends Controller
             'sales_user_id' => ['nullable', 'integer', 'min:1'],
             'source' => ['nullable', 'string', 'max:255'],
             'platform' => ['nullable', 'string', 'max:255'],
-            'status' => ['nullable', Rule::enum(SalesLeadStatus::class)],
+            'status' => ['nullable', 'string', 'max:30'],
+            'q' => ['nullable', 'string', 'max:100'],
             'agenda_category' => ['nullable', Rule::in(ContentItem::SALES_ACTIVITY_CATEGORIES)],
             'agenda_status' => ['nullable', Rule::in(ContentItem::STATUSES['agenda'])],
         ]);

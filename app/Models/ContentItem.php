@@ -159,6 +159,11 @@ class ContentItem extends Model
         return $this->belongsTo(SalesDailyPlan::class, 'daily_plan_id');
     }
 
+    public function revisions(): HasMany
+    {
+        return $this->hasMany(SalesAgendaRevision::class, 'content_item_id')->latest('created_at');
+    }
+
     public function scopeVisibleTo(Builder $query, User $user, string $action = 'view'): Builder
     {
         if ($user->hasPermission("work_planner.{$action}_all")

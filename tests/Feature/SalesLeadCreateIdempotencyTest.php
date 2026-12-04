@@ -251,6 +251,23 @@ class SalesLeadCreateIdempotencyTest extends TestCase
         $this->assertSame(2, SalesLead::query()->where('branch_id', $branch->id)->count());
     }
 
+    public function test_b_r_duplicate_phone_warning_is_flashed_for_sales_redirect(): void
+    {
+        [$branch, $project, $sales] = $this->context('phone-sales');
+        $first = $this->leadData($branch, $project, $sales, ['operation_uuid' => (string) Str::uuid()]);
+        $second = $this->leadData($branch, $project, $sales, [
+            'operation_uuid' => (string) Str::uuid(),
+            'customer_name' => 'Second Sales lead',
+        ]);
+
+        $this->actingAs($sales)->post(route('sales-leads.store'), $first)->assertRedirect();
+        $response = $this->actingAs($sales)->post(route('sales-leads.store'), $second);
+
+        $response->assertRedirect(route('sales-agendas.index', ['tab' => 'leads']))
+            ->assertSessionHas('duplicate_warning');
+        $this->assertSame(2, SalesLead::query()->where('branch_id', $branch->id)->count());
+    }
+
     public function test_missing_operation_uuid_is_rejected(): void
     {
         [$branch, $project, $sales, $coordinator] = $this->context('missing');

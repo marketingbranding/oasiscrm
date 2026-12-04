@@ -8,6 +8,7 @@ use App\Models\ContentItem;
 use App\Models\LeadMaster;
 use App\Models\SalesLead;
 use App\Models\User;
+use App\Support\FeatureFlag;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
@@ -80,32 +81,36 @@ class SalesFeeReportService
             ->where('scheduled_date', '>=', $filters['date_from'])
             ->where('scheduled_date', '<', $dateToExclusive)
             ->orderBy('scheduled_date')->orderBy('id')->get();
-        $leads = SalesLead::query()->with('project')
+        $leads = SalesLead::query()->activeForLeadViews()->with('project')
             ->where('branch_id', $access['branchId'])
             ->where('sales_user_id', $salesUser->id)->where('project_id', $project->id)
             ->where('lead_date', '>=', $filters['date_from'])
             ->where('lead_date', '<', $dateToExclusive)
             ->orderBy('lead_date')->orderBy('id')->get();
-        $lifecycleLeads = SalesLead::query()
-            ->with(['statusHistories' => fn ($query) => $query
-                ->whereIn('status', [SalesLeadStatus::FaceToFace->value, SalesLeadStatus::SiteVisit->value, SalesLeadStatus::Utj->value])
-                ->orderBy('changed_at')
-                ->orderBy('id')])
+        $stageV3Enabled = FeatureFlag::enabledForBranch('lead_stages_v3', $access['branchId']);
+        $lifecycleLeads = SalesLead::query()->activeForLeadViews()
+            ->with($stageV3Enabled
+                ? ['stageHistories' => fn ($query) => $query
+                    ->whereIn('to_stage', ['tatap_muka', 'survey', 'utj'])
+                    ->orderBy('changed_at')
+                    ->orderBy('id')]
+                : ['statusHistories' => fn ($query) => $query
+                    ->whereIn('status', [SalesLeadStatus::FaceToFace->value, SalesLeadStatus::SiteVisit->value, SalesLeadStatus::Utj->value])
+                    ->orderBy('changed_at')
+                    ->orderBy('id')])
             ->where('branch_id', $access['branchId'])
             ->where('sales_user_id', $salesUser->id)
             ->where('project_id', $project->id)
             ->get();
         $lifecycle = collect([
-            SalesLeadStatus::FaceToFace->value => 'met_at',
-            SalesLeadStatus::SiteVisit->value => 'surveyed_at',
-            SalesLeadStatus::Utj->value => 'utj_at',
-        ])->mapWithKeys(function (string $field, string $status) use ($lifecycleLeads, $filters): array {
-            $total = $lifecycleLeads->filter(function (SalesLead $lead) use ($field, $status, $filters): bool {
-                $timestamp = $lead->{$field};
-                if ($timestamp === null) {
-                    $timestamp = $lead->statusHistories
-                        ->firstWhere('status', $status)?->changed_at;
-                }
+            'face_to_face' => ['stage' => 'tatap_muka', 'legacy_status' => SalesLeadStatus::FaceToFace->value, 'legacy_column' => 'met_at'],
+            'site_visit' => ['stage' => 'survey', 'legacy_status' => SalesLeadStatus::SiteVisit->value, 'legacy_column' => 'surveyed_at'],
+            'utj' => ['stage' => 'utj', 'legacy_status' => SalesLeadStatus::Utj->value, 'legacy_column' => 'utj_at'],
+        ])->mapWithKeys(function (array $definition, string $metric) use ($lifecycleLeads, $filters, $stageV3Enabled): array {
+            $total = $lifecycleLeads->filter(function (SalesLead $lead) use ($definition, $filters, $stageV3Enabled): bool {
+                $timestamp = $stageV3Enabled
+                    ? $lead->stageHistories->firstWhere('to_stage', $definition['stage'])?->changed_at
+                    : $lead->{$definition['legacy_column']} ?? $lead->statusHistories->firstWhere('status', $definition['legacy_status'])?->changed_at;
 
                 return $timestamp !== null
                     && $timestamp->betweenIncluded(
@@ -114,10 +119,11 @@ class SalesFeeReportService
                     );
             })->count();
 
-            return [$status => $total];
+            return [$metric => $total];
         });
 
         return [
+            'stageV3Enabled' => FeatureFlag::enabledForBranch('lead_stages_v3', $access['branchId']),
             'sales' => $salesUser,
             'coordinator' => $assignment->coordinator_id ? User::query()->find($assignment->coordinator_id) : null,
             'branch' => Branch::query()->findOrFail($access['branchId']),
@@ -146,7 +152,7 @@ class SalesFeeReportService
 
     private function access(User $actor, array $filters): array
     {
-        abort_unless($actor->hasPrimaryRole('admin') || $actor->isSuperadmin(), 403);
+        abort_unless($actor->isAdminCabang() || $actor->isSuperadmin(), 403);
         $branchIds = array_values(array_intersect(
             $this->scope->branchIds($actor, 'sales_pocketbook', 'export'),
             $this->workspace->accessibleBranchIds($actor),
@@ -162,7 +168,7 @@ class SalesFeeReportService
                 $this->workspace->accessibleProjectIds($actor),
             ))
             ->pluck('id')->map(fn ($id) => (int) $id)->all();
-        $visibleUserIds = $this->scope->visibleUserIds($actor, 'sales_pocketbook', 'export');
+        $visibleUserIds = $this->scope->visibleUserIds($actor, 'sales_pocketbook', 'export', 'sales_leads');
         $salesIds = User::query()->where('branch_id', $branchId)->where('is_active', true)->whereIn('id', $visibleUserIds)
             ->whereHas('role', fn ($query) => $query->where('slug', 'sales')->where('is_active', true))
             ->pluck('id')->map(fn ($id) => (int) $id)->all();
@@ -225,7 +231,7 @@ class SalesFeeReportService
     {
         $dateToExclusive = $this->dateToExclusive($filters);
 
-        return SalesLead::query()->where('branch_id', $branchId)
+        return SalesLead::query()->activeForLeadViews()->where('branch_id', $branchId)
             ->whereIn('sales_user_id', $salesIds)->whereIn('project_id', $projectIds)
             ->where('lead_date', '>=', $filters['date_from'])
             ->where('lead_date', '<', $dateToExclusive)

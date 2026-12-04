@@ -16,7 +16,15 @@ class SalesOnboardingDecisionRequest extends FormRequest
     {
         return [
             'decision_token' => ['required', 'string', 'uuid'],
-            'reason' => ['nullable', 'string', 'max:1000'],
+            'reason' => [$this->routeIs('admin-users.sales-proposals.reject') ? 'required' : 'nullable', 'string', 'min:10', 'max:1000'],
+        ];
+    }
+
+    public function messages(): array
+    {
+        return [
+            'reason.required' => 'Alasan penolakan wajib diisi.',
+            'reason.min' => 'Alasan penolakan minimal 10 karakter.',
         ];
     }
 }

@@ -10,7 +10,9 @@ const roleDescriptions = {
 
 export default function registerAdminUserCreation(Alpine) {
     Alpine.data('adminUserCreation', (config = {}) => ({
+        initialStep: config.initialStep ?? 1,
         step: config.initialStep ?? 1,
+        proposalMode: config.proposalMode ?? false,
         roles: config.roles ?? [],
         branches: config.branches ?? [],
         projects: config.projects ?? [],

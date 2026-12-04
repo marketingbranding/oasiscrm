@@ -54,10 +54,16 @@
             </select>
         </x-crm.field>
         @php
+            $stageV3 = \App\Support\FeatureFlag::enabledForBranch('lead_stages_v3', $lead->branch_id);
             $statusIsManual = $lead->current_status?->isManual() ?? true;
             $selectedStatus = old('current_status', $lead->current_status?->value);
         @endphp
-         @if($statusIsManual && !($historicalOwnerEdit ?? false))
+         @if($stageV3)
+             <div class="crm-field">
+                 <span id="edit-lead-stage-label" class="crm-field-label">Tahap Lead</span>
+                 <div class="crm-field-control"><span class="block border border-gray-400 bg-gray-100 px-3 py-2 text-sm font-bold" aria-labelledby="edit-lead-stage-label">{{ $lead->stageV3Label() }}</span></div>
+             </div>
+         @elseif($statusIsManual && !($historicalOwnerEdit ?? false))
             <x-crm.field label="Status Lead" for="edit-lead-status" required :error="$errors->first('current_status')">
                 <select id="edit-lead-status" class="sales-input" name="current_status" required>
                     @foreach(\App\Enums\SalesLeadStatus::MANUAL as $status)
@@ -68,7 +74,7 @@
          @else
              <div class="crm-field">
                  <span id="edit-lead-status-label" class="crm-field-label">Status Lead</span>
-                 <div class="crm-field-control"><span class="block border border-gray-400 bg-gray-100 px-3 py-2 text-sm font-bold" aria-labelledby="edit-lead-status-label">{{ $lead->current_status->label() }} ({{ $historicalOwnerEdit ?? false ? 'lead historis, baca-saja' : 'status sistem, baca-saja' }})</span></div>
+                 <div class="crm-field-control"><span class="block border border-gray-400 bg-gray-100 px-3 py-2 text-sm font-bold" aria-labelledby="edit-lead-status-label">{{ $stageV3 ? $lead->stageV3Label() : $lead->current_status->label() }} ({{ $historicalOwnerEdit ?? false ? 'lead historis, baca-saja' : 'status sistem, baca-saja' }})</span></div>
                  @if(($historicalOwnerEdit ?? false) && $statusIsManual)
                      <input type="hidden" name="current_status" value="{{ $lead->current_status->value }}">
                  @endif

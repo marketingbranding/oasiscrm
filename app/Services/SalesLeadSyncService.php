@@ -10,6 +10,7 @@ use App\Models\SalesLeadLifecycleReconciliationItem;
 use App\Models\SalesLeadLifecycleSyncStatus;
 use App\Models\SalesLeadStatusHistory;
 use App\Models\User;
+use App\Support\FeatureFlag;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -290,6 +291,37 @@ class SalesLeadSyncService
     private function reconcileLeadStatus(Branch $branch, SalesLead $lead, array $row, string $operationUuid, ?User $actor, array &$summary): void
     {
         $raw = trim((string) ($row['status_lead'] ?? ''));
+        if (FeatureFlag::enabledForBranch('lead_stages_v3', $branch->id)) {
+            $stage = match (mb_strtolower($raw)) {
+                '', 'no respon', 'no response' => 'lead_baru',
+                'diskusi' => 'dihubungi',
+                'tatap muka' => 'tatap_muka',
+                'cek lokasi' => 'survey',
+                'utj', 'cek silk', 'cek slik', 'tidak lolos bi checking', 'akad' => 'utj',
+                'gugur' => 'gugur',
+                default => null,
+            };
+            if ($stage === null) {
+                $this->issue($branch, $lead, 'lead_status', $this->rowIdentity('lead', $row), 'status_unknown', ['remote_status' => $raw], $operationUuid, $summary);
+
+                return;
+            }
+            if ($lead === null) {
+                return;
+            }
+            if ($stage === 'gugur') {
+                $this->issue($branch, $lead, 'lead_status', $this->rowIdentity('lead', $row), 'remote_gugur_owned_by_oasis', ['remote_status' => $raw], $operationUuid, $summary);
+
+                return;
+            }
+            try {
+                app(SalesLeadStageV3Service::class)->syncFromSheet($lead, $stage, $this->stableSourceId('lead', $row), $operationUuid, $actor);
+            } catch (ValidationException) {
+                $this->issue($branch, $lead, 'lead_status', $this->rowIdentity('lead', $row), 'lead_stage_backward', ['remote_status' => $raw], $operationUuid, $summary);
+            }
+
+            return;
+        }
         $normalized = mb_strtolower($raw);
         // `freelance` is an independent conversion flag, not a lifecycle current_status.
         if (in_array($normalized, ['jadi freelance', 'freelance'], true)) {

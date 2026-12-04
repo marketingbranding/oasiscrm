@@ -22,6 +22,8 @@ class SalesOnboardingProposalService
         private readonly ProjectAssignmentService $projects,
         private readonly SalesCoordinatorAssignmentService $coordinators,
         private readonly AccountAuditService $audit,
+        private readonly TemporaryPasswordService $temporaryPasswords,
+        private readonly CollaborationNotificationService $notifications,
     ) {}
 
     /**
@@ -29,7 +31,7 @@ class SalesOnboardingProposalService
      */
     public function create(array $data, User $actor): SalesOnboardingProposal
     {
-        abort_unless($actor->hasPrimaryRole('admin') && $actor->hasPermission('users.propose_sales'), 403);
+        abort_unless($actor->isAdminCabang() && $actor->hasPermission('users.propose_sales'), 403);
 
         $email = mb_strtolower(trim((string) $data['email']));
 
@@ -39,7 +41,9 @@ class SalesOnboardingProposalService
         $coordinator = User::query()->with('role')->whereKey((int) $data['coordinator_user_id'])->first();
 
         abort_unless($role?->slug === 'sales', 422, 'Proposal onboarding hanya dapat dibuat untuk primary role Sales.');
-        abort_unless($branch !== null && $this->workspace->canViewBranch($actor, $branch), 403);
+        abort_unless($branch !== null
+            && (int) $branch->id === (int) $actor->branch_id
+            && $this->workspace->canViewBranch($actor, $branch), 403);
         abort_unless($project !== null
             && (int) $project->branch_id === (int) $branch->id
             && $this->workspace->accessibleProjectsQuery($actor)->whereKey($project->id)->exists(), 403);
@@ -49,7 +53,7 @@ class SalesOnboardingProposalService
         }
 
         try {
-            return DB::transaction(function () use ($actor, $data, $branch, $project, $coordinator, $role, $email): SalesOnboardingProposal {
+            $proposal = DB::transaction(function () use ($actor, $data, $branch, $project, $coordinator, $role, $email): SalesOnboardingProposal {
                 $proposal = SalesOnboardingProposal::create([
                     'name' => $data['name'],
                     'email' => $email,
@@ -76,6 +80,20 @@ class SalesOnboardingProposalService
 
                 return $proposal;
             });
+            User::query()
+                ->where('is_active', true)
+                ->get()
+                ->filter(fn (User $user): bool => $user->isSuperadmin() && $user->hasPermission('users.approve_sales'))
+                ->each(fn (User $user): mixed => $this->notifications->create(
+                    $user,
+                    'sales_onboarding_proposed',
+                    'Proposal onboarding Sales diajukan',
+                    'Proposal onboarding Sales untuk '.$proposal->name.' menunggu persetujuan Anda.',
+                    route('admin-users.sales-proposals.index'),
+                    $proposal,
+                ));
+
+            return $proposal;
         } catch (QueryException $exception) {
             if (SalesOnboardingProposal::query()->where('status', SalesOnboardingProposal::STATUS_PENDING)->where('pending_email', $email)->exists()) {
                 throw ValidationException::withMessages(['proposal' => 'Email tersebut sudah memiliki proposal onboarding yang masih menunggu keputusan.']);
@@ -85,12 +103,18 @@ class SalesOnboardingProposalService
         }
     }
 
-    public function approve(SalesOnboardingProposal $proposal, User $actor, string $decisionToken): User
+    /** @return array{user: User, temporary_password: ?string} */
+    public function approve(SalesOnboardingProposal $proposal, User $actor, string $decisionToken): array
     {
         abort_unless($actor->isSuperadmin() && $actor->hasPermission('users.approve_sales'), 403);
 
-        return DB::transaction(function () use ($proposal, $actor, $decisionToken): User {
+        return DB::transaction(function () use ($proposal, $actor, $decisionToken): array {
             $proposal = SalesOnboardingProposal::query()->lockForUpdate()->findOrFail($proposal->id);
+            if ($proposal->status === SalesOnboardingProposal::STATUS_APPROVED) {
+                $user = User::query()->where('email', $proposal->email)->firstOrFail();
+
+                return ['user' => $user, 'temporary_password' => null];
+            }
             $this->assertPendingDecision($proposal, $decisionToken);
             $salesRole = Role::query()->whereKey($proposal->role_id)->where('slug', 'sales')->where('is_active', true)->first();
             if ($salesRole === null) {
@@ -100,13 +124,14 @@ class SalesOnboardingProposalService
                 throw ValidationException::withMessages(['proposal' => 'Email proposal sudah digunakan oleh akun lain.']);
             }
 
+            $temporaryPassword = $this->temporaryPasswords->generate();
             $sales = $this->provisioning->createDirectlyActivated([
                 'name' => $proposal->name,
                 'email' => $proposal->email,
                 'phone' => $proposal->phone,
                 'role_id' => $salesRole->id,
                 'branch_id' => $proposal->branch_id,
-            ], 'Marison123', $actor);
+            ], $temporaryPassword, $actor);
             $this->branches->assign($sales, [$proposal->branch_id], $proposal->branch_id, $actor);
             $this->projects->assign($sales, [$proposal->project_id], $proposal->project_id, $actor);
             $coordinator = User::query()->findOrFail($proposal->coordinator_user_id);
@@ -134,8 +159,38 @@ class SalesOnboardingProposalService
                 'status' => SalesOnboardingProposal::STATUS_APPROVED,
                 'user_id' => $sales->id,
             ]);
+            $this->notifications->create(
+                $proposal->submitter,
+                'sales_onboarding_approved',
+                'Proposal onboarding Sales disetujui',
+                'Proposal onboarding Sales untuk '.$proposal->name.' disetujui.',
+                route('admin-users.show', $sales),
+                $proposal,
+            );
 
-            return $sales;
+            return ['user' => $sales, 'temporary_password' => $temporaryPassword];
+        });
+    }
+
+    public function cancel(SalesOnboardingProposal $proposal, User $actor): SalesOnboardingProposal
+    {
+        abort_unless($actor->isAdminCabang() && $actor->hasPermission('users.propose_sales'), 403);
+
+        return DB::transaction(function () use ($proposal, $actor): SalesOnboardingProposal {
+            $proposal = SalesOnboardingProposal::query()->lockForUpdate()->findOrFail($proposal->id);
+            abort_unless((int) $proposal->submitted_by === (int) $actor->id, 403);
+            $this->assertPendingDecision($proposal, $proposal->decision_token);
+            $proposal->forceFill([
+                'status' => SalesOnboardingProposal::STATUS_CANCELLED,
+                'decided_by' => $actor->id,
+                'decided_at' => now(),
+                'decision_token' => str()->uuid()->toString(),
+            ])->save();
+            $this->logProposal($proposal, 'sales_onboarding_cancelled', $actor, [
+                'status' => SalesOnboardingProposal::STATUS_CANCELLED,
+            ]);
+
+            return $proposal;
         });
     }
 
@@ -156,6 +211,14 @@ class SalesOnboardingProposalService
             $this->logProposal($proposal, 'sales_onboarding_rejected', $actor, [
                 'status' => SalesOnboardingProposal::STATUS_REJECTED,
             ]);
+            $this->notifications->create(
+                $proposal->submitter,
+                'sales_onboarding_rejected',
+                'Proposal onboarding Sales ditolak',
+                'Proposal onboarding Sales untuk '.$proposal->name.' ditolak.'.(filled($reason) ? ' Alasan: '.$reason : ''),
+                route('admin-users.index'),
+                $proposal,
+            );
 
             return $proposal;
         });
@@ -192,7 +255,13 @@ class SalesOnboardingProposalService
             'subject_type' => SalesOnboardingProposal::class,
             'subject_id' => $proposal->id,
             'event' => $event,
-            'description' => "Proposal onboarding Sales {$proposal->email}: {$event}",
+            'description' => match ($event) {
+                'sales_onboarding_proposed' => "Proposal onboarding Sales diajukan: {$proposal->email}",
+                'sales_onboarding_approved' => "Proposal onboarding Sales disetujui: {$proposal->email}",
+                'sales_onboarding_rejected' => "Proposal onboarding Sales ditolak: {$proposal->email}",
+                'sales_onboarding_cancelled' => "Proposal onboarding Sales dibatalkan: {$proposal->email}",
+                default => "Aktivitas proposal onboarding Sales: {$proposal->email}",
+            },
             'properties' => $properties,
         ]);
     }

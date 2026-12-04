@@ -7,7 +7,7 @@ export function syncAgendaCompletionState(form) {
     }
 
     const hasResult = result.value.trim().length > 0;
-    const hasEvidence = Number(form.dataset.evidenceCount || 0) > 0;
+    const hasEvidence = Number(form.dataset?.evidenceCount || 0) > 0;
     const canComplete = hasResult && hasEvidence;
     submit.disabled = !canComplete;
     submit.setAttribute('aria-disabled', String(!canComplete));

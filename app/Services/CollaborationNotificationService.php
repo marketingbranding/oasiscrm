@@ -85,6 +85,30 @@ class CollaborationNotificationService
         $this->attempt(fn () => $this->create($user, 'membership_changed', 'Akses cabang diperbarui', $message, $actionUrl, $user));
     }
 
+    public function salesAgendaRevised(ContentItem $agenda, User $actor, string $reason): void
+    {
+        $this->attempt(function () use ($agenda, $actor, $reason): void {
+            User::query()
+                ->where('is_active', true)
+                ->where('id', '!=', $actor->id)
+                ->get()
+                ->filter(fn (User $user): bool => $user->hasPermission('sales_pocketbook.view_own')
+                    || $user->hasPermission('sales_pocketbook.view_team')
+                    || $user->hasPermission('sales_pocketbook.view_assigned')
+                    || $user->hasPermission('sales_pocketbook.view_branch')
+                    || $user->hasPermission('sales_pocketbook.view_all'))
+                ->filter(fn (User $user): bool => $this->canViewRecord($user, $agenda))
+                ->each(fn (User $user) => $this->create(
+                    $user,
+                    'agenda_schedule_revised',
+                    'Agenda diperbarui',
+                    $actor->name.' mengubah agenda '.$agenda->title.': '.$reason,
+                    route('sales-agendas.show', $agenda),
+                    $agenda,
+                ));
+        });
+    }
+
     public function feedbackSubmitted(FeedbackReport $report): void
     {
         $this->attempt(function () use ($report) {
@@ -192,7 +216,7 @@ class CollaborationNotificationService
     {
         return match (true) {
             $record instanceof DanaTalangan => 'Dana Talangan atas nama '.($record->nama_konsumen ?: 'tanpa nama'),
-            $record instanceof ContentItem => 'Work Planner "'.($record->title ?: 'tanpa judul').'"',
+            $record instanceof ContentItem => 'Tugas & Konten "'.($record->title ?: 'tanpa judul').'"',
             $record instanceof DatabaseSheetRecord => 'baris Database '.$record->sheet_name,
             $record instanceof SalesLead => 'lead Buku Saku',
             $record instanceof SalesDailyPlan => 'Daily Plan tanggal '.($record->plan_date?->format('d/m/Y') ?: 'tanpa tanggal'),

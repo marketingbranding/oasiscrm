@@ -7,6 +7,7 @@ use App\Models\Branch;
 use App\Models\LeadMaster;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\UserAdministrationService;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
@@ -19,7 +20,8 @@ class AdminUserStoreRequest extends FormRequest
 
         return ($actor?->can('create', User::class) ?? false)
             && $actor->hasPermission('users.create')
-            && ($actor->isSuperadmin() || $actor->hasPrimaryRole('pusat'))
+            && (($actor->isSuperadmin() || $actor->hasPrimaryRole('pusat'))
+                || ($actor->isAdminCabang() && $actor->hasPermission('users.propose_sales') && $this->input('submit_action') === 'send'))
             && ($this->input('provisioning_mode', 'invitation') !== 'direct' || $actor->isSuperadmin());
     }
 
@@ -27,7 +29,9 @@ class AdminUserStoreRequest extends FormRequest
     {
         $this->merge([
             'email' => mb_strtolower(trim((string) $this->email)),
+            'primary_project_id' => $this->input('primary_project_id', $this->input('project_id')),
             'provisioning_mode' => $this->input('provisioning_mode', 'invitation'),
+            'submit_action' => $this->input('submit_action', $this->user()?->isAdminCabang() && blank($this->input('temporary_password')) ? 'send' : null),
         ]);
     }
 
@@ -35,6 +39,7 @@ class AdminUserStoreRequest extends FormRequest
     {
         $role = Role::query()->find($this->input('role_id'));
         $requiresBranch = $role?->slug !== 'superadmin';
+        $requiresStaffType = $role?->slug === 'staff';
         $requiresCoordinator = $role?->slug === 'sales';
 
         return [
@@ -42,6 +47,8 @@ class AdminUserStoreRequest extends FormRequest
             'email' => ['required', 'email', 'max:255', Rule::unique(User::class, 'email')],
             'phone' => ['nullable', 'string', 'max:20'],
             'role_id' => ['required', Rule::exists(Role::class, 'id')->where('is_active', true)],
+            'staff_type' => [$requiresStaffType ? 'required' : 'nullable', 'string', 'max:50'],
+            'scope_level' => ['nullable', Rule::in(['pusat', 'cabang', 'tim', 'khusus'])],
             'sales_category' => ['nullable', Rule::enum(SalesCategory::class)],
             'branch_id' => ['nullable', Rule::exists(Branch::class, 'id')->where('is_active', true)],
             'branch_ids' => [Rule::prohibitedIf(fn (): bool => blank($this->input('branch_id'))), 'nullable', 'array'],
@@ -75,12 +82,28 @@ class AdminUserStoreRequest extends FormRequest
                 return;
             }
 
+            $requiresProposalProject = $role->slug === 'sales'
+                && $this->user()?->isAdminCabang()
+                && $this->input('provisioning_mode') === 'invitation';
+
+            foreach (app(UserAdministrationService::class)->validateRoleAttributes(
+                $role,
+                $this->input('staff_type'),
+                $this->input('scope_level'),
+            ) as $field => $message) {
+                $validator->errors()->add($field, $message);
+            }
+
             if ($role->slug !== 'superadmin' && blank($this->input('branch_id'))) {
                 $validator->errors()->add('branch_id', 'Cabang utama wajib diisi.');
             }
 
             if ($role->slug === 'sales' && blank($this->input('coordinator_user_id'))) {
                 $validator->errors()->add('coordinator_user_id', 'Sales harus ditempatkan dalam Team melalui Koordinator Tim.');
+            }
+
+            if ($requiresProposalProject && blank($this->input('primary_project_id')) && blank($this->input('assigned_project_ids'))) {
+                $validator->errors()->add('primary_project_id', 'Sales harus memiliki minimal satu proyek aktif.');
             }
 
             if ($role->slug !== 'sales' && filled($this->input('coordinator_user_id'))) {
@@ -93,6 +116,7 @@ class AdminUserStoreRequest extends FormRequest
     {
         return [
             'required' => ':attribute wajib diisi.',
+            'required_if' => ':attribute wajib diisi.',
             'email' => ':attribute harus berupa alamat email yang valid.',
             'unique' => ':attribute sudah digunakan oleh akun lain.',
             'exists' => ':attribute yang dipilih tidak aktif atau tidak ditemukan.',

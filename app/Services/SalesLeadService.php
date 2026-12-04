@@ -4,8 +4,10 @@ namespace App\Services;
 
 use App\Enums\SalesLeadStatus;
 use App\Models\SalesLead;
+use App\Models\SalesLeadStageHistory;
 use App\Models\User;
 use App\Policies\SalesLeadPolicy;
+use App\Support\FeatureFlag;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -66,8 +68,10 @@ class SalesLeadService
 
     public function create(array $data, User $actor): SalesLead
     {
-        $this->assertManualStatus($data['current_status'] ?? null);
         $data = $this->prepareCreateData($data, $actor);
+        if (! FeatureFlag::enabledForBranch('lead_stages_v3', $data['branch_id'] ?? null)) {
+            $this->assertManualStatus($data['current_status'] ?? null);
+        }
         $existing = $this->findCreateIdentity($data);
         if ($existing !== null) {
             return $this->resolveCreateRetry($existing, $data);
@@ -85,6 +89,19 @@ class SalesLeadService
                     $lead->current_status_changed_at,
                     operationUuid: $lead->external_sync_id,
                 );
+                if ($lead->lead_stage !== null) {
+                    SalesLeadStageHistory::query()->create([
+                        'sales_lead_id' => $lead->id,
+                        'branch_id' => $lead->branch_id,
+                        'actor_id' => $actor->id,
+                        'from_stage' => null,
+                        'to_stage' => $lead->lead_stage,
+                        'source' => 'web',
+                        'source_id' => (string) $actor->id,
+                        'operation_uuid' => $lead->external_sync_id,
+                        'changed_at' => $lead->lead_stage_changed_at,
+                    ]);
+                }
                 $lead->logSalesActivity('created', $this->activityContext($lead));
 
                 return $lead->fresh();
@@ -116,6 +133,7 @@ class SalesLeadService
      */
     private function prepareCreateData(array $data, User $actor): array
     {
+        $this->prepareV3Stage($data);
         $data['id_promo'] = $data['promo_name'] ?? null;
         unset($data['promo_name']);
         $data['normalized_phone'] = $this->phones->normalize($data['phone'] ?? null);
@@ -135,6 +153,24 @@ class SalesLeadService
         $data['updated_by'] = $actor->id;
 
         return $data;
+    }
+
+    private function prepareV3Stage(array &$data): void
+    {
+        if (! FeatureFlag::enabledForBranch('lead_stages_v3', $data['branch_id'] ?? null)) {
+            unset($data['lead_stage']);
+
+            return;
+        }
+
+        $stage = $data['lead_stage'] ?? 'lead_baru';
+        if ($stage === 'gugur') {
+            throw ValidationException::withMessages(['lead_stage' => 'Lead baru tidak dapat langsung ditutup sebagai Gugur.']);
+        }
+
+        $data['lead_stage'] = $stage;
+        $data['lead_stage_changed_at'] = now();
+        $data['current_status'] = SalesLead::legacyStatusForStageV3($stage)->value;
     }
 
     /**
@@ -206,6 +242,7 @@ class SalesLeadService
                 'notes' => $value->notes,
                 'linked_consumer_reference' => $value->linked_consumer_reference,
                 'current_status' => $value->current_status?->value,
+                'lead_stage' => $value->lead_stage,
             ];
         }
 
@@ -226,6 +263,7 @@ class SalesLeadService
             'current_status' => $value['current_status'] instanceof SalesLeadStatus
                 ? $value['current_status']->value
                 : SalesLeadStatus::fromInput((string) $value['current_status'])->value,
+            'lead_stage' => $value['lead_stage'] ?? null,
         ];
     }
 
@@ -246,7 +284,19 @@ class SalesLeadService
 
     public function update(SalesLead $lead, array $data, User $actor): SalesLead
     {
-        $this->assertManualStatus($data['current_status'] ?? null);
+        if (FeatureFlag::enabledForBranch('lead_stages_v3', $lead->branch_id)) {
+            $data['branch_id'] = $data['branch_id'] ?? $lead->branch_id;
+            if (array_key_exists('current_status', $data) && $data['current_status'] !== null) {
+                throw ValidationException::withMessages(['current_status' => 'Tahap Lead v3 tidak menerima perubahan Status Lead lama.']);
+            }
+            $data['lead_stage'] ??= $lead->resolveStageV3();
+            if ($data['lead_stage'] !== $lead->resolveStageV3()) {
+                throw ValidationException::withMessages(['lead_stage' => 'Perubahan Tahap Lead harus memakai aksi progres atau Koreksi Data.']);
+            }
+            unset($data['lead_stage_changed_at']);
+        } else {
+            $this->assertManualStatus($data['current_status'] ?? null);
+        }
         $updated = DB::transaction(function () use ($lead, $data, $actor): SalesLead {
             $locked = SalesLead::query()->lockForUpdate()->findOrFail($lead->id);
             $this->assertHistoricalImmutableFields($locked, $data, $actor);
@@ -259,6 +309,8 @@ class SalesLeadService
                 throw new \DomainException('Lead yang sudah memiliki tujuan remote tidak dapat dipindahkan ke cabang lain.');
             }
 
+            $data['lead_stage'] = $locked->lead_stage;
+            unset($data['lead_stage_changed_at']);
             $changedFields = array_keys(array_filter($data, fn ($value, $key) => $locked->{$key} != $value, ARRAY_FILTER_USE_BOTH));
             $data['normalized_phone'] = $this->phones->normalize($data['phone'] ?? null);
             unset($data['lead_source_id'], $data['source_name_snapshot']);
@@ -298,7 +350,7 @@ class SalesLeadService
     private function assertHistoricalImmutableFields(SalesLead $lead, array $data, User $actor): void
     {
         $policy = $this->salesLeadPolicy ?? app(SalesLeadPolicy::class);
-        if (! $policy->canEditHistoricalOwnedLead($actor, $lead)) {
+        if (! $actor->isAdminCabang() && ! $actor->hasPrimaryRole('branch_manager')) {
             return;
         }
 
@@ -463,9 +515,11 @@ class SalesLeadService
 
         $sheetIdentities = app(SalesSheetIdentityService::class);
         $lead->loadMissing(['branch:id,sheet_id,is_active', 'project:id,branch_id,project_name,sheet_project_name', 'sales:id,name', 'leadSource:id,name']);
-        $status = $lead->current_status instanceof SalesLeadStatus
-            ? $lead->current_status
-            : SalesLeadStatus::fromInput($lead->current_status ?? SalesLeadStatus::NoResponse->value);
+        $status = FeatureFlag::enabledForBranch('lead_stages_v3', $lead->branch_id)
+            ? app(SalesLeadSpreadsheetContract::class)->statusForLead($lead)
+            : ($lead->current_status instanceof SalesLeadStatus
+                ? $lead->current_status->spreadsheetValue()
+                : SalesLeadStatus::fromInput($lead->current_status ?? SalesLeadStatus::NoResponse->value)->spreadsheetValue());
 
         return [
             'tanggal_lead' => $lead->lead_date?->format('Y-m-d'),
@@ -476,7 +530,7 @@ class SalesLeadService
             'no_hp' => $lead->phone,
             'proyek' => $sheetIdentities->projectValue($lead->project),
             'sales_pic' => $lead->sales->name,
-            'status_lead' => $status->spreadsheetValue(),
+            'status_lead' => $status,
             'keterangan' => $lead->notes,
             'nama_promo' => $lead->id_promo,
         ];

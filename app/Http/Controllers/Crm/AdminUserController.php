@@ -12,6 +12,7 @@ use App\Http\Requests\AdminUserUpdateRequest;
 use App\Models\Branch;
 use App\Models\LeadMaster;
 use App\Models\Role;
+use App\Models\SalesOnboardingProposal;
 use App\Models\User;
 use App\Services\AccountAuditService;
 use App\Services\BranchAssignmentService;
@@ -20,14 +21,17 @@ use App\Services\OrganizationScopeService;
 use App\Services\ProjectAssignmentService;
 use App\Services\ReportingHierarchyService;
 use App\Services\SalesCoordinatorAssignmentService;
+use App\Services\SalesOnboardingProposalService;
 use App\Services\UserAccountService;
 use App\Services\UserAdministrationService;
 use App\Services\UserInvitationService;
 use App\Services\UserLifecycleService;
 use App\Services\UserProvisioningService;
+use App\Services\WorkspaceAccessService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -41,12 +45,14 @@ class AdminUserController extends Controller
         private readonly ProjectAssignmentService $projects,
         private readonly ReportingHierarchyService $hierarchy,
         private readonly SalesCoordinatorAssignmentService $salesCoordinators,
+        private readonly SalesOnboardingProposalService $salesProposals,
         private readonly UserInvitationService $invitations,
         private readonly UserProvisioningService $provisioning,
         private readonly UserAccountService $accounts,
         private readonly UserLifecycleService $lifecycle,
         private readonly OptimisticLockService $locks,
         private readonly AccountAuditService $audit,
+        private readonly WorkspaceAccessService $workspace,
     ) {}
 
     public function index(AdminUserFilterRequest $request): View
@@ -77,15 +83,32 @@ class AdminUserController extends Controller
             ->orderBy($filters['sort'] ?? 'name', $filters['direction'] ?? 'asc')
             ->paginate(20)->withQueryString();
 
-        return view('crm.admin-users.index', array_merge($this->options($request->user()), compact('users', 'filters')));
+        $pendingProposalCount = $request->user()->hasPermission('users.approve_sales')
+            ? SalesOnboardingProposal::query()
+                ->whereIn('branch_id', $this->workspace->accessibleBranchIds($request->user()))
+                ->where('status', SalesOnboardingProposal::STATUS_PENDING)
+                ->count()
+            : 0;
+
+        return view('crm.admin-users.index', array_merge($this->options($request->user()), compact('users', 'filters', 'pendingProposalCount')));
     }
 
-    public function create(): View
+    public function create(Request $request): View
     {
         $this->authorize('create', User::class);
-        abort_unless(request()->user()->isSuperadmin() || request()->user()->hasPrimaryRole('pusat'), 403, 'Pembuatan akun langsung hanya dapat dilakukan Superadmin atau Pusat.');
+        $actor = $request->user();
+        abort_unless($actor->isSuperadmin() || $actor->hasPrimaryRole('pusat') || ($actor->isAdminCabang() && $actor->hasPermission('users.propose_sales')), 403, 'Pembuatan akun atau pengajuan Sales tidak tersedia untuk akun ini.');
 
-        return view('crm.admin-users.create', $this->options(request()->user()));
+        $options = $this->options($actor);
+        $proposal = null;
+        if ($actor->isAdminCabang() && $request->filled('proposal')) {
+            $proposal = SalesOnboardingProposal::query()
+                ->where('submitted_by', $actor->id)
+                ->where('status', SalesOnboardingProposal::STATUS_REJECTED)
+                ->findOrFail((int) $request->input('proposal'));
+        }
+
+        return view('crm.admin-users.create', [...$options, 'proposal' => $proposal]);
     }
 
     public function store(AdminUserStoreRequest $request): RedirectResponse
@@ -93,6 +116,17 @@ class AdminUserController extends Controller
         $actor = $request->user();
         $data = $request->validated();
         $role = Role::findOrFail($data['role_id']);
+
+        if ($actor->isAdminCabang()) {
+            abort_unless($role->slug === 'sales' && $data['provisioning_mode'] === 'invitation' && $data['submit_action'] === 'send', 403, 'Admin Cabang hanya dapat mengajukan Sales untuk persetujuan.');
+            $this->salesProposals->create([
+                ...$data,
+                'project_id' => $data['primary_project_id'] ?? $data['assigned_project_ids'][0],
+                'coordinator_user_id' => $data['coordinator_user_id'],
+            ], $actor);
+
+            return redirect()->route('admin-users.sales-proposals.index', ['tab' => 'mine'])->with('success', 'Pengajuan onboarding Sales berhasil dikirim untuk persetujuan Superadmin.');
+        }
         $branchIds = $this->branchIds($data);
         $projectIds = $this->projectIds($data);
         $this->coordinatorForCreation($actor, $role, $data['coordinator_user_id'] ?? null, $data['branch_id'] ?? null);
@@ -106,6 +140,8 @@ class AdminUserController extends Controller
             $attributes = [
                 'name' => $data['name'], 'email' => $data['email'], 'phone' => $data['phone'] ?? null,
                 'role_id' => $data['role_id'],
+                'staff_type' => $role->slug === 'staff' ? $data['staff_type'] : null,
+                'scope_level' => $data['scope_level'] ?? null,
                 'sales_category' => $role->slug === 'sales' ? ($data['sales_category'] ?? null) : null,
             ];
             $user = $direct
@@ -162,14 +198,14 @@ class AdminUserController extends Controller
             ? $this->lifecycle->deletionBlockers($admin_user)
             : [];
 
-        return view('crm.admin-users.show', ['user' => $admin_user, 'deletionBlockers' => $deletionBlockers]);
+        return view('crm.admin-users.show', ['user' => $admin_user, 'deletionBlockers' => $deletionBlockers, 'activeLeadCount' => $this->accounts->activeLeadCount($admin_user)]);
     }
 
     public function edit(User $admin_user): View
     {
         $this->authorize('update', $admin_user);
         $admin_user->load(['branches', 'assignedProjects', 'supervisor', 'currentCoordinatorSales']);
-        $options = $this->options(request()->user());
+        $options = $this->options(request()->user(), $admin_user);
         $options['coordinatorSales'] = $admin_user->hasPrimaryRole('sales_coordinator')
             ? $this->manageableSales(request()->user())->get()
             : collect();
@@ -202,6 +238,8 @@ class AdminUserController extends Controller
                 'email' => $data['email'],
                 'phone' => $data['phone'] ?? null,
                 'role_id' => $data['role_id'],
+                'staff_type' => $role->slug === 'staff' ? $data['staff_type'] : null,
+                'scope_level' => $data['scope_level'] ?? null,
                 'sales_category' => $role->slug === 'sales' ? ($data['sales_category'] ?? null) : null,
                 'updated_by' => $actor->id,
             ]);
@@ -371,10 +409,14 @@ class AdminUserController extends Controller
         }
         $this->audit->log("account_{$action}_reason", $user, $request->user(), [], ['reason' => $request->validated('reason')]);
 
-        return back()->with('success', 'Status akun berhasil diperbarui.');
+        $message = $action === 'deactivate'
+            ? 'Status akun berhasil diperbarui. Lead aktif: '.$this->accounts->activeLeadCount($user).'. Lead tetap tercatat atas nama Sales lama sampai dialihkan.'
+            : 'Status akun berhasil diperbarui.';
+
+        return back()->with('success', $message);
     }
 
-    private function options(User $actor): array
+    private function options(User $actor, ?User $target = null): array
     {
         $all = $actor->isSuperadmin() || $actor->hasPrimaryRole('pusat');
         $branchIds = $all ? Branch::where('is_active', true)->pluck('id')->all() : app(OrganizationScopeService::class)->branchIds($actor);
@@ -389,7 +431,7 @@ class AdminUserController extends Controller
             ->orderBy('name')
             ->get(['id', 'name', 'branch_id', 'role_id']);
 
-        return ['roles' => $this->administration->availableRoles($actor), 'branches' => $branches, 'projects' => $projects, 'projectsByBranch' => $projects->groupBy('branch_id'), 'supervisors' => $supervisors, 'coordinators' => $coordinators];
+        return ['roles' => $this->administration->availableRoles($actor, $target), 'branches' => $branches, 'projects' => $projects, 'projectsByBranch' => $projects->groupBy('branch_id'), 'coordinators' => $coordinators, 'supervisors' => $supervisors];
     }
 
     private function manageableSales(User $actor): Builder

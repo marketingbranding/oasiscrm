@@ -68,7 +68,7 @@ class SalesLeadController extends Controller
 
         $response = redirect($redirect)->with('success', 'Lead berhasil disimpan.');
         if ($duplicates->isNotEmpty()) {
-            $response->with('duplicate_warning', $duplicates->all());
+            $response = $response->with('duplicate_warning', $duplicates->all());
         }
 
         return $response;
@@ -82,6 +82,10 @@ class SalesLeadController extends Controller
             'project',
             'sales',
             'statusHistories' => fn ($query) => $query->latest('id'),
+            'stageHistories' => fn ($query) => $query->latest('id'),
+            'transfers' => fn ($query) => $query->with(['fromSales', 'toSales', 'actor'])->latest('id'),
+            'consumerLinks.consumerApplication.documents',
+            'akadLinks',
             'siteVisits' => fn ($query) => $query->latest('id'),
         ]);
 
@@ -174,6 +178,8 @@ class SalesLeadController extends Controller
                     'id_promo' => $result->id_promo,
                     'current_status' => $result->current_status->value,
                     'current_status_label' => $result->current_status->label(),
+                    'lead_stage' => $result->resolveStageV3(),
+                    'lead_stage_label' => $result->stageV3Label(),
                 ],
                 'updated_at' => $this->optimisticLock->token($result),
             ]);

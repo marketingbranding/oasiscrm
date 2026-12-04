@@ -3,6 +3,8 @@
 namespace App\Exports;
 
 use App\Exports\Concerns\ExcelStyle;
+use App\Support\FeatureFlag;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Shared\Date as ExcelDate;
@@ -32,7 +34,7 @@ class SalesPocketbookExport
 
     private const AGENDA_HEADERS = [
         'Tanggal', 'Sales', 'Cabang', 'Proyek', 'Jam Mulai', 'Jam Selesai', 'Durasi',
-        'Kategori', 'Agenda', 'Lokasi', 'Hasil', 'Status',
+        'Kategori', 'Kegiatan', 'Lokasi', 'Hasil', 'Status',
     ];
 
     public static function toBrowser(Collection $weeklyRows, Collection $leads, Collection $agendas, array $period, string $filename): BinaryFileResponse
@@ -114,6 +116,36 @@ class SalesPocketbookExport
         self::writeHeaderRow($sheet, self::LEAD_HEADERS);
 
         foreach ($leads->values() as $index => $lead) {
+            if (is_array($lead)) {
+                $values = [
+                    $lead['lead_date'] ?? null,
+                    $lead['sales_name'] ?? null,
+                    null,
+                    $lead['project_name'] ?? null,
+                    $lead['name'] ?? null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    $lead['last_active_at'] ?? null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    $lead['stage'] ?? null,
+                    null,
+                ];
+                self::writeTypedRow($sheet, $index + 2, $values, [1, 16]);
+
+                continue;
+            }
+
             self::writeTypedRow($sheet, $index + 2, [
                 $lead->lead_date,
                 $lead->sales?->name,
@@ -135,7 +167,7 @@ class SalesPocketbookExport
                 $lead->source,
                 $lead->platform,
                 $lead->campaign_name ?: $lead->campaign_id,
-                $lead->current_status?->label(),
+                FeatureFlag::enabledForBranch('lead_stages_v3', $lead->branch_id) ? $lead->stageV3Label() : $lead->current_status?->label(),
                 $lead->is_freelance ? 'YA' : 'TIDAK',
             ], [1, 8, 9, 10, 11, 12, 13, 15, 16]);
         }
@@ -159,10 +191,29 @@ class SalesPocketbookExport
     {
         $sheet = $spreadsheet->createSheet();
         $spreadsheet->setActiveSheetIndex($spreadsheet->getIndex($sheet));
-        $sheet->setTitle('AGENDA HARIAN');
+        $sheet->setTitle('RENCANA HARIAN SALES');
         self::writeHeaderRow($sheet, self::AGENDA_HEADERS);
 
         foreach ($agendas->values() as $index => $agenda) {
+            if (is_array($agenda)) {
+                self::writeTypedRow($sheet, $index + 2, [
+                    $agenda['date'] ?? null,
+                    $agenda['sales_name'] ?? null,
+                    null,
+                    $agenda['project_name'] ?? null,
+                    null,
+                    null,
+                    $agenda['total_minutes'] ?? 0,
+                    'Ringkasan kegiatan',
+                    ($agenda['activity_count'] ?? 0).' kegiatan',
+                    null,
+                    ($agenda['late_activity_count'] ?? 0).' terlambat',
+                    ($agenda['submitted'] ?? false) ? 'Terkirim' : 'Belum Terkirim',
+                ], [1], [7]);
+
+                continue;
+            }
+
             self::writeTypedRow($sheet, $index + 2, [
                 $agenda->scheduled_date,
                 $agenda->owner?->name,
@@ -202,7 +253,8 @@ class SalesPocketbookExport
             $column = $index + 1;
             $cell = self::cell($column, $row);
             if ($value !== null && in_array($column, $dateColumns, true)) {
-                $sheet->setCellValue($cell, ExcelDate::dateTimeToExcel($value));
+                $date = $value instanceof \DateTimeInterface ? $value : CarbonImmutable::parse((string) $value);
+                $sheet->setCellValue($cell, ExcelDate::dateTimeToExcel($date));
             } elseif ($value !== null && (is_int($value) || is_float($value) || in_array($column, $numericColumns, true))) {
                 $sheet->setCellValue($cell, $value);
             } else {

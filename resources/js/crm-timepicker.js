@@ -94,7 +94,8 @@ function initTimePickers() {
             popup.style.display = 'block';
             popup.style.visibility = 'hidden';
             setDraft(wrapper, input.value || '00:00');
-            wrapper.querySelector('.time-arrow').textContent = '▲';
+            const arrow = wrapper.querySelector('.time-arrow');
+            if (arrow) arrow.textContent = '▲';
             display.setAttribute('aria-expanded', 'true');
             positionPickerPopup(wrapper, popup, '.time-display');
             popup.style.visibility = 'visible';

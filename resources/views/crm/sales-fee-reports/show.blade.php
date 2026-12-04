@@ -27,7 +27,7 @@
 
 <x-crm.section id="sales-report-kpi" title="RINGKASAN">
     <dl class="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
-        @foreach(['total_agenda' => 'Total Agenda', 'agenda_done' => 'Agenda Selesai', 'total_lead' => 'Total Lead', 'face_to_face' => 'Tatap Muka', 'site_visit' => 'Cek Lokasi', 'utj' => 'UTJ'] as $key => $label)
+        @foreach(['total_agenda' => 'Total Agenda', 'agenda_done' => 'Agenda Selesai', 'total_lead' => 'Total Lead', 'face_to_face' => 'Tatap Muka', 'site_visit' => ($stageV3Enabled ? 'Survey' : 'Cek Lokasi'), 'utj' => 'UTJ'] as $key => $label)
             <div class="border border-gray-300 p-3"><dt class="crm-field-label">{{ $label }}</dt><dd class="text-2xl font-bold">{{ $metrics[$key] }}</dd></div>
         @endforeach
     </dl>
@@ -46,7 +46,7 @@
 <x-crm.section id="sales-report-leads" title="DETAIL LEAD" description="Urutan kronologis berdasarkan tanggal lead.">
     <div class="crm-table-scroll"><table class="crm-data-table"><thead><tr><th>Tanggal Lead</th><th>Nama Konsumen</th><th>Sumber Lead</th><th>Kanal Masuk</th><th>Aktivitas Lead</th><th>Status</th><th>Proyek</th></tr></thead><tbody>
         @forelse($leads as $lead)
-            <tr><td>{{ $lead->lead_date?->format('d/m/Y') ?? '-' }}</td><td>{{ $lead->customer_name }}</td><td>{{ $lead->effective_source ?: '-' }}</td><td>{{ $lead->platform ?: '-' }}</td><td>{{ $lead->campaign_name ?: '-' }}</td><td>{{ $lead->current_status?->label() ?? '-' }}</td><td>{{ $project->project_name }}</td></tr>
+            <tr><td>{{ $lead->lead_date?->format('d/m/Y') ?? '-' }}</td><td>{{ $lead->customer_name }}</td><td>{{ $lead->effective_source ?: '-' }}</td><td>{{ $lead->platform ?: '-' }}</td><td>{{ $lead->campaign_name ?: '-' }}</td><td>{{ $stageV3Enabled ? $lead->stageV3Label() : ($lead->current_status?->label() ?? '-') }}</td><td>{{ $project->project_name }}</td></tr>
         @empty
             <tr><td colspan="7"><x-crm.empty-state title="Belum ada lead pada periode ini." /></td></tr>
         @endforelse

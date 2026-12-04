@@ -15,7 +15,7 @@
         <a class="sales-agenda-back-link" href="{{ route('sales-agendas.index', $returnQuery) }}"><span class="sales-agenda-back-link-icon" aria-hidden="true">←</span><span>Kembali</span></a>
     </nav>
 
-    <x-crm.page-header variant="canonical" class="sales-pocketbook-detail-hero" eyebrow="Agenda Sales" :title="$agenda->title">
+    <x-crm.page-header variant="canonical" class="sales-pocketbook-detail-hero" eyebrow="Rencana Harian Sales" :title="$agenda->title">
         <x-slot:actions>
             <x-crm.status-badge :variant="$agenda->isFinished() ? 'success' : 'pending'">
                 {{ $agenda->isFinished() ? 'Selesai' : 'Belum selesai' }}
@@ -37,7 +37,7 @@
         </div>
     </section>
 
-    <section class="sales-pocketbook-context-strip sales-agenda-detail-summary" aria-label="Ringkasan agenda">
+    <section class="sales-pocketbook-context-strip sales-agenda-detail-summary" aria-label="Ringkasan kegiatan">
         <div><span>Tanggal</span><strong>{{ $agenda->scheduled_date?->locale('id')->translatedFormat('l, d F Y') }}</strong></div>
         <div><span>Waktu</span><strong>{{ $agenda->start_time ? substr((string) $agenda->start_time, 0, 5) : 'Fleksibel' }}{{ $agenda->end_time ? '–'.substr((string) $agenda->end_time, 0, 5) : '' }}</strong></div>
         <div><span>Kategori</span><strong>{{ $agenda->sales_activity_category ?: 'Lainnya' }}</strong></div>
@@ -46,6 +46,17 @@
 
     @if($errors->has('photo'))
         <x-crm.alert variant="error" title="Foto belum tersimpan." id="sales-agenda-photo-error">{{ $errors->first('photo') }}</x-crm.alert>
+    @endif
+
+    @if($agenda->revisions->isNotEmpty())
+        <x-crm.section id="agenda-revisions" title="Riwayat perubahan" description="Perubahan agenda tersimpan lengkap dengan aktor, waktu, alasan, dan nilai sebelum-sesudah." class="sales-pocketbook-screen-section">
+            @php
+                $revisionFormatter = app(\App\Support\SalesAgendaRevisionFormatter::class);
+            @endphp
+            @foreach($agenda->revisions as $revision)
+                <details class="border-b border-gray-300 py-3"><summary class="cursor-pointer font-bold">{{ $revision->created_at?->format('d/m/Y H:i') }} · {{ $revision->actor?->name ?: '-' }}</summary><p class="mt-2 text-sm">Alasan: {{ $revision->reason }}</p><dl class="mt-2 grid gap-2 text-sm md:grid-cols-2">@foreach($revisionFormatter->changedFields($revision) as $change)<div><dt class="font-bold">{{ $change['label'] }}</dt><dd>{{ $revisionFormatter->value($change['before'], $change['field']) }} → {{ $revisionFormatter->value($change['after'], $change['field']) }}</dd></div>@endforeach</dl></details>
+            @endforeach
+        </x-crm.section>
     @endif
 
     <x-crm.section id="agenda-evidence" title="Bukti foto" description="Minimal 1 foto, maksimal 2" class="sales-pocketbook-screen-section">

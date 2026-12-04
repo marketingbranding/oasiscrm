@@ -298,6 +298,7 @@ export default function registerSalesAgendaWorkspace(Alpine) {
                 agendas: this.parseAgendas(form.dataset.agendas, this.editingAgenda?.id),
                 requestedStart: startInput.value || null,
                 durationMinutes: durationValue,
+                schedule: this.parseSchedule(form.dataset.schedule),
                 allowOutsideSchedule: form.dataset.agendaSubmitted === 'true',
             });
 
@@ -320,6 +321,24 @@ export default function registerSalesAgendaWorkspace(Alpine) {
             this.syncChipState();
 
             return result;
+        },
+
+        parseSchedule(value) {
+            try {
+                const schedule = JSON.parse(value || '{}');
+
+                return {
+                    isWeekend: Boolean(schedule.is_weekend),
+                    isFreeDay: Boolean(schedule.is_free_day),
+                    startTime: schedule.start_time,
+                    endTime: schedule.end_time,
+                    breakStart: schedule.break_start,
+                    breakEnd: schedule.break_end,
+                    targetMinutes: Number(schedule.target_minutes) || 0,
+                };
+            } catch {
+                return undefined;
+            }
         },
 
         parseAgendas(value, excludedId = null) {
@@ -350,7 +369,15 @@ export default function registerSalesAgendaWorkspace(Alpine) {
             form.querySelector('[name="start_time"]').value = agenda.start;
             form.querySelector('[name="end_time"]').value = agenda.end;
             form.querySelector('[name="location"]').value = agenda.location;
-            form.querySelector('[name="activity_result"]').value = '';
+            const activityResult = form.querySelector('[name="activity_result"]');
+            const reason = form.querySelector('[name="reason"]');
+            const reasonPanel = form.querySelector('[data-submitted-edit-reason]');
+            if (activityResult) activityResult.value = '';
+            if (reason) {
+                reason.required = true;
+                reason.value = '';
+            }
+            if (reasonPanel) reasonPanel.hidden = false;
 
             const durationInput = form.querySelector('[name="duration_minutes"]');
             const customInput = form.querySelector('[name="custom_duration_minutes"]');
@@ -360,8 +387,40 @@ export default function registerSalesAgendaWorkspace(Alpine) {
             const preset = ['30', '60', '90', '120'].includes(String(duration)) ? String(duration) : '';
             durationInput.value = preset;
             customInput.value = preset ? '' : String(duration || '');
-            this.$refs.agendaFormTitle.textContent = 'Edit agenda';
-            this.$refs.agendaFormSubmit.textContent = 'Simpan perubahan';
+            this.setAgendaFormLabels('Edit agenda', 'Simpan perubahan');
+        },
+
+        resolveAgendaFormElement(refName, selector) {
+            const ref = this.$refs?.[refName];
+            if (ref) {
+                return ref.querySelector?.(selector) || ref;
+            }
+
+            const panel = this.$refs?.agendaPanel;
+            if (panel) {
+                const panelElement = panel.querySelector(selector);
+                if (panelElement) {
+                    return panelElement;
+                }
+            }
+
+            if (refName === 'agendaFormTitle') {
+                return document.getElementById('sales-agenda-create-title');
+            }
+
+            return document.querySelector(`#sales-agenda-create-sheet ${selector}`);
+        },
+
+        setAgendaFormLabels(title, submit) {
+            const titleElement = this.resolveAgendaFormElement('agendaFormTitle', '#sales-agenda-create-title');
+            const submitElement = this.resolveAgendaFormElement('agendaFormSubmit', '[data-agenda-submit-label]');
+
+            if (titleElement) {
+                titleElement.textContent = title;
+            }
+            if (submitElement) {
+                submitElement.textContent = submit;
+            }
         },
 
         resetAgendaForm() {
@@ -374,10 +433,16 @@ export default function registerSalesAgendaWorkspace(Alpine) {
             form.action = form.dataset.createAction;
             form.querySelector('[data-agenda-method]').value = '';
             form.querySelector('[data-agenda-expected-updated-at]').value = '';
+            const reason = form.querySelector('[name="reason"]');
+            const reasonPanel = form.querySelector('[data-submitted-edit-reason]');
+            if (reason) {
+                reason.required = false;
+                reason.value = '';
+            }
+            if (reasonPanel) reasonPanel.hidden = true;
             const receiptContext = form.querySelector('[data-receipt-context]');
             if (receiptContext) receiptContext.value = '0';
-             this.$refs.agendaFormTitle.textContent = 'Tambah Rencana';
-             this.$refs.agendaFormSubmit.textContent = form.dataset.createLabel || 'Tambahkan Rencana';
+            this.setAgendaFormLabels('Tambah Rencana', form.dataset.createLabel || 'Tambahkan Rencana');
         },
 
         timeToMinutes(value) {

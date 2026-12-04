@@ -8,6 +8,7 @@ use App\Http\Requests\Crm\DeleteSalesAgendaPlanRequest;
 use App\Http\Requests\Crm\RescheduleSalesAgendaRequest;
 use App\Http\Requests\Crm\StoreSalesAgendaRequest;
 use App\Http\Requests\Crm\UpdateSalesAgendaPlanRequest;
+use App\Http\Requests\Crm\UpdateSubmittedSalesAgendaRequest;
 use App\Models\ContentItem;
 use App\Models\LeadMaster;
 use App\Models\SalesLead;
@@ -15,14 +16,17 @@ use App\Models\User;
 use App\Services\CoordinatorLeadTeamService;
 use App\Services\CoordinatorSalesMonitoringService;
 use App\Services\CrmAuthorizationService;
+use App\Services\LeadAttentionService;
 use App\Services\OptimisticLockService;
 use App\Services\PromoOptionService;
 use App\Services\SalesAgendaEvidenceAuthorizationService;
 use App\Services\SalesAgendaEvidenceUploadService;
 use App\Services\SalesAgendaProjectResolver;
 use App\Services\SalesAgendaReceiptService;
+use App\Services\SalesAgendaSubmissionAttentionService;
 use App\Services\SalesAgendaWeekNavigationService;
 use App\Services\SalesDailyReminderService;
+use App\Services\SalesLeadSearchService;
 use App\Services\SalesPocketbookOnboardingService;
 use App\Services\WorkspaceAccessService;
 use App\Support\SalesAgendaEvidenceRules;
@@ -52,8 +56,11 @@ class SalesAgendaController extends Controller
         private readonly PromoOptionService $promoOptions,
         private readonly SalesDailyReminderService $dailyReminder,
         private readonly SalesPocketbookOnboardingService $onboarding,
+        private readonly LeadAttentionService $leadAttention,
+        private readonly SalesAgendaSubmissionAttentionService $submissionAttention,
         private readonly SalesAgendaReceiptService $receiptService,
         private readonly SalesAgendaWeekNavigationService $weekNavigation,
+        private readonly SalesLeadSearchService $leadSearch,
     ) {}
 
     public function index(Request $request)
@@ -73,6 +80,7 @@ class SalesAgendaController extends Controller
             'plan_date' => ['nullable', 'date_format:Y-m-d'],
             'view' => ['nullable', Rule::in(['all'])],
             'lead_status' => ['nullable', Rule::in(['open', 'completed'])],
+            'q' => ['nullable', 'string', 'max:100'],
             'resume_receipt' => ['nullable', 'boolean'],
         ]);
         if (! $request->filled('work_date') && $request->filled('plan_date')) {
@@ -91,6 +99,7 @@ class SalesAgendaController extends Controller
             : null;
         $receiptSummary = $this->receiptService->summarize($request->user(), $agendaDate);
         $daySubmission = $this->receiptService->submission($request->user(), $agendaDate);
+        $submittedRemainingMinutes = $this->receiptService->submittedRemainingMinutes($request->user(), $agendaDate);
         $incompletePreviousAgendas = ContentItem::query()
             ->where('item_type', 'agenda')
             ->where('agenda_type', ContentItem::SALES_AGENDA_TYPE)
@@ -102,7 +111,7 @@ class SalesAgendaController extends Controller
             ->limit(5)
             ->get();
         $agendaBaseQuery = ContentItem::query()
-            ->with(['branch', 'salesProject', 'evidence'])
+            ->with(['branch', 'salesProject', 'evidence', 'revisions.actor:id,name'])
             ->where('item_type', 'agenda')
             ->where('agenda_type', ContentItem::SALES_AGENDA_TYPE)
             ->where('owner_user_id', $request->user()->id)
@@ -120,7 +129,7 @@ class SalesAgendaController extends Controller
         $resumeReceipt = $request->boolean('resume_receipt')
             && $agendaView === 'day'
             && ! $daySubmission
-            && ! $receiptSummary['is_weekend']
+            && $receiptSummary['requires_target']
             && $agendas->isNotEmpty();
         $allAgendas = $agendaView === 'all'
             ? (clone $agendaBaseQuery)
@@ -157,10 +166,12 @@ class SalesAgendaController extends Controller
             ]];
         });
         $leadStatus = $request->query('lead_status', 'open');
-        $leadQuery = SalesLead::query()
+        $leadQuery = $this->leadAttention->decorate(SalesLead::query()
             ->visibleTo($request->user())
-            ->where('sales_user_id', $request->user()->id)
-            ->with(['branch:id,name', 'project:id,project_name']);
+            ->activeForLeadViews()
+            ->where('sales_user_id', $request->user()->id));
+        $this->leadSearch->apply($leadQuery, $request->query('q'));
+        $leadQuery->with(['branch:id,name', 'project:id,project_name']);
         $openLeadCount = (clone $leadQuery)->whereNull('completed_at')->count();
         $completedLeadCount = (clone $leadQuery)->whereNotNull('completed_at')->count();
         $leads = $leadQuery
@@ -169,6 +180,17 @@ class SalesAgendaController extends Controller
             ->latest('id')
             ->paginate(20, ['*'], 'lead_page')
             ->withQueryString();
+        $followUpLeads = $this->leadAttention->decorate(SalesLead::query()
+            ->visibleTo($request->user())
+            ->activeForLeadViews())
+            ->where('sales_user_id', $request->user()->id)
+            ->whereNull('completed_at')
+            ->whereHas('latestFollowUpSiteVisit')
+            ->with(['project:id,project_name', 'latestFollowUpSiteVisit'])
+            ->latest('lead_date')
+            ->latest('id')
+            ->limit(10)
+            ->get();
         $projects = $this->workspaceAccess->accessibleProjects($request->user())->where('is_active', true)->values();
         $defaultProjectId = old('project_id', $request->query('project_id', $project?->id));
         $leadDate = $this->normalizeLeadDate(old('lead_date', $request->query('lead_date', today()->toDateString())));
@@ -187,8 +209,9 @@ class SalesAgendaController extends Controller
             'missingResultUrl' => route('sales-agendas.index', ['tab' => 'agenda']).'#agenda-list',
         ];
         $canExport = $request->user()->hasPermission('sales_pocketbook.export_own');
+        $submissionAttention = $this->submissionAttention->summaryFor($request->user(), CarbonImmutable::now(config('app.timezone')));
 
-        return view('crm.sales-pocketbook.sales-agenda', compact('project', 'agendas', 'allAgendas', 'agendaView', 'incompleteAgendaCount', 'agendaGroups', 'leads', 'leadStatus', 'openLeadCount', 'completedLeadCount', 'tab', 'projects', 'defaultProjectId', 'cascadeProjects', 'leadOptionsEndpoint', 'leadDate', 'promos', 'dailyReminder', 'canExport', 'agendaDate', 'agendaWeek', 'receiptSummary', 'daySubmission', 'incompletePreviousAgendas', 'showSalesTour', 'resumeReceipt'));
+        return view('crm.sales-pocketbook.sales-agenda', compact('project', 'agendas', 'allAgendas', 'agendaView', 'incompleteAgendaCount', 'agendaGroups', 'leads', 'followUpLeads', 'leadStatus', 'openLeadCount', 'completedLeadCount', 'tab', 'projects', 'defaultProjectId', 'cascadeProjects', 'leadOptionsEndpoint', 'leadDate', 'promos', 'dailyReminder', 'canExport', 'agendaDate', 'agendaWeek', 'receiptSummary', 'daySubmission', 'submittedRemainingMinutes', 'incompletePreviousAgendas', 'showSalesTour', 'resumeReceipt', 'submissionAttention'));
     }
 
     private function normalizeLeadDate(mixed $value): string
@@ -211,7 +234,7 @@ class SalesAgendaController extends Controller
     public function show(Request $request, ContentItem $agenda)
     {
         $this->authorize('view', $agenda);
-        $agenda->load(['branch', 'salesProject', 'evidence', 'tasks.creator']);
+        $agenda->load(['branch', 'salesProject', 'evidence', 'tasks.creator', 'revisions.actor:id,name']);
         $canMutateEvidence = $this->evidenceAuthorization->canMutate($request->user(), $agenda);
         $deletableEvidenceIds = $agenda->evidence
             ->filter(fn ($evidence): bool => $canMutateEvidence
@@ -464,6 +487,33 @@ class SalesAgendaController extends Controller
         return $result instanceof Response
             ? $result
             : $this->successRedirect($request, 'Hasil agenda berhasil disimpan.', $agenda->scheduled_date?->toDateString(), $agenda->owner_user_id);
+    }
+
+    public function updateSubmittedPlan(UpdateSubmittedSalesAgendaRequest $request, ContentItem $agenda): RedirectResponse|Response
+    {
+        $this->authorizeAgenda($request, $agenda);
+        $data = $request->validated();
+
+        try {
+            $result = $this->optimisticLock->execute(
+                $request,
+                $agenda,
+                $data['expected_updated_at'],
+                fn (ContentItem $current): ContentItem => $this->receiptService->updateSubmitted($request->user(), $current, $data),
+            );
+        } catch (\RuntimeException $exception) {
+            throw ValidationException::withMessages(['agenda' => $exception->getMessage()]);
+        }
+
+        if ($result instanceof Response) {
+            return $result;
+        }
+
+        $message = $result->submitted_remaining_minutes > 0
+            ? 'Agenda terkirim berhasil diperbarui. Rencana kurang '.$result->submitted_remaining_minutes.' menit.'
+            : 'Agenda terkirim berhasil diperbarui.';
+
+        return $this->successRedirect($request, $message, $agenda->scheduled_date?->toDateString(), $agenda->owner_user_id);
     }
 
     public function updatePlan(UpdateSalesAgendaPlanRequest $request, ContentItem $agenda): RedirectResponse|Response

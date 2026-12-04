@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Http\Requests\Crm\StoreSalesLeadRequest;
+use App\Models\AppSetting;
 use App\Models\Branch;
 use App\Models\ContentItem;
 use App\Models\LeadMaster;
@@ -61,6 +62,199 @@ class SalesPocketbookTest extends TestCase
             ->assertSee('Catatan')
             ->assertSee('sales-lead-mobile-list', false)
             ->assertSee('Tambah lead');
+    }
+
+    public function test_br10_lead_list_and_detail_use_same_v3_stage_label_when_flag_is_enabled(): void
+    {
+        [, $project, $sales] = $this->salesContext();
+        AppSetting::create([
+            'key' => 'lead_stages_v3',
+            'value' => true,
+            'group' => 'feature_flags',
+        ]);
+        $lead = $this->lead($sales, $project, 'Lead UTJ Konsisten');
+        $lead->update([
+            'current_status' => 'akad',
+            'utj_at' => now(),
+            'completed_at' => now(),
+        ]);
+
+        $list = $this->actingAs($sales)
+            ->get(route('sales-agendas.index', ['tab' => 'leads', 'lead_status' => 'completed']))
+            ->assertOk()
+            ->getContent();
+        $detail = $this->actingAs($sales)->get(route('sales-leads.show', $lead))->assertOk()->getContent();
+
+        $this->assertStringContainsString('Lead UTJ Konsisten', $list);
+        $this->assertStringContainsString('UTJ', $list);
+        $this->assertStringContainsString('UTJ', $detail);
+        $this->assertStringNotContainsString('AKAD</span>', $list);
+    }
+
+    public function test_br10_create_persists_canonical_stage_and_legacy_status_when_flag_is_enabled(): void
+    {
+        [$branch, $project, $sales] = $this->salesContext();
+        AppSetting::create([
+            'key' => 'lead_stages_v3',
+            'value' => true,
+            'group' => 'feature_flags',
+        ]);
+
+        $this->actingAs($sales)->post(route('sales-leads.store'), $this->leadData($branch, $project, $sales) + [
+            'lead_stage' => 'survey',
+            'current_status' => 'site_visit',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $lead = SalesLead::query()->where('customer_name', 'Lead Test')->sole();
+        $this->assertSame('survey', $lead->lead_stage);
+        $this->assertSame('site_visit', $lead->current_status->value);
+    }
+
+    public function test_br10_v3_stage_controls_expose_audited_correction_action(): void
+    {
+        [$branch, $project, $sales] = $this->salesContext();
+        AppSetting::create([
+            'key' => 'lead_stages_v3',
+            'value' => true,
+            'group' => 'feature_flags',
+        ]);
+        $lead = $this->lead($sales, $project, 'Lead Koreksi Data');
+        $lead->update(['lead_stage' => 'survey', 'current_status' => 'site_visit']);
+        $manager = $this->user('manager', $branch);
+
+        $this->actingAs($manager)->get(route('sales-pocketbook.index'))
+            ->assertOk()
+            ->assertSee('Koreksi Data')
+            ->assertSee('Alasan Koreksi Data')
+            ->assertDontSee('@js(', false);
+    }
+
+    public function test_br10_inline_edit_cannot_mutate_canonical_stage_without_stage_action(): void
+    {
+        [$branch, $project, $sales] = $this->salesContext();
+        AppSetting::create([
+            'key' => 'lead_stages_v3',
+            'value' => true,
+            'group' => 'feature_flags',
+        ]);
+        $lead = $this->lead($sales, $project, 'Lead Edit Stage Guard');
+        $lead->update(['lead_stage' => 'survey', 'current_status' => 'site_visit']);
+
+        $payload = array_merge($this->leadData($branch, $project, $sales), [
+            'customer_name' => $lead->customer_name,
+            'lead_stage' => 'dihubungi',
+            'current_status' => null,
+            'expected_updated_at' => app(OptimisticLockService::class)->token($lead),
+        ]);
+
+        $this->actingAs($sales)->putJson(route('sales-leads.update', $lead), $payload)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('lead_stage');
+        $this->assertSame('survey', $lead->fresh()->lead_stage);
+    }
+
+    public function test_br10_inline_edit_v3_does_not_send_legacy_status_payload(): void
+    {
+        [$branch, $project, $sales] = $this->salesContext();
+        AppSetting::create([
+            'key' => 'lead_stages_v3',
+            'value' => true,
+            'group' => 'feature_flags',
+        ]);
+        $lead = $this->lead($sales, $project, 'Lead Edit V3 Data');
+        $lead->update([
+            'lead_stage' => 'survey',
+            'lead_stage_changed_at' => '2026-08-01 09:00:00',
+            'current_status' => 'site_visit',
+        ]);
+        $stageChangedAt = $lead->fresh()->lead_stage_changed_at;
+
+        $payload = array_merge($this->leadData($branch, $project, $sales), [
+            'customer_name' => 'Lead Edit V3 Data Updated',
+            'lead_stage' => 'survey',
+            'expected_updated_at' => app(OptimisticLockService::class)->token($lead),
+        ]);
+        unset($payload['current_status']);
+
+        $this->actingAs($sales)->putJson(route('sales-leads.update', $lead), $payload)
+            ->assertOk()
+            ->assertJsonPath('lead.lead_stage', 'survey');
+        $this->assertSame($stageChangedAt?->toDateTimeString(), $lead->fresh()->lead_stage_changed_at?->toDateTimeString());
+    }
+
+    public function test_br10_create_rejects_unknown_canonical_stage(): void
+    {
+        [$branch, $project, $sales] = $this->salesContext();
+        AppSetting::create([
+            'key' => 'lead_stages_v3',
+            'value' => true,
+            'group' => 'feature_flags',
+        ]);
+
+        $this->actingAs($sales)->postJson(route('sales-leads.store'), $this->leadData($branch, $project, $sales) + [
+            'lead_stage' => 'akad',
+        ])->assertUnprocessable()->assertJsonValidationErrors('lead_stage');
+    }
+
+    public function test_br10_create_keeps_stage_empty_when_flag_is_disabled(): void
+    {
+        [$branch, $project, $sales] = $this->salesContext();
+
+        $this->actingAs($sales)->post(route('sales-leads.store'), $this->leadData($branch, $project, $sales))->assertRedirect();
+
+        $this->assertNull(SalesLead::query()->where('customer_name', 'Lead Test')->sole()->lead_stage);
+    }
+
+    public function test_br10_lead_stage_v3_changelog_is_idempotent_and_reversible(): void
+    {
+        $title = 'Tahap Lead v3 konsisten di Lead Saya';
+        $migration = require database_path('migrations/2026_12_01_092115_add_lead_stage_v3_consistency_changelog.php');
+
+        $migration->up();
+        $migration->up();
+
+        $this->assertSame(1, DB::table('changelogs')->whereNull('version')->where('title', $title)->count());
+
+        $migration->down();
+
+        $this->assertDatabaseMissing('changelogs', ['version' => null, 'title' => $title]);
+    }
+
+    public function test_b_r_duplicate_phone_warning_is_available_in_lead_saya_form(): void
+    {
+        [, , $sales] = $this->salesContext();
+
+        $html = $this->actingAs($sales)
+            ->get(route('sales-agendas.index', ['tab' => 'leads']))
+            ->assertOk()
+            ->getContent();
+
+        $this->assertStringContainsString('x-data="salesDuplicatePhone(', $html);
+        $this->assertStringContainsString('duplicate-phone', $html);
+        $this->assertStringContainsString('id="lead-saya-duplicate-status"', $html);
+    }
+
+    public function test_b_r_required_sales_lead_fields_use_indonesian_browser_message(): void
+    {
+        $script = file_get_contents(resource_path('js/sales-pocketbook.js'));
+
+        $this->assertStringContainsString('Kolom ini wajib diisi.', $script);
+        $this->assertStringContainsString("addEventListener('invalid'", $script);
+    }
+
+    public function test_b_r_sales_uat_fixes_changelog_is_idempotent_and_reversible(): void
+    {
+        $title = 'Perbaikan UAT Buku Saku Sales';
+        $migration = require database_path('migrations/2026_12_01_091552_add_sales_uat_fixes_changelog.php');
+
+        $migration->up();
+        $migration->up();
+
+        $this->assertSame(1, DB::table('changelogs')->whereNull('version')->where('title', $title)->count());
+
+        $migration->down();
+
+        $this->assertDatabaseMissing('changelogs', ['version' => null, 'title' => $title]);
     }
 
     public function test_lead_saya_form_disables_both_submit_buttons_while_saving(): void

@@ -8,6 +8,7 @@ use App\Models\LeadMaster;
 use App\Models\SalesCoordinatorSales;
 use App\Models\SalesLead;
 use App\Models\User;
+use App\Support\FeatureFlag;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -16,6 +17,9 @@ class AdminBranchSalesMonitoringService
     public function __construct(
         private readonly OrganizationScopeService $organizationScope,
         private readonly WorkspaceAccessService $workspaceAccess,
+        private readonly SalesMonitoringProjectionService $projection,
+        private readonly LeadAttentionService $leadAttention,
+        private readonly SalesLeadSearchService $leadSearch,
     ) {}
 
     public function resolve(User $actor, array $filters): array
@@ -56,15 +60,16 @@ class AdminBranchSalesMonitoringService
             ])
             ->orderByDesc('lead_date')->orderByDesc('id')
             ->paginate(20, ['*'], 'lead_page')->withQueryString();
-        $leads->getCollection()->each(function (SalesLead $lead) {
-            $lead->setAttribute('latest_activity_status', $lead->latestStatusHistory?->status ?? $lead->current_status);
-            $lead->setAttribute('latest_activity_at', $lead->latestStatusHistory?->changed_at ?? $lead->current_status_changed_at ?? $lead->updated_at);
-        });
-
         $agendas = $this->agendaQuery($scope, $period, $salesIds, $filters, $projectId)
-            ->with(['owner:id,name', 'salesProject:id,project_name', 'evidence'])
+            ->with(['owner:id,name', 'salesProject:id,project_name', 'evidence', 'revisions.actor:id,name'])
             ->orderByDesc('scheduled_date')->orderByDesc('id')
             ->paginate(20, ['*'], 'agenda_page')->withQueryString();
+
+        $leads->getCollection()->each(function (SalesLead $lead): void {
+            $lead->setAttribute('latest_activity_status', $lead->latestStatusHistory?->status ?? $lead->current_status);
+        });
+        $leads->setCollection($this->projection->projectCollection($actor, 'lead', $leads->getCollection(), 'sales_user_id'));
+        $agendas->setCollection($this->projection->projectCollection($actor, 'agenda', $agendas->getCollection(), 'owner_user_id'));
 
         return [
             'tab' => $filters['tab'] ?? 'leads',
@@ -78,7 +83,10 @@ class AdminBranchSalesMonitoringService
             'coordinatorNamesBySalesId' => $team['coordinator_names_by_sales_id'],
             'sourceOptions' => $this->distinctLeadOptions($scope, 'source'),
             'platformOptions' => $this->distinctLeadOptions($scope, 'platform'),
-            'statusOptions' => collect(SalesLeadStatus::cases())->map(fn ($status) => $status->value)->all(),
+            'stageV3Enabled' => FeatureFlag::enabledForBranch('lead_stages_v3', $scope['branch_id']),
+            'statusOptions' => FeatureFlag::enabledForBranch('lead_stages_v3', $scope['branch_id'])
+                ? array_keys(SalesLead::STAGE_V3_LABELS)
+                : collect(SalesLeadStatus::cases())->map(fn ($status) => $status->value)->all(),
             'agendaCategoryOptions' => ContentItem::SALES_ACTIVITY_CATEGORIES,
             'agendaStatusOptions' => ContentItem::STATUSES['agenda'],
             'leads' => $leads,
@@ -103,7 +111,7 @@ class AdminBranchSalesMonitoringService
                 $this->workspaceAccess->accessibleProjectIds($actor),
                 LeadMaster::query()->where('branch_id', $actor->branch_id)->where('is_active', true)->pluck('id')->map(fn ($id) => (int) $id)->all(),
             )),
-            'user_ids' => $this->organizationScope->visibleUserIds($actor, 'sales_pocketbook', 'view'),
+            'user_ids' => $this->organizationScope->visibleUserIds($actor, 'sales_pocketbook', 'view', 'sales_leads'),
         ];
     }
 
@@ -143,12 +151,26 @@ class AdminBranchSalesMonitoringService
 
     private function leadQuery(array $scope, array $period, array $salesIds, array $filters, ?int $projectId): Builder
     {
-        return SalesLead::query()->where('branch_id', $scope['branch_id'])->whereIn('project_id', $scope['project_ids'])->whereIn('sales_user_id', $salesIds)
+        $includeGugur = ($filters['status'] ?? null) === 'gugur';
+
+        return $this->leadSearch->apply($this->leadAttention->decorate(SalesLead::query()->when(! $includeGugur, fn (Builder $query) => $query->activeForLeadViews()))->where('branch_id', $scope['branch_id'])->whereIn('project_id', $scope['project_ids'])->whereIn('sales_user_id', $salesIds), $filters['q'] ?? null)
             ->whereDate('lead_date', '>=', $period['from']->toDateString())->whereDate('lead_date', '<=', $period['to']->toDateString())
             ->when($projectId, fn (Builder $query) => $query->where('project_id', $projectId))
             ->when(filled($filters['source'] ?? null), fn (Builder $query) => $query->whereEffectiveSource($filters['source']))
             ->when(filled($filters['platform'] ?? null), fn (Builder $query) => $query->where('platform', $filters['platform']))
-            ->when(filled($filters['status'] ?? null), fn (Builder $query) => $query->where('current_status', $filters['status']));
+            ->when(filled($filters['status'] ?? null), fn (Builder $query) => FeatureFlag::enabledForBranch('lead_stages_v3', $scope['branch_id'])
+                ? $query->where(function (Builder $stageQuery) use ($filters): void {
+                    $stage = $filters['status'];
+                    $stageQuery->where('lead_stage', $stage);
+                    if ($stage === 'gugur') {
+                        $stageQuery->orWhereNotNull('gugur_at');
+                    }
+                    $legacyColumn = ['survey' => 'surveyed_at', 'tatap_muka' => 'met_at', 'dihubungi' => 'contacted_at', 'utj' => 'utj_at'][$stage] ?? null;
+                    if ($legacyColumn !== null) {
+                        $stageQuery->orWhere(fn (Builder $legacy) => $legacy->whereNull('lead_stage')->whereNotNull($legacyColumn));
+                    }
+                })
+                : $query->where('current_status', $filters['status']));
     }
 
     private function agendaQuery(array $scope, array $period, array $salesIds, array $filters, ?int $projectId): Builder
@@ -163,7 +185,7 @@ class AdminBranchSalesMonitoringService
 
     private function distinctLeadOptions(array $scope, string $column): array
     {
-        return SalesLead::query()->where('branch_id', $scope['branch_id'])->whereIn('project_id', $scope['project_ids'])
+        return SalesLead::query()->activeForLeadViews()->where('branch_id', $scope['branch_id'])->whereIn('project_id', $scope['project_ids'])
             ->whereNotNull($column)->where($column, '<>', '')->distinct()->orderBy($column)->pluck($column)->all();
     }
 }

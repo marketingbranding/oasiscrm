@@ -49,7 +49,13 @@ class BranchAssignmentService
                     continue;
                 }
 
-                $next[$branchId] = [...$values, 'is_current' => true];
+                $next[$branchId] = $this->mergePivotValues(
+                    $existingValues,
+                    $values,
+                    $user,
+                    (int) $branchId,
+                    $primaryBranchId,
+                );
             }
 
             foreach ($existing as $branchId => $values) {
@@ -80,22 +86,54 @@ class BranchAssignmentService
         foreach ($assignments as $key => $value) {
             $branchId = is_array($value) ? (int) ($value['branch_id'] ?? $key) : (int) $value;
             $flags = is_array($value) ? $value : [];
-            $normalized[$branchId] = $this->pivotValues($flags);
+            $normalized[$branchId] = $this->requestedPivotValues($flags);
         }
 
         return array_filter($normalized, fn (array $value, int $key) => $key > 0, ARRAY_FILTER_USE_BOTH);
+    }
+
+    private function requestedPivotValues(array $values): array
+    {
+        $pivot = [];
+        foreach (['membership_role', 'is_current', 'can_view', 'can_edit', 'can_sync', 'can_manage_members'] as $key) {
+            if (array_key_exists($key, $values)) {
+                $pivot[$key] = $key === 'membership_role' ? $values[$key] : (bool) $values[$key];
+            }
+        }
+
+        return $pivot;
     }
 
     private function pivotValues(array $values): array
     {
         return [
             'membership_role' => $values['membership_role'] ?? null,
-            'is_current' => array_key_exists('is_current', $values) ? (bool) $values['is_current'] : true,
+            'is_current' => (bool) ($values['is_current'] ?? true),
             'can_view' => (bool) ($values['can_view'] ?? true),
             'can_edit' => (bool) ($values['can_edit'] ?? false),
             'can_sync' => (bool) ($values['can_sync'] ?? false),
             'can_manage_members' => (bool) ($values['can_manage_members'] ?? false),
         ];
+    }
+
+    /** @param array<string, mixed>|null $existing */
+    private function mergePivotValues(
+        ?array $existing,
+        array $requested,
+        User $user,
+        int $branchId,
+        int $primaryBranchId,
+    ): array {
+        $defaults = [
+            'membership_role' => null,
+            'is_current' => true,
+            'can_view' => true,
+            'can_edit' => $user->isSales() && $branchId === $primaryBranchId,
+            'can_sync' => false,
+            'can_manage_members' => false,
+        ];
+
+        return [...$defaults, ...($existing ?? []), ...$requested, 'is_current' => true];
     }
 
     /** @param array<string, mixed> $values */

@@ -24,6 +24,12 @@ export default function registerSalesPocketbook(Alpine) {
         platform: String(initial.platform || ''),
         campaignName: String(initial.campaignName || ''),
         promo: String(initial.promo || ''),
+        v3AllBranches: Boolean(initial.v3AllBranches),
+        v3Branches: (initial.v3Branches || []).map(String),
+
+        v3Enabled() {
+            return this.v3AllBranches || this.v3Branches.includes(this.branch);
+        },
 
         init() {
             if (this.optionsEndpoint && this.branch) this.loadSheetOptions();
@@ -102,6 +108,14 @@ export default function registerSalesPocketbook(Alpine) {
 
     Alpine.data('salesLeadSubmit', () => ({
         submitting: false,
+
+        init() {
+            this.$root.querySelectorAll('[required]').forEach((field) => {
+                field.addEventListener('invalid', () => field.setCustomValidity(field.value ? '' : 'Kolom ini wajib diisi.'));
+                field.addEventListener('input', () => field.setCustomValidity(''));
+                field.addEventListener('change', () => field.setCustomValidity(''));
+            });
+        },
 
         beginSubmit(event) {
             if (this.submitting) {

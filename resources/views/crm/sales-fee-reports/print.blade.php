@@ -51,7 +51,7 @@
     </section>
     <section class="summary-section" aria-labelledby="summary-title">
         <h2 id="summary-title">RINGKASAN</h2>
-        <dl class="kpis">@foreach(['total_agenda' => 'Total Agenda', 'agenda_done' => 'Agenda Selesai', 'total_lead' => 'Total Lead', 'face_to_face' => 'Tatap Muka', 'site_visit' => 'Cek Lokasi', 'utj' => 'UTJ'] as $key => $label)<div class="kpi"><dt>{{ $label }}</dt><dd>{{ $metrics[$key] }}</dd></div>@endforeach</dl>
+        <dl class="kpis">@foreach(['total_agenda' => 'Total Agenda', 'agenda_done' => 'Agenda Selesai', 'total_lead' => 'Total Lead', 'face_to_face' => 'Tatap Muka', 'site_visit' => ($stageV3Enabled ? 'Survey' : 'Cek Lokasi'), 'utj' => 'UTJ'] as $key => $label)<div class="kpi"><dt>{{ $label }}</dt><dd>{{ $metrics[$key] }}</dd></div>@endforeach</dl>
     </section>
     <section aria-labelledby="agenda-title">
         <h2 id="agenda-title">DETAIL AGENDA</h2>
@@ -62,7 +62,7 @@
     <section aria-labelledby="lead-title">
         <h2 id="lead-title">DETAIL LEAD</h2>
         <table><thead><tr><th>Tanggal</th><th>Konsumen</th><th>Sumber</th><th>Kanal / Aktivitas</th><th>Status</th></tr></thead><tbody>
-            @forelse($leads as $lead)<tr><td>{{ $lead->lead_date?->format('d/m/Y') ?? '-' }}</td><td>{{ $lead->customer_name }}</td><td>{{ $lead->effective_source ?: '-' }}</td><td class="channel-activity">{{ collect([$lead->platform, $lead->campaign_name])->filter(fn ($value) => filled($value))->join(' / ') ?: '-' }}</td><td>{{ $lead->current_status?->label() ?? '-' }}</td></tr>@empty<tr><td colspan="5" class="empty">Belum ada lead pada periode ini.</td></tr>@endforelse
+            @forelse($leads as $lead)<tr><td>{{ $lead->lead_date?->format('d/m/Y') ?? '-' }}</td><td>{{ $lead->customer_name }}</td><td>{{ $lead->effective_source ?: '-' }}</td><td class="channel-activity">{{ collect([$lead->platform, $lead->campaign_name])->filter(fn ($value) => filled($value))->join(' / ') ?: '-' }}</td><td>{{ $stageV3Enabled ? $lead->stageV3Label() : ($lead->current_status?->label() ?? '-') }}</td></tr>@empty<tr><td colspan="5" class="empty">Belum ada lead pada periode ini.</td></tr>@endforelse
         </tbody></table>
     </section>
 </main>

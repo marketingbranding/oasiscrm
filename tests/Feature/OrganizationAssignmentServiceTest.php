@@ -38,6 +38,86 @@ class OrganizationAssignmentServiceTest extends TestCase
         $this->assertDatabaseHas('activity_log', ['subject_id' => $user->id, 'event' => 'branch_assignments_changed']);
     }
 
+    public function test_branch_assignment_preserves_existing_flags_when_assignment_uses_plain_ids(): void
+    {
+        $branch = $this->branch('SLO');
+        $user = $this->user('manager', $branch);
+        $user->branches()->updateExistingPivot($branch->id, [
+            'membership_role' => 'primary',
+            'can_view' => false,
+            'can_edit' => true,
+            'can_sync' => true,
+            'can_manage_members' => true,
+        ]);
+
+        app(BranchAssignmentService::class)->assign($user, [$branch->id], $branch->id);
+
+        $membership = $user->fresh()->branches()->whereKey($branch->id)->firstOrFail()->pivot;
+        $this->assertSame('primary', $membership->membership_role);
+        $this->assertFalse((bool) $membership->can_view);
+        $this->assertTrue((bool) $membership->can_edit);
+        $this->assertTrue((bool) $membership->can_sync);
+        $this->assertTrue((bool) $membership->can_manage_members);
+    }
+
+    public function test_new_primary_sales_membership_defaults_to_editable(): void
+    {
+        $branch = $this->branch('SLO');
+        $user = User::factory()->create([
+            'role_id' => Role::where('slug', 'sales')->firstOrFail()->id,
+            'branch_id' => null,
+        ]);
+
+        app(BranchAssignmentService::class)->assign($user, [$branch->id], $branch->id);
+
+        $membership = $user->fresh()->branches()->whereKey($branch->id)->firstOrFail()->pivot;
+        $this->assertTrue((bool) $membership->can_view);
+        $this->assertTrue((bool) $membership->can_edit);
+        $this->assertFalse((bool) $membership->can_sync);
+        $this->assertFalse((bool) $membership->can_manage_members);
+    }
+
+    public function test_explicit_false_flag_overrides_existing_membership_flag(): void
+    {
+        $branch = $this->branch('SLO');
+        $user = $this->user('sales', $branch);
+        $user->branches()->updateExistingPivot($branch->id, ['can_edit' => true, 'can_sync' => true]);
+
+        app(BranchAssignmentService::class)->assign($user, [
+            $branch->id => ['can_edit' => false],
+        ], $branch->id);
+
+        $membership = $user->fresh()->branches()->whereKey($branch->id)->firstOrFail()->pivot;
+        $this->assertFalse((bool) $membership->can_edit);
+        $this->assertTrue((bool) $membership->can_sync);
+    }
+
+    public function test_transfer_keeps_existing_historical_membership_read_only(): void
+    {
+        $oldBranch = $this->branch('OLD');
+        $newBranch = $this->branch('NEW');
+        $user = $this->user('sales', $oldBranch);
+        $user->branches()->attach($newBranch->id, [
+            'is_current' => true,
+            'can_view' => true,
+            'can_edit' => true,
+            'can_sync' => true,
+            'can_manage_members' => true,
+        ]);
+        $superadmin = User::factory()->create([
+            'role_id' => Role::where('slug', 'superadmin')->firstOrFail()->id,
+            'branch_id' => null,
+        ]);
+
+        app(BranchAssignmentService::class)->assign($user, [$newBranch->id], $newBranch->id, $superadmin);
+
+        $historical = $user->fresh()->branches()->whereKey($oldBranch->id)->firstOrFail()->pivot;
+        $this->assertFalse((bool) $historical->is_current);
+        $this->assertFalse((bool) $historical->can_edit);
+        $this->assertFalse((bool) $historical->can_sync);
+        $this->assertFalse((bool) $historical->can_manage_members);
+    }
+
     public function test_branch_assignment_rejects_inactive_branch_and_keeps_existing_inactive_membership(): void
     {
         $active = $this->branch('SLO');

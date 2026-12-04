@@ -1946,11 +1946,22 @@ body.sales-personal-page .crm-feedback-bubble {
 .sales-lead-activity dd span { color: var(--oasis-text-muted); }
 .sales-lead-progress { min-width: 0; grid-column: 1 / -1; border-top: var(--oasis-border-width-standard) solid var(--oasis-border-subtle); padding-top: var(--oasis-space-3); }
 .sales-lead-stage-controls { display: grid; min-width: 0; grid-template-columns: repeat(6, minmax(7rem, 1fr)); gap: var(--oasis-space-2); margin-top: var(--oasis-space-2); }
+.sales-lead-stage-controls--progress { grid-template-columns: repeat(5, minmax(0, 1fr)); margin-top: 12px; }
 .sales-lead-stage-step { display: grid; min-width: 0; align-content: start; gap: var(--oasis-space-1); }
-.sales-lead-stage-step .stage-button { display: grid; min-height: var(--oasis-control-height); width: 100%; align-content: center; gap: 2px; border: var(--oasis-border-width-standard) solid var(--oasis-border-strong); padding: var(--oasis-space-2); text-align: left; white-space: normal; }
-.sales-lead-stage-step .stage-button span { color: var(--oasis-text-muted); font-size: 9px; text-transform: uppercase; }
-.sales-lead-stage-step .stage-button strong { font-size: var(--oasis-type-caption-size); }
-.sales-lead-stage-step .stage-button.done { border-color: var(--oasis-success); background: color-mix(in srgb, var(--oasis-success) 14%, white); }
+.sales-lead-stage-step .stage-button,
+.sales-lead-stage-controls--progress .stage-button,
+.sales-lead-stage-placeholder { display: grid; min-width: 0; min-height: var(--oasis-control-height); width: 100%; align-content: center; gap: 2px; border: var(--oasis-border-width-standard) solid var(--oasis-border-strong); padding: var(--oasis-space-2); text-align: left; white-space: normal; }
+.sales-lead-stage-step .stage-button span,
+.sales-lead-stage-controls--progress span,
+.sales-lead-stage-placeholder span { color: var(--oasis-text-muted); font-size: 9px; text-transform: uppercase; }
+.sales-lead-stage-step .stage-button strong,
+.sales-lead-stage-controls--progress strong,
+.sales-lead-stage-placeholder strong { font-size: var(--oasis-type-caption-size); overflow-wrap: anywhere; }
+.sales-lead-stage-step .stage-button.done,
+.sales-lead-stage-controls--progress .stage-button.done,
+.sales-lead-stage-placeholder.is-current { border-color: var(--oasis-success); background: color-mix(in srgb, var(--oasis-success) 14%, white); }
+.sales-lead-stage-controls--progress .stage-button { cursor: pointer; }
+.sales-lead-stage-controls--progress .stage-button:focus-visible { outline: 3px solid var(--oasis-accent-sales); outline-offset: 2px; }
 .sales-lead-stage-reverse { min-height: 2rem; color: var(--oasis-danger); font: 700 9px/1.25 var(--oasis-font-controls); text-align: left; text-decoration: underline; text-underline-offset: 2px; }
 .sales-lead-actions { display: flex; min-width: 0; grid-column: 1 / -1; flex-wrap: wrap; justify-content: flex-end; gap: var(--oasis-space-2); }
 
@@ -1971,7 +1982,10 @@ body.sales-personal-page .crm-feedback-bubble {
     .sales-lead-item { gap: var(--oasis-space-4); padding: var(--oasis-space-3); }
     .sales-lead-identity { align-items: stretch; flex-direction: column; }
     .sales-lead-identity .crm-status-badge { align-self: flex-start; }
+    .sales-lead-stage-controls--progress { grid-template-columns: repeat(5, minmax(0, 1fr)); }
     .sales-lead-stage-step .stage-button,
+    .sales-lead-stage-controls--progress .stage-button,
+    .sales-lead-stage-placeholder,
     .sales-lead-stage-reverse { min-height: 44px; }
     .sales-lead-actions { display: grid; }
 }

@@ -78,7 +78,9 @@ class SalesLeadSiteVisitResultsTest extends TestCase
 
         $this->actingAs($sales)->get(route('sales-leads.show', $lead))
             ->assertOk()
+            ->assertSee('sales-lead-stage-controls--progress', false)
             ->assertSee('data-stage="dihubungi"', false)
+            ->assertDontSee('sales-lead-stage-step', false)
             ->assertSee('Ubah tahap ke <strong x-text="stageEdit.label"></strong>?', false);
 
         $this->actingAs($sales)->patchJson(route('sales-leads.stage.update', $lead), [
@@ -87,6 +89,35 @@ class SalesLeadSiteVisitResultsTest extends TestCase
             'expected_updated_at' => $lead->fresh()->updated_at->toISOString(),
             'operation_uuid' => (string) Str::uuid(),
         ])->assertOk()->assertJsonPath('lead_stage', 'dihubungi');
+    }
+
+    public function test_br14_utj_lead_detail_keeps_stage_controls_terminal(): void
+    {
+        [$sales, $lead] = $this->context();
+        $this->enableLeadStagesV3();
+        $lead->update(['lead_stage' => 'utj']);
+
+        $this->actingAs($sales)->get(route('sales-leads.show', $lead))
+            ->assertOk()
+            ->assertDontSee('sales-lead-stage-controls--progress', false)
+            ->assertSeeText('UTJ');
+    }
+
+    public function test_br14_v3_viewer_without_stage_permission_sees_static_progress_only(): void
+    {
+        [$sales, $lead] = $this->context();
+        $this->enableLeadStagesV3();
+        $lead->update(['lead_stage' => 'lead_baru']);
+        $viewer = $this->user('supervisor', $lead->branch);
+        $coordinator = $this->user('sales_coordinator', $lead->branch);
+        SalesCoordinatorSales::create(['coordinator_user_id' => $coordinator->id, 'sales_user_id' => $sales->id, 'is_active' => true]);
+        $coordinator->update(['supervisor_user_id' => $viewer->id]);
+        $viewer->assignedProjects()->attach($lead->project_id, ['is_primary' => true, 'is_active' => true]);
+
+        $this->actingAs($viewer)->get(route('sales-leads.show', $lead))
+            ->assertOk()
+            ->assertDontSee('sales-lead-stage-controls--progress', false)
+            ->assertSeeText('PROGRES LEAD');
     }
 
     public function test_br14_lead_detail_stage_control_is_visible_to_coordinator_only_for_current_team(): void
@@ -102,6 +133,7 @@ class SalesLeadSiteVisitResultsTest extends TestCase
 
         $this->actingAs($coordinator)->get(route('sales-leads.show', $lead))
             ->assertOk()
+            ->assertSee('sales-lead-stage-controls--progress', false)
             ->assertSee('data-stage="dihubungi"', false);
         $this->actingAs($coordinator)->patchJson(route('sales-leads.stage.update', $lead), [
             'stage' => 'dihubungi',

@@ -15,6 +15,7 @@ export default function registerSalesLeadDetailStage(Alpine) {
         stageValidationError: '',
         stageTrigger: null,
         stageEdit: {},
+        stageOperation: null,
         stageBodyScrollLocked: false,
 
         stage(event) {
@@ -32,6 +33,7 @@ export default function registerSalesLeadDetailStage(Alpine) {
                 reason: '',
                 confirmed: false,
             };
+            this.stageOperation = null;
             this.stageValidationError = '';
             this.stageModalOpen = true;
             this.$salesBodyScroll.lock('sales-lead-detail-stage-dialog');
@@ -66,8 +68,35 @@ export default function registerSalesLeadDetailStage(Alpine) {
 
         async saveStage() {
             const { button, controls, reverse, correction } = this.stageEdit;
-            this.stageSaving = true;
+            const needsConfirmation = reverse || correction;
+            const reason = needsConfirmation ? this.stageEdit.reason.trim() : null;
             this.stageValidationError = '';
+
+            if (this.stageSaving) return;
+            if (needsConfirmation && !reason) {
+                this.stageValidationError = 'Alasan perubahan wajib diisi.';
+                this.$nextTick(() => this.$refs.stageError?.focus());
+                return;
+            }
+            if (needsConfirmation && !this.stageEdit.confirmed) {
+                this.stageValidationError = 'Konfirmasi perubahan tahap wajib dicentang.';
+                this.$nextTick(() => this.$refs.stageError?.focus());
+                return;
+            }
+
+            const payload = {
+                stage: button.dataset.stage,
+                action: needsConfirmation ? 'reverse' : 'set',
+                reason,
+                reversal_confirmed: needsConfirmation ? 1 : null,
+                expected_updated_at: controls.dataset.token,
+            };
+            const signature = JSON.stringify(payload);
+            if (this.stageOperation?.signature !== signature) {
+                this.stageOperation = { signature, payload: { ...payload, operation_uuid: makeOperationUuid() } };
+            }
+            const requestPayload = this.stageOperation.payload;
+            this.stageSaving = true;
 
             try {
                 const response = await fetch(button.dataset.url, {
@@ -77,14 +106,7 @@ export default function registerSalesLeadDetailStage(Alpine) {
                         Accept: 'application/json',
                         'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || '',
                     },
-                    body: JSON.stringify({
-                        stage: button.dataset.stage,
-                        action: reverse || correction ? 'reverse' : 'set',
-                        reason: reverse || correction ? this.stageEdit.reason : null,
-                        reversal_confirmed: reverse || correction ? 1 : null,
-                        expected_updated_at: controls.dataset.token,
-                        operation_uuid: makeOperationUuid(),
-                    }),
+                    body: JSON.stringify(requestPayload),
                 });
                 const data = await response.json().catch(() => ({}));
 

@@ -64,41 +64,67 @@
 
     <section class="sales-lead-detail-progress" aria-label="Progres lead" data-current-step="{{ $currentStep }}">
         <div class="sales-lead-detail-progress-label"><strong>PROGRES LEAD</strong><span>LANGKAH {{ $currentStep }} DARI 5</span></div>
-        <ol>
-            @foreach($stageV3 ? ['Lead Baru', 'Dihubungi', 'Tatap Muka', 'Survey', 'UTJ'] : ['No Respon', 'Diskusi', 'Cek Lokasi', 'Cek SLIK', 'Akad'] as $index => $stepLabel)
-                <li class="{{ $currentStep >= $index + 1 ? 'is-active' : '' }}" aria-label="{{ $stepLabel }}{{ $currentStep === $index + 1 ? ', saat ini' : '' }}"></li>
-            @endforeach
-        </ol>
-        <div class="sales-lead-detail-progress-steps">@foreach($stageV3 ? ['Lead Baru', 'Dihubungi', 'Tatap Muka', 'Survey', 'UTJ'] : ['No Respon', 'Diskusi', 'Cek Lokasi', 'Cek SLIK', 'Akad'] as $stepLabel)<span>{{ $stepLabel }}</span>@endforeach</div>
         @if($stageV3)
             @can('updateStageV3', $lead)
-                <div x-data="salesLeadDetailStage()" class="mt-4" data-lead-stage-detail>
-                    @include('crm.sales-pocketbook._stage-controls', ['lead' => $lead, 'leadDetail' => true])
-                    <div x-show="stageModalOpen" x-cloak class="sales-pocketbook-dialog-backdrop" @keydown.escape.window="closeStageModal()">
-                        <div x-ref="stageDialog" role="dialog" aria-modal="true" aria-labelledby="lead-detail-stage-dialog-title" class="sales-pocketbook-dialog sales-pocketbook-dialog--stage" :aria-busy="stageSaving" @click.outside="closeStageModal()" @keydown.tab="trapFocus($event, $refs.stageDialog)">
-                            <div class="sales-pocketbook-dialog-header">
-                                <div><h2 id="lead-detail-stage-dialog-title" x-text="stageEdit.correction ? 'Koreksi Data' : 'Ubah tahap'" ></h2><p>Konfirmasi perubahan tahap lead.</p></div>
-                                <button type="button" class="sales-pocketbook-dialog-close" aria-label="Tutup dialog tahapan lead" @click="closeStageModal()">&times;</button>
-                            </div>
-                            <div x-ref="stageError" x-show="stageValidationError" x-text="stageValidationError" class="sales-pocketbook-dialog-error" role="alert" tabindex="-1"></div>
-                            <form x-ref="stageForm" data-conflict-form @submit.prevent="saveStage()">
-                                <p class="mb-3 text-sm"><strong x-text="stageEdit.label"></strong></p>
-                                <p x-show="!stageEdit.correction && !stageEdit.reverse" class="mb-3 text-sm">Ubah tahap ke <strong x-text="stageEdit.label"></strong>?</p>
-                                <template x-if="stageEdit.correction || stageEdit.reverse">
-                                    <x-crm.field label="Alasan perubahan" for="lead-detail-stage-reason" required hint="Perubahan mundur tahap dicatat untuk audit."><textarea id="lead-detail-stage-reason" class="sales-input" rows="3" x-model="stageEdit.reason" required></textarea></x-crm.field>
-                                </template>
-                                <template x-if="stageEdit.correction || stageEdit.reverse">
-                                    <label class="sales-pocketbook-dialog-confirm sales-pocketbook-dialog-confirm--danger"><input type="checkbox" x-model="stageEdit.confirmed"> <span>Konfirmasi perubahan tahap ini.</span></label>
-                                </template>
-                                <div class="sales-pocketbook-dialog-actions">
-                                    <x-crm.button type="submit" variant="primary" accent="sales" x-bind:disabled="stageSaving || ((stageEdit.correction || stageEdit.reverse) && !stageEdit.confirmed)"><span x-text="stageSaving ? 'Menyimpan...' : 'Simpan'"></span></x-crm.button>
-                                    <x-crm.button type="button" variant="secondary" @click="closeStageModal()">Batal</x-crm.button>
-                                </div>
-                            </form>
+                <div x-data="salesLeadDetailStage()" data-lead-stage-detail>
+                <div class="sales-lead-stage-controls sales-lead-stage-controls--progress" data-token="{{ app(\App\Services\OptimisticLockService::class)->token($lead) }}" role="group" aria-label="Pilih tahap lead">
+                    @foreach(array_slice(\App\Models\SalesLead::STAGE_V3_ORDER, 0, 5) as $stage)
+                        @php
+                            $label = \App\Models\SalesLead::STAGE_V3_LABELS[$stage];
+                            $currentStage = $lead->resolveStageV3();
+                            $isCorrection = array_search($currentStage, \App\Models\SalesLead::STAGE_V3_ORDER, true) > array_search($stage, \App\Models\SalesLead::STAGE_V3_ORDER, true);
+                            $isCurrent = $currentStage === $stage;
+                            $isTerminal = in_array($currentStage, ['utj', 'gugur'], true);
+                        @endphp
+                        @if($stage !== 'gugur' && ! $isTerminal)
+                            <button type="button" class="stage-button {{ array_search($currentStage, \App\Models\SalesLead::STAGE_V3_ORDER, true) >= array_search($stage, \App\Models\SalesLead::STAGE_V3_ORDER, true) ? 'done' : '' }} {{ $isCurrent ? 'is-current' : '' }}" data-url="{{ route('sales-leads.stage.update', $lead) }}" data-stage="{{ $stage }}" data-label="{{ $label }}" data-correction="{{ $isCorrection ? '1' : '0' }}" @click="stage($event)" aria-label="{{ $isCurrent ? 'Tahap saat ini '.$label : ($isCorrection ? 'Koreksi Data ke '.$label : 'Catat tahap '.$label) }}">
+                                <span>{{ $isCurrent ? 'Saat ini' : ($isCorrection ? 'Koreksi Data' : 'Catat') }}</span><strong>{{ $label }}</strong>
+                            </button>
+                        @else
+                            <span class="sales-lead-stage-placeholder {{ $isCurrent ? 'is-current' : '' }}" aria-label="{{ $label }}{{ $isCurrent ? ', saat ini' : '' }}"><span>{{ $isCurrent ? 'Saat ini' : 'Tahap' }}</span><strong>{{ $label }}</strong></span>
+                        @endif
+                    @endforeach
+                </div>
+                <div x-show="stageModalOpen" x-cloak class="sales-pocketbook-dialog-backdrop" @keydown.escape.window="closeStageModal()">
+                    <div x-ref="stageDialog" role="dialog" aria-modal="true" aria-labelledby="lead-detail-stage-dialog-title" aria-describedby="lead-detail-stage-dialog-description" class="sales-pocketbook-dialog sales-pocketbook-dialog--stage" :aria-busy="stageSaving" @click.outside="closeStageModal()" @keydown.tab="trapFocus($event, $refs.stageDialog)">
+                        <div class="sales-pocketbook-dialog-header">
+                            <div><h2 id="lead-detail-stage-dialog-title" x-text="stageEdit.correction ? 'Koreksi Data' : 'Ubah tahap'" ></h2><p id="lead-detail-stage-dialog-description">Konfirmasi perubahan tahap lead.</p></div>
+                            <button type="button" class="sales-pocketbook-dialog-close" aria-label="Tutup dialog tahapan lead" @click="closeStageModal()">&times;</button>
                         </div>
+                        <div x-ref="stageError" x-show="stageValidationError" x-text="stageValidationError" class="sales-pocketbook-dialog-error" role="alert" tabindex="-1"></div>
+                        <form x-ref="stageForm" data-conflict-form @submit.prevent="saveStage()">
+                            <p class="mb-3 text-sm"><strong x-text="stageEdit.label"></strong></p>
+                            <p x-show="!stageEdit.correction && !stageEdit.reverse" class="mb-3 text-sm">Ubah tahap ke <strong x-text="stageEdit.label"></strong>?</p>
+                            <template x-if="stageEdit.correction || stageEdit.reverse">
+                                <x-crm.field label="Alasan perubahan" for="lead-detail-stage-reason" required hint="Perubahan mundur tahap dicatat untuk audit."><textarea id="lead-detail-stage-reason" class="sales-input" rows="3" x-model="stageEdit.reason" required></textarea></x-crm.field>
+                            </template>
+                            <template x-if="stageEdit.correction || stageEdit.reverse">
+                                <label class="sales-pocketbook-dialog-confirm sales-pocketbook-dialog-confirm--danger"><input type="checkbox" x-model="stageEdit.confirmed"> <span>Konfirmasi perubahan tahap ini.</span></label>
+                            </template>
+                            <div class="sales-pocketbook-dialog-actions">
+                                <x-crm.button type="submit" variant="primary" accent="sales" x-bind:disabled="stageSaving || ((stageEdit.correction || stageEdit.reverse) && !stageEdit.confirmed)"><span x-text="stageSaving ? 'Menyimpan...' : 'Simpan'"></span></x-crm.button>
+                                <x-crm.button type="button" variant="secondary" @click="closeStageModal()">Batal</x-crm.button>
+                            </div>
+                        </form>
                     </div>
                 </div>
+            </div>
+            <div class="sales-lead-detail-progress-steps">@foreach(array_slice(\App\Models\SalesLead::STAGE_V3_ORDER, 0, 5) as $stage)<span>{{ \App\Models\SalesLead::STAGE_V3_LABELS[$stage] }}</span>@endforeach</div>
+            @else
+                <ol>
+                    @foreach(['Lead Baru', 'Dihubungi', 'Tatap Muka', 'Survey', 'UTJ'] as $index => $stepLabel)
+                        <li class="{{ $currentStep >= $index + 1 ? 'is-active' : '' }}" aria-label="{{ $stepLabel }}{{ $currentStep === $index + 1 ? ', saat ini' : '' }}"></li>
+                    @endforeach
+                </ol>
+                <div class="sales-lead-detail-progress-steps">@foreach(['Lead Baru', 'Dihubungi', 'Tatap Muka', 'Survey', 'UTJ'] as $stepLabel)<span>{{ $stepLabel }}</span>@endforeach</div>
             @endcan
+        @else
+            <ol>
+                @foreach(['No Respon', 'Diskusi', 'Cek Lokasi', 'Cek SLIK', 'Akad'] as $index => $stepLabel)
+                    <li class="{{ $currentStep >= $index + 1 ? 'is-active' : '' }}" aria-label="{{ $stepLabel }}{{ $currentStep === $index + 1 ? ', saat ini' : '' }}"></li>
+                @endforeach
+            </ol>
+            <div class="sales-lead-detail-progress-steps">@foreach(['No Respon', 'Diskusi', 'Cek Lokasi', 'Cek SLIK', 'Akad'] as $stepLabel)<span>{{ $stepLabel }}</span>@endforeach</div>
         @endif
     </section>
 

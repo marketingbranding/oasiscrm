@@ -42,6 +42,23 @@ class SalesLeadStageAuthorizationTest extends TestCase
         ])->assertForbidden();
     }
 
+    public function test_br14_terminal_gugur_lead_cannot_be_changed_and_has_no_stage_action(): void
+    {
+        [$lead, $sales] = $this->context('gugur');
+        $this->enableFeature();
+
+        $this->actingAs($sales)->get(route('sales-leads.show', $lead))
+            ->assertOk()
+            ->assertDontSee('sales-lead-stage-controls--progress', false)
+            ->assertDontSee('data-stage="survey"', false);
+
+        $this->actingAs($sales)->patchJson(route('sales-leads.stage.update', $lead), [
+            'stage' => 'survey',
+            'action' => 'set',
+            'expected_updated_at' => $lead->updated_at->toISOString(),
+        ])->assertForbidden();
+    }
+
     public function test_br14_supplemental_role_does_not_unlock_sales_after_utj(): void
     {
         [$lead, $sales] = $this->context('utj');

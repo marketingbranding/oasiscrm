@@ -70,6 +70,36 @@
             @endforeach
         </ol>
         <div class="sales-lead-detail-progress-steps">@foreach($stageV3 ? ['Lead Baru', 'Dihubungi', 'Tatap Muka', 'Survey', 'UTJ'] : ['No Respon', 'Diskusi', 'Cek Lokasi', 'Cek SLIK', 'Akad'] as $stepLabel)<span>{{ $stepLabel }}</span>@endforeach</div>
+        @if($stageV3)
+            @can('updateStageV3', $lead)
+                <div x-data="salesLeadDetailStage()" class="mt-4" data-lead-stage-detail>
+                    @include('crm.sales-pocketbook._stage-controls', ['lead' => $lead, 'leadDetail' => true])
+                    <div x-show="stageModalOpen" x-cloak class="sales-pocketbook-dialog-backdrop" @keydown.escape.window="closeStageModal()">
+                        <div x-ref="stageDialog" role="dialog" aria-modal="true" aria-labelledby="lead-detail-stage-dialog-title" class="sales-pocketbook-dialog sales-pocketbook-dialog--stage" :aria-busy="stageSaving" @click.outside="closeStageModal()" @keydown.tab="trapFocus($event, $refs.stageDialog)">
+                            <div class="sales-pocketbook-dialog-header">
+                                <div><h2 id="lead-detail-stage-dialog-title" x-text="stageEdit.correction ? 'Koreksi Data' : 'Ubah tahap'" ></h2><p>Konfirmasi perubahan tahap lead.</p></div>
+                                <button type="button" class="sales-pocketbook-dialog-close" aria-label="Tutup dialog tahapan lead" @click="closeStageModal()">&times;</button>
+                            </div>
+                            <div x-ref="stageError" x-show="stageValidationError" x-text="stageValidationError" class="sales-pocketbook-dialog-error" role="alert" tabindex="-1"></div>
+                            <form x-ref="stageForm" data-conflict-form @submit.prevent="saveStage()">
+                                <p class="mb-3 text-sm"><strong x-text="stageEdit.label"></strong></p>
+                                <p x-show="!stageEdit.correction && !stageEdit.reverse" class="mb-3 text-sm">Ubah tahap ke <strong x-text="stageEdit.label"></strong>?</p>
+                                <template x-if="stageEdit.correction || stageEdit.reverse">
+                                    <x-crm.field label="Alasan perubahan" for="lead-detail-stage-reason" required hint="Perubahan mundur tahap dicatat untuk audit."><textarea id="lead-detail-stage-reason" class="sales-input" rows="3" x-model="stageEdit.reason" required></textarea></x-crm.field>
+                                </template>
+                                <template x-if="stageEdit.correction || stageEdit.reverse">
+                                    <label class="sales-pocketbook-dialog-confirm sales-pocketbook-dialog-confirm--danger"><input type="checkbox" x-model="stageEdit.confirmed"> <span>Konfirmasi perubahan tahap ini.</span></label>
+                                </template>
+                                <div class="sales-pocketbook-dialog-actions">
+                                    <x-crm.button type="submit" variant="primary" accent="sales" x-bind:disabled="stageSaving || ((stageEdit.correction || stageEdit.reverse) && !stageEdit.confirmed)"><span x-text="stageSaving ? 'Menyimpan...' : 'Simpan'"></span></x-crm.button>
+                                    <x-crm.button type="button" variant="secondary" @click="closeStageModal()">Batal</x-crm.button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            @endcan
+        @endif
     </section>
 
     <section class="sales-lead-detail-information" aria-labelledby="sales-lead-transfer-history-title"><h2 id="sales-lead-transfer-history-title">Riwayat alih Lead</h2>@forelse($lead->transfers as $transfer)<p class="mt-2 text-sm">{{ $transfer->created_at?->format('d/m/Y H:i') }} · {{ $transfer->fromSales?->name ?? '-' }} → {{ $transfer->toSales?->name ?? '-' }} · {{ $transfer->reason }}</p>@empty<p class="mt-2 text-sm">Belum ada riwayat alih.</p>@endforelse</section>

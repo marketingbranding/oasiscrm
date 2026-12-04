@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Enums\SalesLeadStatus;
 use App\Models\ActivityLog;
+use App\Models\AppSetting;
 use App\Models\Branch;
 use App\Models\LeadMaster;
 use App\Models\Role;
@@ -67,6 +68,70 @@ class SalesLeadSiteVisitResultsTest extends TestCase
             ->assertSeeText('Perlu dihubungi')
             ->assertSeeText($lead->customer_name);
         $this->assertNull($lead->fresh()->lead_stage);
+    }
+
+    public function test_br14_lead_detail_stage_control_is_visible_to_owned_sales_and_forwards_stage(): void
+    {
+        [$sales, $lead] = $this->context();
+        $this->enableLeadStagesV3();
+        $lead->update(['lead_stage' => 'lead_baru']);
+
+        $this->actingAs($sales)->get(route('sales-leads.show', $lead))
+            ->assertOk()
+            ->assertSee('data-stage="dihubungi"', false)
+            ->assertSee('Ubah tahap ke <strong x-text="stageEdit.label"></strong>?', false);
+
+        $this->actingAs($sales)->patchJson(route('sales-leads.stage.update', $lead), [
+            'stage' => 'dihubungi',
+            'action' => 'set',
+            'expected_updated_at' => $lead->fresh()->updated_at->toISOString(),
+            'operation_uuid' => (string) Str::uuid(),
+        ])->assertOk()->assertJsonPath('lead_stage', 'dihubungi');
+    }
+
+    public function test_br14_lead_detail_stage_control_is_visible_to_coordinator_only_for_current_team(): void
+    {
+        [$sales, $lead, $project] = $this->context();
+        $this->enableLeadStagesV3();
+        $lead->update(['lead_stage' => 'lead_baru']);
+        $coordinator = $this->user('sales_coordinator', $lead->branch);
+        $coordinator->assignedProjects()->attach($project, ['is_primary' => true, 'is_active' => true]);
+        SalesCoordinatorSales::create(['coordinator_user_id' => $coordinator->id, 'sales_user_id' => $sales->id, 'is_active' => true]);
+        $outsideCoordinator = $this->user('sales_coordinator', $lead->branch);
+        $outsideCoordinator->assignedProjects()->attach($project, ['is_primary' => true, 'is_active' => true]);
+
+        $this->actingAs($coordinator)->get(route('sales-leads.show', $lead))
+            ->assertOk()
+            ->assertSee('data-stage="dihubungi"', false);
+        $this->actingAs($coordinator)->patchJson(route('sales-leads.stage.update', $lead), [
+            'stage' => 'dihubungi',
+            'action' => 'set',
+            'expected_updated_at' => $lead->fresh()->updated_at->toISOString(),
+            'operation_uuid' => (string) Str::uuid(),
+        ])->assertOk()->assertJsonPath('lead_stage', 'dihubungi');
+        $this->actingAs($outsideCoordinator)->get(route('sales-leads.show', $lead))
+            ->assertForbidden();
+        $this->actingAs($outsideCoordinator)->patchJson(route('sales-leads.stage.update', $lead), [
+            'stage' => 'survey',
+            'action' => 'set',
+            'expected_updated_at' => $lead->fresh()->updated_at->toISOString(),
+            'operation_uuid' => (string) Str::uuid(),
+        ])->assertForbidden();
+    }
+
+    public function test_br10_reverse_stage_without_reason_is_rejected_from_lead_detail_contract(): void
+    {
+        [$sales, $lead] = $this->context();
+        $this->enableLeadStagesV3();
+        $lead->update(['lead_stage' => 'survey']);
+
+        $this->actingAs($sales)->patchJson(route('sales-leads.stage.update', $lead), [
+            'stage' => 'dihubungi',
+            'action' => 'reverse',
+            'reversal_confirmed' => true,
+            'expected_updated_at' => $lead->fresh()->updated_at->toISOString(),
+            'operation_uuid' => (string) Str::uuid(),
+        ])->assertUnprocessable()->assertJsonValidationErrors('reason');
     }
 
     public function test_lead_detail_maps_lifecycle_statuses_to_the_five_reference_steps(): void
@@ -359,6 +424,11 @@ class SalesLeadSiteVisitResultsTest extends TestCase
         $this->assertSame(['sales_lead_site_visit_created', 'sales_lead_site_visit_updated'], $logs->pluck('event')->all());
         $this->assertFalse($logs->contains(fn (ActivityLog $log) => array_key_exists('notes', $log->properties) || str_contains($log->description, 'Catatan')));
         $this->assertSame($userBefore, $sales->fresh()->getAttributes());
+    }
+
+    private function enableLeadStagesV3(): void
+    {
+        AppSetting::create(['key' => 'lead_stages_v3', 'value' => true, 'group' => 'feature_flags']);
     }
 
     private function context(): array

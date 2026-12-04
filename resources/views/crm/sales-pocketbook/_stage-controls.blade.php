@@ -2,7 +2,7 @@
 <div class="sales-lead-stage-controls" data-lead-id="{{ $lead->id }}" data-token="{{ app(\App\Services\OptimisticLockService::class)->token($lead) }}">
     @if($stageV3)
         @foreach(\App\Models\SalesLead::STAGE_V3_LABELS as $stage => $label)
-            @if($stage !== 'gugur')
+            @if($stage !== 'gugur' && (!($leadDetail ?? false) || $stage !== 'utj'))
                 @php($currentStage = $lead->resolveStageV3())
                 <div class="sales-lead-stage-step">
                     @php($isCorrection = array_search($currentStage, \App\Models\SalesLead::STAGE_V3_ORDER, true) > array_search($stage, \App\Models\SalesLead::STAGE_V3_ORDER, true))

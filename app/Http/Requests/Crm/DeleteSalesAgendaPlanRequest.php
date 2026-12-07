@@ -38,6 +38,8 @@ class DeleteSalesAgendaPlanRequest extends FormRequest
 
     private function requiresCancellationReason(ContentItem $agenda): bool
     {
-        return filled($agenda->activity_result) || $agenda->hasActiveEvidence();
+        return $agenda->status === 'done'
+            || filled($agenda->activity_result)
+            || $agenda->hasActiveEvidence();
     }
 }

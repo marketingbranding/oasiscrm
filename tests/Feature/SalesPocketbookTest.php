@@ -145,6 +145,49 @@ class SalesPocketbookTest extends TestCase
         $this->assertSame('site_visit', $lead->current_status->value);
     }
 
+    /** BR-04: Lead update without required acquisition metadata returns 422. */
+    public function test_br04_lead_update_requires_all_acquisition_metadata(): void
+    {
+        [$branch, $project, $sales] = $this->salesContext();
+        $lead = $this->lead($sales, $project, 'Lead Metadata Wajib');
+        $payload = array_merge($this->leadData($branch, $project, $sales), [
+            'customer_name' => $lead->customer_name,
+            'expected_updated_at' => app(OptimisticLockService::class)->token($lead),
+        ]);
+
+        foreach (['source', 'platform', 'campaign_name'] as $field) {
+            $missing = $payload;
+            unset($missing[$field]);
+
+            $this->actingAs($sales)
+                ->putJson(route('sales-leads.update', $lead), $missing)
+                ->assertUnprocessable()
+                ->assertJsonValidationErrors($field);
+        }
+    }
+
+    /** BR-04: Legacy Lead without metadata can be repaired by submitting all required metadata. */
+    public function test_br04_legacy_lead_update_saves_complete_acquisition_metadata(): void
+    {
+        [$branch, $project, $sales] = $this->salesContext();
+        $lead = $this->lead($sales, $project, 'Lead Metadata Lama');
+        $payload = array_merge($this->leadData($branch, $project, $sales), [
+            'customer_name' => $lead->customer_name,
+            'source' => 'Referral',
+            'platform' => 'WhatsApp',
+            'campaign_name' => 'Follow Up Data Lama',
+            'expected_updated_at' => app(OptimisticLockService::class)->token($lead),
+        ]);
+
+        $this->actingAs($sales)
+            ->putJson(route('sales-leads.update', $lead), $payload)
+            ->assertOk();
+
+        $this->assertSame('Referral', $lead->fresh()->source);
+        $this->assertSame('WhatsApp', $lead->fresh()->platform);
+        $this->assertSame('Follow Up Data Lama', $lead->fresh()->campaign_name);
+    }
+
     public function test_br10_v3_stage_controls_expose_audited_correction_action(): void
     {
         [$branch, $project, $sales] = $this->salesContext();

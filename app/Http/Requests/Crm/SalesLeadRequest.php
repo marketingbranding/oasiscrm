@@ -228,7 +228,7 @@ abstract class SalesLeadRequest extends FormRequest
 
     private function metadataRequiredRule(): string
     {
-        return $this->lead() === null ? 'required' : 'sometimes';
+        return 'required';
     }
 
     private function isQuickSalesCreate(): bool

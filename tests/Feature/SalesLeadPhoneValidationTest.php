@@ -30,8 +30,8 @@ class SalesLeadPhoneValidationTest extends TestCase
         }
     }
 
-    /** BR-04: update Lead lama tetap boleh melewati metadata yang tidak dikirim. */
-    public function test_br04_existing_lead_update_keeps_metadata_optional(): void
+    /** BR-04: update Lead tetap wajib menyertakan metadata sumber akuisisi. */
+    public function test_br04_existing_lead_update_requires_source_platform_and_campaign_name(): void
     {
         $lead = new SalesLead;
         $request = Request::create('/crm/sales-leads/1', 'PATCH');
@@ -44,7 +44,8 @@ class SalesLeadPhoneValidationTest extends TestCase
         $rules = $form->rules();
 
         foreach (['source', 'platform', 'campaign_name'] as $field) {
-            $this->assertContains('sometimes', $rules[$field], $field);
+            $this->assertContains('required', $rules[$field], $field);
+            $this->assertNotContains('sometimes', $rules[$field], $field);
         }
     }
 }

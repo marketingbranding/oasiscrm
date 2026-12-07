@@ -68,12 +68,14 @@ class SalesPocketbookTest extends TestCase
     {
         [$branch, $project, $sales] = $this->salesContext();
         $lead = $this->lead($sales, $project, 'Lead Data Belum Lengkap');
-        $content = $this->actingAs($sales)->get(route('sales-agendas.index', ['tab' => 'leads']))
+        $content = $this->actingAs($sales)->get(route('sales-agendas.index', ['tab' => 'leads', 'needs_attention' => 1]))
             ->assertOk()
             ->getContent();
 
         $this->assertStringContainsString('Data belum lengkap', $content);
-        $this->assertStringContainsString('sales-lead-attention-badge', $content);
+        $this->assertStringContainsString('sales-lead-attention-badge">Perlu perhatian</span>', $content);
+        $this->assertStringContainsString('sales-lead-attention-badge">Data belum lengkap</span>', $content);
+        $this->assertStringContainsString('sales-lead-mobile-card-badges', $content);
         $this->assertStringContainsString('sales-lead-mobile-card-header', $content);
     }
 
@@ -549,6 +551,27 @@ class SalesPocketbookTest extends TestCase
             ->assertOk()
             ->assertSeeText($title)
             ->assertSeeText('Tanggal lead kini dapat dipilih saat input cepat');
+
+        $migration->down();
+
+        $this->assertDatabaseMissing('changelogs', ['version' => null, 'title' => $title]);
+    }
+
+    public function test_wp215_uat_revision_changelog_is_idempotent_and_reversible(): void
+    {
+        $title = 'Perbaikan UAT Agenda dan Lead Mobile';
+        $migration = require database_path('migrations/2026_12_07_000003_add_wp215_uat_revision_changelog.php');
+
+        $migration->up();
+        $migration->up();
+
+        $this->assertDatabaseHas('changelogs', [
+            'version' => null,
+            'title' => $title,
+            'category' => 'fixed',
+            'created_by' => null,
+        ]);
+        $this->assertSame(1, DB::table('changelogs')->whereNull('version')->where('title', $title)->count());
 
         $migration->down();
 

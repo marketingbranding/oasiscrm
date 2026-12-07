@@ -1,6 +1,20 @@
-import test from 'node:test';
 import assert from 'node:assert/strict';
+import test from 'node:test';
 import registerSalesAgendaDetail, { convertHeicToJpeg, syncAgendaCompletionState, UNSUPPORTED_PHOTO_MESSAGE } from '../../resources/js/sales-agenda-detail.js';
+import { readFileSync } from 'node:fs';
+
+const agendaReceiptView = readFileSync(new URL('../../resources/views/crm/sales-pocketbook/partials/agenda-receipt.blade.php', import.meta.url), 'utf8');
+const agendaCanvasView = readFileSync(new URL('../../resources/views/crm/sales-pocketbook/partials/agenda-receipt-canvas.blade.php', import.meta.url), 'utf8');
+
+test('renders the delete dialog outside the receipt preview wrapper', () => {
+    assert.match(agendaReceiptView, /data-agenda-delete-modal="sales-agenda-delete-confirm"/);
+    assert.doesNotMatch(agendaCanvasView, /data-agenda-delete-modal/);
+});
+
+test('keeps delete action wired to the shared modal event', () => {
+    assert.match(agendaReceiptView, /@click="requestAgendaDelete\(\$event\)"/);
+    assert.match(agendaReceiptView, /data-agenda-delete-url=/);
+});
 
 function completionForm(resultValue = '') {
     const attributes = {};

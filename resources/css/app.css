@@ -1246,7 +1246,8 @@ body.sales-personal-page .crm-shell-frame { background: var(--sales-reference-pa
 .sales-lead-mobile-card { position: relative; display: grid; gap: 4px; min-height: 74px; box-sizing: border-box; border: 2px solid var(--sales-reference-ink); padding: 14px; background: #fff; }
 .sales-lead-mobile-card-header { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 8px; }
 .sales-lead-mobile-card-header > div { display: grid; min-width: 0; gap: 2px; }
-.sales-lead-mobile-card-header > .sales-lead-attention-badge { grid-column: 1 / -1; }
+.sales-lead-mobile-card-header > .sales-lead-mobile-card-badges { display: grid; justify-items: end; gap: 4px; min-width: 0; max-width: 100%; }
+.sales-lead-mobile-card-badges .sales-lead-attention-badge { justify-self: end; }
 .sales-lead-mobile-card h3 { font: 900 17px/1.15 Archivo, Arial, sans-serif; }
 .sales-lead-mobile-card dl { display: block; margin: 0; color: var(--sales-reference-muted); font: 500 13px/1.25 Archivo, Arial, sans-serif; }
 .sales-lead-mobile-card dl div { display: inline; }
@@ -1259,6 +1260,7 @@ body.sales-personal-page .crm-shell-frame { background: var(--sales-reference-pa
     .sales-lead-mobile-card-header { grid-template-columns: minmax(0, 1fr) auto; gap: 4px; padding-right: 0; }
     .sales-lead-mobile-card-header .crm-status-badge { position: static; width: fit-content; max-width: 100%; }
     .sales-lead-mobile-card-header .sales-lead-attention-badge { position: static; }
+    .sales-lead-mobile-card-header > .sales-lead-mobile-card-badges { justify-items: end; }
 }
 .sales-lead-entry-panel { position: fixed; inset: 0; z-index: 70; display: none; border: 0; background: rgb(20 18 16 / .68); }
 .sales-lead-entry-panel[open] { display: block; }
@@ -2380,7 +2382,8 @@ body.sales-personal-page .crm-feedback-bubble {
 
 .sales-lead-mobile-card:nth-child(even) { background: var(--oasis-surface-muted); }
 .sales-lead-mobile-card-header { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: var(--oasis-space-2); }
-.sales-lead-mobile-card-header > .sales-lead-attention-badge { grid-column: 1 / -1; }
+.sales-lead-mobile-card-header > .sales-lead-mobile-card-badges { display: grid; justify-items: end; gap: var(--oasis-space-1); min-width: 0; max-width: 100%; }
+.sales-lead-mobile-card-badges .sales-lead-attention-badge { justify-self: end; }
 .sales-lead-mobile-card-header div { display: grid; gap: 2px; min-width: 0; }
 .sales-lead-mobile-card-header .crm-status-badge { max-width: 100%; }
 .sales-lead-mobile-card-header span,
@@ -6578,6 +6581,10 @@ body.sales-personal-page .sales-lead-mobile-card dl {
         position: static !important;
         width: fit-content !important;
         max-width: 100% !important;
+    }
+
+    body.sales-personal-page .sales-lead-mobile-card-header > .sales-lead-mobile-card-badges {
+        justify-items: end !important;
     }
 }
 

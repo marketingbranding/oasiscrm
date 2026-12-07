@@ -17,7 +17,19 @@ class DeleteSalesAgendaPlanRequest extends FormRequest
     {
         return [
             'expected_updated_at' => ['required', 'string', 'max:40'],
-            'reason' => ['nullable', 'string', 'max:500'],
+            'reason' => ['nullable', 'string', 'max:500', 'min:10'],
+        ];
+    }
+
+    /**
+     * Get custom validation messages for cancellation reasons.
+     *
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'reason.min' => 'Alasan pembatalan minimal 10 karakter.',
         ];
     }
 

@@ -65,7 +65,7 @@ PRD sumber kebenaran: `docs/product/PRD_OASIS_CRM_V3.md` versi 3.3 (D30–D33)
 | WP-2.10 | 2 | Onboarding dan UAT Sales | Paket A selesai di branch `prd-v3/wp-2.10-onboarding-dan-uat`; deploy staging dan cutover flag tetap menunggu operator. | BR onboarding Sales |
 | WP-2.11 | 2 | Perbaikan UAT pencarian Lead, koreksi Agenda, monitoring Koordinator, riwayat, dan Input Lead Tim | Selesai implementasi di branch `prd-v3/wp-2.11-search-lead-edit-agenda`; menunggu push dan UAT ulang owner. | Kontrak UAT WP-2.11; BR terkait pencarian Lead dan agenda |
 | WP-2.12 | 2 | Perubahan tahap Lead dari bar PROGRES LEAD pada detail Lead dengan konfirmasi, koreksi teraudit, optimistic lock, dan retry aman | Selesai implementasi di branch `prd-v3/wp-2.12-ubah-tahap-lead`; browser detail memerlukan sesi akun terautentikasi untuk UAT end-to-end. | BR-10, BR-14 |
-| WP-2.15 | 2 | Perbaikan pasca-rilis Buku Saku Sales dan Agenda | Selesai implementasi dan revisi review di branch `prd-v3/wp-2.15-bugfix-pasca-rilis`; menunggu verifikasi penuh, push, dan PR draft. | BR-04, BR-07, BR-10, BR-11 |
+| WP-2.15 | 2 | Perbaikan pasca-rilis Buku Saku Sales dan Agenda | Selesai implementasi dan revisi UAT di branch `prd-v3/wp-2.15-bugfix-pasca-rilis`; modal aksi agenda dipindah keluar preview struk, badge perhatian Lead mobile dipulihkan tanpa tumpang tindih, dan alasan pembatalan diwajibkan minimal 10 karakter. Menunggu verifikasi penuh, push, dan PR draft. | BR-04, BR-07, BR-10, BR-11 |
 | WP-3.1 | 3 | WhatsApp satu nomor | Belum mulai | BR-60–BR-64 |
 
 

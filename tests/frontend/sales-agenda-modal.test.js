@@ -63,6 +63,47 @@ function createForm() {
     };
 }
 
+test('opens the shared delete dialog from an agenda action', () => {
+    const registrations = {};
+    const previousDocument = globalThis.document;
+    const previousWindow = globalThis.window;
+    const events = [];
+
+    globalThis.document = { activeElement: null, body: { style: { overflow: '' } } };
+    globalThis.window = { matchMedia: () => ({ matches: true }) };
+
+    try {
+        registerSalesAgendaWorkspace({
+            data(name, factory) {
+                registrations[name] = factory;
+            },
+        });
+
+        const workspace = registrations.salesAgendaWorkspace();
+        workspace.$dispatch = (name, detail) => events.push({ name, detail });
+        const button = {
+            dataset: {
+                agendaDeleteUrl: '/agendas/42',
+                agendaToken: 'updated-token',
+                agendaTitle: 'Kunjungan tambahan',
+                agendaCancel: 'true',
+            },
+        };
+
+        workspace.requestAgendaDelete({ currentTarget: button });
+
+        assert.equal(workspace.deleteAgendaUrl, '/agendas/42');
+        assert.equal(workspace.deleteRequiresReason, true);
+        assert.deepEqual(events, [{
+            name: 'oasis:modal-open',
+            detail: { name: 'sales-agenda-delete-confirm', trigger: button },
+        }]);
+    } finally {
+        globalThis.document = previousDocument;
+        globalThis.window = previousWindow;
+    }
+});
+
 test('keeps a stable submit-label target in the agenda Blade view', () => {
     assert.match(agendaReceiptView, /data-agenda-submit-label x-show="!submitting"/);
 });

@@ -342,9 +342,11 @@ class SalesAgendaReceiptAuthorizationTest extends TestCase
             ->withHeaders(['Accept' => 'application/json'])
             ->delete(route('sales-agendas.plan.destroy', $agenda), [
                 'expected_updated_at' => app(OptimisticLockService::class)->token($agenda),
+                'reason' => 'Pendek',
             ])
             ->assertUnprocessable()
-            ->assertJsonValidationErrors(['reason']);
+            ->assertJsonValidationErrors(['reason'])
+            ->assertJsonPath('errors.reason.0', 'Alasan pembatalan minimal 10 karakter.');
 
         $this->actingAs($sales)
             ->delete(route('sales-agendas.plan.destroy', $agenda), [

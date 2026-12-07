@@ -193,13 +193,16 @@ class SalesAgendaWorkspaceInteractionMarkupTest extends TestCase
             'submitted_at' => now(),
         ]);
 
-        $this->actingAs($sales)
+        $html = $this->actingAs($sales)
             ->get(route('sales-agendas.index'))
             ->assertOk()
-            ->assertSee('data-agenda-delete data-agenda-id="'.$agenda->id.'"', false)
-            ->assertSee('Hapus', false)
-            ->assertSee('sales-agenda-delete-confirm', false)
-            ->assertSee('name="reason"', false);
+            ->getContent();
+
+        $this->assertStringContainsString('data-agenda-delete data-agenda-id="'.$agenda->id.'"', $html);
+        $this->assertStringContainsString('Hapus', $html);
+        $this->assertStringContainsString('sales-agenda-delete-confirm', $html);
+        $this->assertStringContainsString('name="reason"', $html);
+        $this->assertDoesNotMatchRegularExpression('/data-agenda-receipt-preview[\\s\\S]*data-agenda-delete-modal/', $html);
     }
 
     public function test_draft_receipt_exposes_edit_delete_actions_and_submitted_receipt_hides_them(): void

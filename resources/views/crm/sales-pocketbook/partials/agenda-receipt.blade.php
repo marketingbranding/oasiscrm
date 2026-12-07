@@ -188,6 +188,26 @@
         @endif
     @endif
 
+    <div data-agenda-delete-modal="sales-agenda-delete-confirm">
+        <x-crm.modal name="sales-agenda-delete-confirm" title="Hapus rencana agenda" description="Rencana yang dihapus tidak dapat dipulihkan." size="sm">
+            <form method="POST" action="#" x-bind:action="deleteAgendaUrl" @submit="deletePending = true">
+                @csrf
+                @method('DELETE')
+                <input type="hidden" name="expected_updated_at" x-bind:value="deleteAgendaToken">
+                <div x-show="deleteRequiresReason" x-cloak>
+                    <x-crm.field label="Alasan pembatalan" for="sales-agenda-delete-reason" required hint="Minimal 10 karakter.">
+                        <textarea id="sales-agenda-delete-reason" class="sales-input" name="reason" rows="3" minlength="10" :required="deleteRequiresReason"></textarea>
+                    </x-crm.field>
+                </div>
+                <p class="mb-4 text-sm" x-text="deleteRequiresReason ? 'Batalkan agenda ' + deleteAgendaTitle + '?' : 'Hapus rencana ' + deleteAgendaTitle + ' dari struk?'"></p>
+                <div class="flex flex-wrap justify-end gap-2">
+                    <button type="button" class="crm-button crm-button--secondary crm-button--md" :disabled="deletePending" @click="$dispatch('oasis:modal-close', { name: 'sales-agenda-delete-confirm' })">Batal</button>
+                    <button type="submit" class="crm-button crm-button--danger crm-button--md" :disabled="deletePending" :aria-busy="deletePending" x-text="deletePending ? (deleteRequiresReason ? 'Membatalkan...' : 'Menghapus...') : (deleteRequiresReason ? 'Batalkan agenda' : 'Hapus rencana')"></button>
+                </div>
+            </form>
+        </x-crm.modal>
+    </div>
+
     @if(! $isAllAgendas)
         <a class="sales-agenda-history-action" href="{{ route('sales-agendas.index', ['tab' => 'agenda', 'view' => 'all', 'work_date' => $agendaDate->toDateString()]) }}">
             <span><strong>Lihat semua agenda</strong><small>Riwayat agenda Anda lintas tanggal</small></span>

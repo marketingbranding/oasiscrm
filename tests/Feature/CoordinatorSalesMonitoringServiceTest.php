@@ -247,6 +247,21 @@ class CoordinatorSalesMonitoringServiceTest extends TestCase
         $this->assertSame('Sales Tim', $workspace['cards']->first()['sales']->name);
     }
 
+    /** BR-07: Coordinator monitoring keeps cancelled agendas visible. */
+    public function test_br07_coordinator_sales_detail_keeps_cancelled_agenda_visible(): void
+    {
+        $cancelled = $this->agenda($this->sales, 'Agenda dibatalkan', $this->branch, $this->project, '2026-08-11');
+        $cancelled->update(['status' => 'cancelled']);
+
+        $detail = app(CoordinatorSalesMonitoringService::class)->salesDetail(
+            $this->coordinator,
+            $this->sales->id,
+            CarbonImmutable::parse('2026-08-11'),
+        );
+
+        $this->assertSame([$cancelled->id], $detail['agendas']->pluck('id')->all());
+    }
+
     public function test_coordinator_agenda_reminders_require_confirmation_within_twenty_four_hours(): void
     {
         $service = app(CoordinatorAgendaReminderService::class);

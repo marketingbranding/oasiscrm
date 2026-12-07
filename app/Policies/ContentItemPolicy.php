@@ -52,8 +52,12 @@ class ContentItemPolicy
 
     public function delete(User $user, ContentItem $item): bool
     {
-        if ($this->isSalesAgenda($item) && $user->hasPermission('work_planner.manage_all')) {
-            return true;
+        if ($this->isSalesAgenda($item)) {
+            if ($user->hasPermission('work_planner.manage_all')) {
+                return true;
+            }
+
+            return $this->salesAgenda->delete($user, $item);
         }
 
         return $this->update($user, $item);

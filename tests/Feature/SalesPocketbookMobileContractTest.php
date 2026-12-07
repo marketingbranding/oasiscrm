@@ -148,6 +148,28 @@ class SalesPocketbookMobileContractTest extends TestCase
         $this->assertSame(1, DB::table('changelogs')->whereNull('version')->where('title', $title)->count());
     }
 
+    /** BR-04/BR-07: changelog WP-2.15 idempoten dan dapat dibatalkan. */
+    public function test_br215_changelog_is_idempotent_and_reversible(): void
+    {
+        $title = 'Perbaikan pasca-rilis Buku Saku Sales dan Agenda';
+        $migration = require database_path('migrations/2026_12_07_000001_add_wp215_bugfix_changelog.php');
+
+        $migration->up();
+        $migration->up();
+
+        $this->assertDatabaseHas('changelogs', [
+            'version' => null,
+            'title' => $title,
+            'category' => 'fixed',
+            'created_by' => null,
+        ]);
+        $this->assertSame(1, DB::table('changelogs')->whereNull('version')->where('title', $title)->count());
+
+        $migration->down();
+
+        $this->assertDatabaseMissing('changelogs', ['version' => null, 'title' => $title]);
+    }
+
     public function test_personal_sales_phone_mode_changelog_is_idempotent_and_rendered(): void
     {
         $title = 'Buku Saku Sales tetap menggunakan tampilan ponsel saat dibuka di laptop';
@@ -454,7 +476,22 @@ class SalesPocketbookMobileContractTest extends TestCase
         $this->assertDatabaseMissing('sales_agenda_tasks', ['id' => $task->id]);
     }
 
-    public function test_primary_sales_can_create_a_minimal_lead_with_selected_date_and_server_controlled_project(): void
+    /** BR-04: metadata Lead wajib ditampilkan dan diberi label wajib pada kartu input Sales. */
+    public function test_br04_sales_lead_input_marks_metadata_as_required_on_mobile(): void
+    {
+        [, , $sales] = $this->salesContext();
+
+        $this->actingAs($sales)->get(route('sales-agendas.index', ['tab' => 'leads']))
+            ->assertOk()
+            ->assertSee('Sumber Lead <span class="sales-required-mark"', false)
+            ->assertSee('Kanal Masuk <span class="sales-required-mark"', false)
+            ->assertSee('Aktivitas Lead <span class="sales-required-mark"', false)
+            ->assertSee('name="source" required', false)
+            ->assertSee('name="platform" required', false)
+            ->assertSee('name="campaign_name" required', false);
+    }
+
+    public function test_primary_sales_can_create_a_lead_with_selected_date_and_server_controlled_project(): void
     {
         [, $project, $sales] = $this->salesContext();
         $spoofedProject = LeadMaster::create(['branch_id' => $project->branch_id, 'project_name' => 'Proyek Spoof', 'is_active' => true]);
@@ -469,6 +506,9 @@ class SalesPocketbookMobileContractTest extends TestCase
             'phone' => '081234567890',
             'lead_date' => $selectedDate,
             'project_id' => $spoofedProject->id,
+            'source' => 'Referral',
+            'platform' => 'WhatsApp',
+            'campaign_name' => 'Referral',
             'operation_uuid' => (string) Str::uuid(),
         ])->assertRedirect();
 
@@ -476,9 +516,9 @@ class SalesPocketbookMobileContractTest extends TestCase
         $this->assertSame($project->id, $lead->project_id);
         $this->assertSame($selectedDate, $lead->lead_date->toDateString());
         $this->assertSame('no_response', $lead->current_status->value);
-        $this->assertNull($lead->source);
-        $this->assertNull($lead->platform);
-        $this->assertNull($lead->campaign_name);
+        $this->assertSame('Referral', $lead->source);
+        $this->assertSame('WhatsApp', $lead->platform);
+        $this->assertSame('Referral', $lead->campaign_name);
     }
 
     public function test_primary_sales_rejects_a_lead_date_after_the_project_assignment_window(): void
@@ -544,6 +584,9 @@ class SalesPocketbookMobileContractTest extends TestCase
         $this->actingAs($sales)->post(route('sales-leads.store'), [
             'customer_name' => 'Lead Tanpa Tanggal',
             'phone' => '081234567890',
+            'source' => 'Referral',
+            'platform' => 'WhatsApp',
+            'campaign_name' => 'Referral',
             'operation_uuid' => (string) Str::uuid(),
         ])->assertRedirect();
 

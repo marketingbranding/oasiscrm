@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import registerSalesAgendaDetail, { syncAgendaCompletionState } from '../../resources/js/sales-agenda-detail.js';
+import registerSalesAgendaDetail, { convertHeicToJpeg, syncAgendaCompletionState, UNSUPPORTED_PHOTO_MESSAGE } from '../../resources/js/sales-agenda-detail.js';
 
 function completionForm(resultValue = '') {
     const attributes = {};
@@ -31,6 +31,48 @@ function completionForm(resultValue = '') {
     };
 }
 
+test('converts a natively decoded HEIC image to a resized JPEG blob', async () => {
+    const previousCreateImageBitmap = globalThis.createImageBitmap;
+    const previousDocument = globalThis.document;
+    const previousURL = globalThis.URL;
+    const canvas = {
+        width: 0,
+        height: 0,
+        getContext: () => ({ drawImage() {} }),
+        toBlob(callback, type, quality) {
+            callback({ type, quality, width: this.width, height: this.height });
+        },
+    };
+    globalThis.createImageBitmap = async () => ({ width: 3200, height: 1600, close() {} });
+    globalThis.document = { createElement: () => canvas };
+    globalThis.URL = { createObjectURL: () => 'blob:heic', revokeObjectURL() {} };
+
+    try {
+        const result = await convertHeicToJpeg({ type: 'image/heic' });
+
+        assert.equal(result.type, 'image/jpeg');
+        assert.equal(result.width, 1600);
+        assert.equal(result.height, 800);
+    } finally {
+        globalThis.createImageBitmap = previousCreateImageBitmap;
+        globalThis.document = previousDocument;
+        globalThis.URL = previousURL;
+    }
+});
+
+test('returns the exact Indonesian error when native HEIC decoding fails', async () => {
+    const previousCreateImageBitmap = globalThis.createImageBitmap;
+    globalThis.createImageBitmap = async () => {
+        throw new Error('decode failed');
+    };
+
+    try {
+        await assert.rejects(() => convertHeicToJpeg({ type: 'image/heic' }), { message: UNSUPPORTED_PHOTO_MESSAGE });
+    } finally {
+        globalThis.createImageBitmap = previousCreateImageBitmap;
+    }
+});
+
 test('keeps agenda completion disabled when activity result is empty or whitespace', () => {
     const form = completionForm('   ');
 
@@ -47,6 +89,40 @@ test('enables agenda completion when activity result contains text', () => {
 
     assert.equal(form.submit.disabled, false);
     assert.equal(form.attributes['aria-disabled'], 'false');
+});
+
+test('does not submit the agenda form when HEIC decoding fails', async () => {
+    const previousDocument = globalThis.document;
+    const form = {
+        requestSubmit() {
+            throw new Error('requestSubmit should not be called');
+        },
+        querySelector(selector) {
+            if (selector === '[data-photo-input]') {
+                return input;
+            }
+            return null;
+        },
+    };
+    const listeners = {};
+    const input = {
+        files: [{ type: 'image/heic' }],
+        addEventListener(event, listener) {
+            listeners[event] = listener;
+        },
+    };
+    globalThis.document = {
+        querySelectorAll(selector) {
+            return selector === '[data-agenda-photo-slot]' ? [form] : [];
+        },
+    };
+
+    try {
+        registerSalesAgendaDetail();
+        await listeners.change();
+    } finally {
+        globalThis.document = previousDocument;
+    }
 });
 
 test('updates completion state when the result field changes', () => {

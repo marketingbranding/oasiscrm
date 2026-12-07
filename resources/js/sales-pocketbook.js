@@ -101,8 +101,14 @@ export default function registerSalesPocketbook(Alpine) {
             if (!this.promoOptions.includes(this.promo)) this.promo = 'No Promo';
         },
 
-        setSubmitting() {
-            window.setTimeout(() => { this.submitting = true; }, 0);
+        setSubmitting(event) {
+            if (this.submitting) {
+                event?.preventDefault();
+
+                return;
+            }
+
+            this.submitting = true;
         },
     }));
 

@@ -539,7 +539,7 @@ class SalesAgendaController extends Controller
 
     public function deletePlan(DeleteSalesAgendaPlanRequest $request, ContentItem $agenda): RedirectResponse|Response
     {
-        $this->authorizeAgenda($request, $agenda);
+        $this->authorize('delete', $agenda);
         $data = $request->validated();
 
         try {
@@ -547,8 +547,8 @@ class SalesAgendaController extends Controller
                 $request,
                 $agenda,
                 $data['expected_updated_at'],
-                function (ContentItem $current) use ($request): null {
-                    $this->receiptService->deleteDraft($request->user(), $current);
+                function (ContentItem $current) use ($request, $data): null {
+                    $this->receiptService->deleteDraft($request->user(), $current, $data['reason'] ?? null);
 
                     return null;
                 },

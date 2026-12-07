@@ -226,9 +226,24 @@ class SalesAgendaReceiptService
         return $agenda->fresh();
     }
 
-    public function deleteDraft(User $actor, ContentItem $agenda): void
+    public function deleteDraft(User $actor, ContentItem $agenda, ?string $reason = null): void
     {
         $this->assertDraftEditable($actor, $agenda);
+
+        $hasEvidence = $agenda->hasActiveEvidence();
+        $hasResult = filled($agenda->activity_result);
+
+        if ($hasEvidence || $hasResult) {
+            if (blank($reason)) {
+                throw new RuntimeException('Alasan pembatalan wajib diisi.');
+            }
+
+            $agenda->update(['status' => 'cancelled', 'updated_by' => $actor->id]);
+            $agenda->logActivity('agenda_cancelled', ['reason' => trim($reason)]);
+
+            return;
+        }
+
         $agenda->delete();
     }
 

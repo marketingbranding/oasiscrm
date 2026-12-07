@@ -64,6 +64,19 @@ class SalesPocketbookTest extends TestCase
             ->assertSee('Tambah lead');
     }
 
+    public function test_lead_list_marks_attention_as_data_incomplete_without_mobile_badge_collision(): void
+    {
+        [$branch, $project, $sales] = $this->salesContext();
+        $lead = $this->lead($sales, $project, 'Lead Data Belum Lengkap');
+        $content = $this->actingAs($sales)->get(route('sales-agendas.index', ['tab' => 'leads']))
+            ->assertOk()
+            ->getContent();
+
+        $this->assertStringContainsString('Data belum lengkap', $content);
+        $this->assertStringContainsString('sales-lead-attention-badge', $content);
+        $this->assertStringContainsString('sales-lead-mobile-card-header', $content);
+    }
+
     public function test_br10_lead_list_and_detail_use_same_v3_stage_label_when_flag_is_enabled(): void
     {
         [, $project, $sales] = $this->salesContext();

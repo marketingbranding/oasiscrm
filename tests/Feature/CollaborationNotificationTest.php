@@ -42,6 +42,23 @@ class CollaborationNotificationTest extends TestCase
         $this->assertSame(0, UserNotification::where('user_id', $user->id)->whereNull('read_at')->count());
     }
 
+    public function test_br215_notification_relative_time_is_indonesian(): void
+    {
+        [$branch, $user] = $this->branchAndUser();
+        $notification = UserNotification::create([
+            'user_id' => $user->id,
+            'type' => 'record_updated',
+            'title' => 'Data diperbarui',
+            'message' => 'Pesan',
+        ]);
+        $notification->created_at = now()->subMinutes(5);
+        $notification->saveQuietly();
+
+        $this->actingAs($user)->getJson(route('notifications.index'))
+            ->assertOk()
+            ->assertJsonPath('notifications.0.created_label', '5 menit yang lalu');
+    }
+
     public function test_successful_update_sets_modifier_clears_editor_and_notifies_active_collaborator(): void
     {
         [$branch, $actor] = $this->branchAndUser();

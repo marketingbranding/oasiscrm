@@ -33,6 +33,14 @@ class SalesAgendaPolicy
         return $this->isSalesAgenda($agenda) && $this->authorization->canUpdateSalesAgenda($user, $agenda);
     }
 
+    public function delete(User $user, ContentItem $agenda): bool
+    {
+        return $this->isSalesAgenda($agenda)
+            && $user->isSales()
+            && (int) $agenda->owner_user_id === (int) $user->id
+            && $this->authorization->canUpdateSalesAgenda($user, $agenda);
+    }
+
     private function isSalesAgenda(ContentItem $item): bool
     {
         return $item->item_type === 'agenda' && $item->agenda_type === ContentItem::SALES_AGENDA_TYPE;

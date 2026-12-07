@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import registerSalesLeadDetailStage from '../../resources/js/sales-lead-detail-stage.js';
+
+const leadDetailView = readFileSync(new URL('../../resources/views/crm/sales-pocketbook/lead-detail.blade.php', import.meta.url), 'utf8');
+const pocketbookView = readFileSync(new URL('../../resources/views/crm/sales-pocketbook/index.blade.php', import.meta.url), 'utf8');
+const appStyles = readFileSync(new URL('../../resources/css/app.css', import.meta.url), 'utf8');
 
 function createComponent() {
     const registrations = {};
@@ -16,6 +21,22 @@ function createComponent() {
     component.$refs = { stageDialog: { querySelector() {} }, stageError: { focus() {} } };
     return component;
 }
+
+test('renders full Dihubungi stage label without truncation styles', () => {
+    assert.match(leadDetailView, /\$label = \\App\\Models\\SalesLead::STAGE_V3_LABELS\[\$stage\]/);
+    assert.match(appStyles, /\.stage-button \{[^}]*white-space: normal;[^}]*overflow-wrap: anywhere;/);
+});
+
+test('keeps stage dialog Save as the primary action before Cancel', () => {
+    const actions = leadDetailView.match(/<div class="sales-pocketbook-dialog-actions">([\s\S]*?)<\/div>/)?.[1] || '';
+    assert.ok(actions.indexOf('variant="primary"') < actions.indexOf('variant="secondary"'));
+    assert.match(actions, /x-text="stageSaving \? 'Menyimpan\.\.\.' : 'Simpan'"/);
+    assert.match(pocketbookView, /const reason = needsConfirmation \? this\.stageEdit\.reason\.trim\(\) : null/);
+
+    const pocketbookActions = pocketbookView.match(/<div class="sales-pocketbook-dialog-actions">([\s\S]*?)<\/div>/)?.[1] || '';
+    assert.ok(pocketbookActions.indexOf('variant="primary"') < pocketbookActions.indexOf('variant="secondary"'));
+    assert.match(pocketbookActions, /data-autofocus/);
+});
 
 test('creates a fallback operation token when randomUUID is unavailable', async () => {
     const component = createComponent();
@@ -119,6 +140,23 @@ test('does not PATCH a reverse operation when the trimmed reason is empty', asyn
         assert.equal(patchCount, 0);
         assert.equal(component.stageSaving, false);
         assert.match(component.stageValidationError, /Alasan perubahan wajib diisi/);
+    } finally {
+        restore();
+    }
+});
+
+test('shows a non-empty Indonesian reason message for whitespace-only correction', async () => {
+    const component = createComponent();
+    const restore = installRequestGlobals(async () => ({ ok: true, status: 200, json: async () => ({}) }));
+
+    try {
+        component.stage({ currentTarget: makeButton({ stage: 'lead_baru', label: 'Lead Baru', correction: '1' }) });
+        component.stageEdit.confirmed = true;
+        component.stageEdit.reason = '   ';
+        await component.saveStage();
+
+        assert.equal(component.stageValidationError, 'Alasan perubahan wajib diisi.');
+        assert.notEqual(component.stageValidationError.trim(), '');
     } finally {
         restore();
     }

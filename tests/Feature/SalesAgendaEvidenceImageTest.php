@@ -39,6 +39,18 @@ class SalesAgendaEvidenceImageTest extends TestCase
         app(SalesAgendaEvidenceImageService::class)->store(UploadedFile::fake()->createWithContent('spoof.jpg', 'not an image'));
     }
 
+    public function test_heic_mime_is_rejected_by_the_backend_with_the_supported_formats_message(): void
+    {
+        Storage::fake('agenda_evidence');
+
+        try {
+            app(SalesAgendaEvidenceImageService::class)->store(UploadedFile::fake()->create('photo.heic', 10, 'image/heic'));
+            $this->fail('HEIC seharusnya ditolak oleh backend.');
+        } catch (ValidationException $exception) {
+            $this->assertSame('Foto harus berupa JPEG, PNG, atau WebP yang valid.', $exception->errors()['photo'][0]);
+        }
+    }
+
     public function test_it_rejects_fake_and_oversized_uploads(): void
     {
         Storage::fake('agenda_evidence');

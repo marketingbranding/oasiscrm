@@ -39,7 +39,7 @@ class NotificationController extends Controller
                     'action_url' => $this->actionUrlFor($request->user(), $notification),
                     'read_at' => $notification->read_at?->toIso8601String(),
                     'created_at' => $notification->created_at?->toIso8601String(),
-                    'created_label' => $notification->created_at?->diffForHumans(),
+                    'created_label' => $notification->created_at?->locale('id')->diffForHumans(),
                 ];
             })->values(),
         ]);

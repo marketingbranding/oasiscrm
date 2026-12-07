@@ -274,7 +274,7 @@
     @endphp
     <section id="quick-lead-input" class="sales-pocketbook-screen-section sales-pocketbook-composer border-2 border-black bg-white">
         <div class="bg-black text-[#fcc20f] px-4 py-2 font-[Helvetica] font-bold text-xs uppercase">+ Input Lead Hari Ini</div>
-        <form method="POST" action="{{ route('sales-leads.store') }}" x-data="salesCascade(@js($cascadeProjects), @js($cascadeSales), @js(['branch' => $quickBranchId ?? null, 'project' => $quickProjectId ?? null, 'sales' => $quickSalesId ?? null, 'optionsEndpoint' => $leadOptionsEndpoint, 'source' => old('source'), 'platform' => old('platform'), 'campaignName' => old('campaign_name'), 'promo' => old('id_promo'), 'v3AllBranches' => $stageScope === 'all', 'v3Branches' => is_array($stageScope) ? $stageScope : []]))" @submit="setSubmitting()" class="sales-pocketbook-quick-form p-4 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3" aria-describedby="quick-lead-required-note">
+        <form method="POST" action="{{ route('sales-leads.store') }}" x-data="salesCascade(@js($cascadeProjects), @js($cascadeSales), @js(['branch' => $quickBranchId ?? null, 'project' => $quickProjectId ?? null, 'sales' => $quickSalesId ?? null, 'optionsEndpoint' => $leadOptionsEndpoint, 'source' => old('source'), 'platform' => old('platform'), 'campaignName' => old('campaign_name'), 'promo' => old('id_promo'), 'v3AllBranches' => $stageScope === 'all', 'v3Branches' => is_array($stageScope) ? $stageScope : []]))" @submit="setSubmitting($event)" class="sales-pocketbook-quick-form p-4 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3" aria-describedby="quick-lead-required-note">
             @csrf
             <input type="hidden" name="operation_uuid" value="{{ old('operation_uuid', (string) \Illuminate\Support\Str::uuid()) }}">
             <p id="quick-lead-required-note" class="sales-pocketbook-required-note md:col-span-2 xl:col-span-4"><span aria-hidden="true">*</span> Wajib diisi</p>
@@ -436,7 +436,7 @@
                 <template x-if="stageEdit.correction"><x-crm.field label="Alasan Koreksi Data" for="stage-correction-reason" required hint="Perubahan mundur tahap dicatat sebagai koreksi data."><textarea id="stage-correction-reason" class="sales-input" rows="3" x-model="stageEdit.reason" required></textarea></x-crm.field></template>
                 <template x-if="!stageEdit.reverse"><div class="space-y-3"><x-crm.field label="Tanggal" for="stage-edit-date" required><x-crm.date-field id="stage-edit-date" name="stage_date" x-ref="stageDate" x-model="stageEdit.date" required /></x-crm.field><x-crm.field label="Jam" for="stage-edit-time" required><x-crm.time-field id="stage-edit-time" name="stage_time" x-ref="stageTime" x-model="stageEdit.time" required /></x-crm.field><label x-show="stageEdit.current" class="sales-pocketbook-dialog-confirm"><input type="checkbox" x-model="stageEdit.confirmed"> <span>Timpa waktu tahap yang sudah tersimpan.</span></label></div></template>
                 <template x-if="stageEdit.reverse"><label class="sales-pocketbook-dialog-confirm sales-pocketbook-dialog-confirm--danger"><input type="checkbox" x-model="stageEdit.confirmed"> <span>Batalkan tahap ini dan seluruh tahap setelahnya.</span></label></template>
-                <div class="sales-pocketbook-dialog-actions"><x-crm.button type="submit" variant="primary" accent="sales" x-bind:disabled="stageSaving || ((stageEdit.current || stageEdit.reverse) && !stageEdit.confirmed)" x-bind:aria-busy="stageSaving"><span x-text="stageSaving ? 'Menyimpan...' : 'Simpan'"></span></x-crm.button><x-crm.button type="button" variant="secondary" @click="closeStageModal()">Batal</x-crm.button><span class="sr-only" aria-live="polite" x-text="stageSaving ? 'Tahap lead sedang disimpan.' : ''"></span></div>
+                <div class="sales-pocketbook-dialog-actions"><x-crm.button type="submit" variant="primary" accent="sales" x-bind:disabled="stageSaving || ((stageEdit.current || stageEdit.reverse) && !stageEdit.confirmed)" x-bind:aria-busy="stageSaving" data-autofocus><span x-text="stageSaving ? 'Menyimpan...' : 'Simpan'"></span></x-crm.button><x-crm.button type="button" variant="secondary" @click="closeStageModal()">Batal</x-crm.button><span class="sr-only" aria-live="polite" x-text="stageSaving ? 'Tahap lead sedang disimpan.' : ''"></span></div>
             </form>
         </div>
     </div>
@@ -646,13 +646,21 @@ window.salesPocketbook = function salesPocketbook() {
         },
         async saveStage() {
             const { button, controls, reverse } = this.stageEdit
+            const needsConfirmation = this.stageEdit.correction || reverse
+            const reason = needsConfirmation ? this.stageEdit.reason.trim() : null
             this.stageSaving = true
             this.stageValidationError = ''
+            if (needsConfirmation && !reason) {
+                this.stageSaving = false
+                this.stageValidationError = 'Alasan perubahan wajib diisi.'
+                this.$nextTick(() => this.$refs.stageValidationAlert?.focus())
+                return
+            }
             try {
                 const response = await fetch(button.dataset.url, {
                     method: 'PATCH',
                     headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': @json(csrf_token()) },
-                    body: JSON.stringify({ stage: button.dataset.stage, action: this.stageEdit.correction || reverse ? 'reverse' : 'set', reason: this.stageEdit.correction || reverse ? this.stageEdit.reason : null, timestamp: this.stageEdit.correction || reverse ? null : `${this.stageEdit.date} ${this.stageEdit.time}`, reversal_confirmed: this.stageEdit.correction || reverse ? 1 : null, expected_updated_at: controls.dataset.token }),
+                    body: JSON.stringify({ stage: button.dataset.stage, action: this.stageEdit.correction || reverse ? 'reverse' : 'set', reason, timestamp: this.stageEdit.correction || reverse ? null : `${this.stageEdit.date} ${this.stageEdit.time}`, reversal_confirmed: this.stageEdit.correction || reverse ? 1 : null, expected_updated_at: controls.dataset.token }),
                 })
                 const data = await this.responseData(response)
                 if (response.status === 409) {

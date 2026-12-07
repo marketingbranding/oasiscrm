@@ -11,6 +11,7 @@ export default function registerSalesAgendaWorkspace(Alpine) {
         deleteAgendaUrl: '',
         deleteAgendaToken: '',
         deleteAgendaTitle: '',
+        deleteRequiresReason: false,
         deletePending: false,
         receiptLockOwner: 'sales-agenda-receipt-preview',
         agendaLockOwner: 'sales-agenda-create-sheet',
@@ -130,6 +131,7 @@ export default function registerSalesAgendaWorkspace(Alpine) {
             this.deleteAgendaUrl = button.dataset.agendaDeleteUrl || '';
             this.deleteAgendaToken = button.dataset.agendaToken || '';
             this.deleteAgendaTitle = button.dataset.agendaTitle || 'agenda ini';
+            this.deleteRequiresReason = button.dataset.agendaCancel === 'true';
             this.deletePending = false;
             this.$dispatch('oasis:modal-open', {
                 name: 'sales-agenda-delete-confirm',

@@ -190,6 +190,20 @@ class SalesLeadSiteVisitResultsTest extends TestCase
         }
     }
 
+    /** BR-10/BR-11: lead legacy tanpa histori tetap menampilkan progres dari fakta kolom lama, tanpa membuat riwayat. */
+    public function test_br10_legacy_lead_without_history_uses_legacy_progress_fallback(): void
+    {
+        [$sales, $lead] = $this->context();
+        $lead->update(['current_status' => SalesLeadStatus::FaceToFace, 'met_at' => '2026-08-12 10:00:00']);
+
+        $this->actingAs($sales)->get(route('sales-leads.show', $lead))
+            ->assertOk()
+            ->assertSee('data-current-step="2"', false)
+            ->assertSeeText('Tatap Muka')
+            ->assertSeeText('TATAP MUKA');
+        $this->assertSame(0, $lead->statusHistories()->count());
+    }
+
     public function test_lead_detail_history_merges_status_changes_and_visit_results_newest_first(): void
     {
         [$sales, $lead] = $this->context();

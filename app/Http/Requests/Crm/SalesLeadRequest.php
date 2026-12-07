@@ -47,10 +47,10 @@ abstract class SalesLeadRequest extends FormRequest
                     $fail('Promo tidak tersedia untuk proyek dan tanggal lead yang dipilih.');
                 }
             }],
-            'source' => [Rule::requiredIf(fn (): bool => ! $this->isQuickSalesCreate()), 'nullable', 'string', 'max:255', $this->masterRule(SalesLeadMasterData::SOURCES, 'source')],
-            'platform' => [Rule::requiredIf(fn (): bool => ! $this->isQuickSalesCreate()), 'nullable', 'string', 'max:255', $this->masterRule(SalesLeadMasterData::CHANNELS, 'platform')],
+            'source' => [$this->metadataRequiredRule(), 'nullable', 'string', 'max:255', $this->masterRule(SalesLeadMasterData::SOURCES, 'source')],
+            'platform' => [$this->metadataRequiredRule(), 'nullable', 'string', 'max:255', $this->masterRule(SalesLeadMasterData::CHANNELS, 'platform')],
             'campaign_id' => ['nullable', 'string', 'max:255'],
-            'campaign_name' => [Rule::requiredIf(fn (): bool => ! $this->isQuickSalesCreate()), 'nullable', 'string', 'max:255', $this->masterRule(SalesLeadMasterData::ACTIVITIES, 'campaign_name')],
+            'campaign_name' => [$this->metadataRequiredRule(), 'nullable', 'string', 'max:255', $this->masterRule(SalesLeadMasterData::ACTIVITIES, 'campaign_name')],
             'current_status' => ['nullable', Rule::in(array_map(fn (SalesLeadStatus $status) => $status->value, $this->isV3Branch() ? SalesLeadStatus::cases() : SalesLeadStatus::MANUAL))],
             'lead_stage' => ['nullable', 'string', Rule::in(SalesLead::STAGE_V3_ORDER)],
             'linked_consumer_reference' => ['nullable', 'string', 'max:255'],
@@ -224,6 +224,11 @@ abstract class SalesLeadRequest extends FormRequest
         return $this->isQuickSalesCreate()
             ? (string) $this->input('lead_date')
             : today()->toDateString();
+    }
+
+    private function metadataRequiredRule(): string
+    {
+        return 'required';
     }
 
     private function isQuickSalesCreate(): bool

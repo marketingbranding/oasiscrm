@@ -9,6 +9,7 @@ use App\Models\LeadMaster;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\SalesAgendaDaySubmission;
+use App\Models\SalesAgendaEvidence;
 use App\Models\SalesAgendaRevision;
 use App\Models\SalesCoordinatorSales;
 use App\Models\User;
@@ -284,6 +285,219 @@ class SalesAgendaReceiptAuthorizationTest extends TestCase
         $this->assertDatabaseMissing('content_items', ['id' => $agenda->id]);
     }
 
+    /** BR-07: A planned outside-schedule agenda without evidence or result may be deleted by its Sales owner. */
+    public function test_br07_sales_owner_can_delete_planned_outside_schedule_agenda_without_evidence_or_result(): void
+    {
+        [$sales, $project] = $this->salesContext();
+        $agenda = $this->agendaAt($sales, $project, '2026-11-18', '18:00', '19:00');
+        $agenda->update(['is_outside_schedule' => true]);
+
+        $this->actingAs($sales)
+            ->delete(route('sales-agendas.plan.destroy', $agenda), [
+                'expected_updated_at' => app(OptimisticLockService::class)->token($agenda),
+            ])
+            ->assertRedirect();
+
+        $this->assertDatabaseMissing('content_items', ['id' => $agenda->id]);
+    }
+
+    /** BR-07: Submitted outside-schedule planned agenda without evidence/result remains deletable by its owner. */
+    public function test_br07_submitted_outside_schedule_planned_agenda_without_evidence_or_result_can_be_deleted(): void
+    {
+        [$sales, $project] = $this->salesContext();
+        $agenda = $this->agendaAt($sales, $project, '2026-11-18', '18:00', '19:00');
+        $agenda->update(['is_outside_schedule' => true]);
+        SalesAgendaDaySubmission::create([
+            'owner_user_id' => $sales->id,
+            'scheduled_date' => '2026-11-18',
+            'target_minutes' => 480,
+            'normal_minutes_at_submission' => 60,
+            'submitted_at' => now(),
+        ]);
+
+        $this->actingAs($sales)
+            ->delete(route('sales-agendas.plan.destroy', $agenda), [
+                'expected_updated_at' => app(OptimisticLockService::class)->token($agenda),
+            ])
+            ->assertRedirect();
+
+        $this->assertDatabaseMissing('content_items', ['id' => $agenda->id]);
+    }
+
+    /** BR-07: Submitted outside-schedule agendas with result are cancelled and require a reason. */
+    public function test_br07_submitted_outside_schedule_agenda_with_result_requires_reason_and_cancels(): void
+    {
+        [$sales, $project] = $this->salesContext();
+        $agenda = $this->agendaAt($sales, $project, '2026-11-18', '18:00', '19:00');
+        $agenda->update(['is_outside_schedule' => true, 'activity_result' => 'Sudah dikunjungi.']);
+        SalesAgendaDaySubmission::create([
+            'owner_user_id' => $sales->id,
+            'scheduled_date' => '2026-11-18',
+            'target_minutes' => 480,
+            'normal_minutes_at_submission' => 60,
+            'submitted_at' => now(),
+        ]);
+
+        $this->actingAs($sales)
+            ->withHeaders(['Accept' => 'application/json'])
+            ->delete(route('sales-agendas.plan.destroy', $agenda), [
+                'expected_updated_at' => app(OptimisticLockService::class)->token($agenda),
+                'reason' => 'Pendek',
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['reason'])
+            ->assertJsonPath('errors.reason.0', 'Alasan pembatalan minimal 10 karakter.');
+
+        $this->actingAs($sales)
+            ->delete(route('sales-agendas.plan.destroy', $agenda), [
+                'expected_updated_at' => app(OptimisticLockService::class)->token($agenda),
+                'reason' => 'Kegiatan tambahan dibatalkan.',
+            ])
+            ->assertRedirect();
+
+        $this->assertDatabaseHas('content_items', ['id' => $agenda->id, 'status' => 'cancelled']);
+    }
+
+    /** BR-07: A completed outside-schedule agenda is cancelled with a reason even without evidence/result. */
+    public function test_br07_done_outside_schedule_agenda_without_evidence_or_result_is_cancelled_with_reason(): void
+    {
+        [$sales, $project] = $this->salesContext();
+        $agenda = $this->agendaAt($sales, $project, '2026-11-18', '18:00', '19:00');
+        $agenda->update(['is_outside_schedule' => true, 'status' => 'done']);
+        SalesAgendaDaySubmission::create([
+            'owner_user_id' => $sales->id,
+            'scheduled_date' => '2026-11-18',
+            'target_minutes' => 480,
+            'normal_minutes_at_submission' => 60,
+            'submitted_at' => now(),
+        ]);
+
+        $this->actingAs($sales)
+            ->withHeaders(['Accept' => 'application/json'])
+            ->delete(route('sales-agendas.plan.destroy', $agenda), [
+                'expected_updated_at' => app(OptimisticLockService::class)->token($agenda),
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['reason']);
+
+        $this->actingAs($sales)
+            ->delete(route('sales-agendas.plan.destroy', $agenda), [
+                'expected_updated_at' => app(OptimisticLockService::class)->token($agenda),
+                'reason' => 'Kegiatan tambahan dikoreksi.',
+            ])
+            ->assertRedirect();
+
+        $this->assertDatabaseHas('content_items', ['id' => $agenda->id, 'status' => 'cancelled']);
+    }
+
+    public function test_br07_evidence_or_result_requires_reason_and_cancels_instead_of_deleting(): void
+    {
+        [$sales, $project] = $this->salesContext();
+        $withResult = $this->agendaAt($sales, $project, '2026-11-18', '18:00', '19:00');
+        $withResult->update(['is_outside_schedule' => true, 'activity_result' => 'Sudah dikunjungi.']);
+
+        $this->actingAs($sales)
+            ->withHeaders(['Accept' => 'application/json'])
+            ->delete(route('sales-agendas.plan.destroy', $withResult), [
+                'expected_updated_at' => app(OptimisticLockService::class)->token($withResult),
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['reason'])
+            ->assertJsonPath('errors.reason.0', 'Alasan pembatalan wajib diisi.');
+
+        $this->assertDatabaseHas('content_items', ['id' => $withResult->id, 'status' => 'planned']);
+
+        $withPhoto = $this->agendaAt($sales, $project, '2026-11-18', '20:00', '21:00');
+        $withPhoto->update(['is_outside_schedule' => true]);
+        SalesAgendaEvidence::create([
+            'content_item_id' => $withPhoto->id,
+            'uploaded_by_user_id' => $sales->id,
+            'storage_path' => 'agenda/photo.jpg',
+            'original_name' => 'photo.jpg',
+            'mime_type' => 'image/jpeg',
+            'width' => 10,
+            'height' => 10,
+            'size_bytes' => 100,
+            'sha256' => hash('sha256', 'photo'),
+        ]);
+
+        $response = $this->actingAs($sales)
+            ->delete(route('sales-agendas.plan.destroy', $withPhoto), [
+                'expected_updated_at' => app(OptimisticLockService::class)->token($withPhoto),
+                'reason' => 'Kegiatan dibatalkan karena jadwal berubah.',
+            ])
+            ->assertRedirect();
+
+        $response->assertSessionHas('success', 'Agenda berhasil dibatalkan.');
+        $this->assertDatabaseHas('content_items', ['id' => $withPhoto->id, 'status' => 'cancelled']);
+        $this->assertDatabaseHas('activity_log', ['subject_id' => $withPhoto->id, 'event' => 'agenda_cancelled']);
+        $this->assertDatabaseCount('content_items', 2);
+    }
+
+    /** BR-07: A submitted normal agenda remains blocked through the Sales plan delete endpoint. */
+    public function test_br07_submitted_normal_agenda_remains_unchanged_and_cannot_be_deleted(): void
+    {
+        [$sales, $project] = $this->salesContext();
+        $agenda = $this->agendaAt($sales, $project, '2026-11-18', '09:00', '10:00');
+        SalesAgendaDaySubmission::create([
+            'owner_user_id' => $sales->id,
+            'scheduled_date' => '2026-11-18',
+            'target_minutes' => 480,
+            'normal_minutes_at_submission' => 60,
+            'submitted_at' => now(),
+        ]);
+
+        $this->actingAs($sales)
+            ->withHeaders(['Accept' => 'application/json'])
+            ->delete(route('sales-agendas.plan.destroy', $agenda), [
+                'expected_updated_at' => app(OptimisticLockService::class)->token($agenda),
+            ])
+            ->assertStatus(422);
+
+        $this->assertDatabaseHas('content_items', ['id' => $agenda->id, 'status' => 'planned']);
+    }
+
+    public function test_br07_normal_planned_agenda_behavior_remains_unchanged(): void
+    {
+        [$sales, $project] = $this->salesContext();
+        $agenda = $this->agendaAt($sales, $project, '2026-11-18', '09:00', '10:00');
+
+        $this->actingAs($sales)
+            ->delete(route('sales-agendas.plan.destroy', $agenda), [
+                'expected_updated_at' => app(OptimisticLockService::class)->token($agenda),
+            ])
+            ->assertRedirect();
+
+        $this->assertDatabaseMissing('content_items', ['id' => $agenda->id]);
+    }
+
+    /** BR-07: The not.impersonating route boundary still rejects agenda mutation while impersonating. */
+    public function test_br07_impersonating_sales_cannot_delete_outside_schedule_agenda(): void
+    {
+        [$sales, $project] = $this->salesContext();
+        $superadminRole = Role::firstOrCreate(['slug' => 'superadmin'], ['name' => 'Superadmin']);
+        $superadmin = User::factory()->create([
+            'role_id' => $superadminRole->id,
+            'branch_id' => $project->branch_id,
+            'password_changed_at' => now(),
+        ]);
+        $agenda = $this->agendaAt($sales, $project, '2026-11-18', '18:00', '19:00');
+        $agenda->update(['is_outside_schedule' => true]);
+
+        $this->actingAs($superadmin)
+            ->withSession([
+                'impersonation.original_user_id' => $superadmin->id,
+                'impersonation.target_user_id' => $sales->id,
+                'impersonation.started_at' => now()->timestamp,
+            ])
+            ->delete(route('sales-agendas.plan.destroy', $agenda), [
+                'expected_updated_at' => app(OptimisticLockService::class)->token($agenda),
+            ])
+            ->assertForbidden();
+
+        $this->assertDatabaseHas('content_items', ['id' => $agenda->id, 'status' => 'planned']);
+    }
+
     public function test_editing_an_agenda_excludes_itself_from_overlap_but_rejects_other_overlap(): void
     {
         [$sales, $project] = $this->salesContext();
@@ -409,6 +623,60 @@ class SalesAgendaReceiptAuthorizationTest extends TestCase
                 'title' => 'Agenda 09:00',
             ]);
         }
+    }
+
+    public function test_br07_sales_cannot_delete_sales_agenda_through_content_calendar_route(): void
+    {
+        [$sales, $project] = $this->salesContext();
+        $submitted = $this->agendaAt($sales, $project, '2026-11-18', '09:00', '10:00');
+        $done = $this->agendaAt($sales, $project, '2026-11-18', '11:00', '12:00');
+        $otherSales = User::factory()->create([
+            'role_id' => Role::query()->where('slug', 'sales')->value('id'),
+            'branch_id' => $project->branch_id,
+            'password_changed_at' => now(),
+        ]);
+        $other = $this->agendaAt($otherSales, $project, '2026-11-18', '13:00', '14:00');
+        $done->update(['status' => 'done']);
+        SalesAgendaDaySubmission::create([
+            'owner_user_id' => $sales->id,
+            'scheduled_date' => '2026-11-18',
+            'target_minutes' => 480,
+            'normal_minutes_at_submission' => 120,
+            'submitted_at' => now(),
+        ]);
+
+        foreach ([$submitted, $done, $other] as $agenda) {
+            $this->actingAs($sales)
+                ->delete(route('content-calendar.destroy', $agenda))
+                ->assertForbidden();
+        }
+
+        $this->assertDatabaseHas('content_items', ['id' => $submitted->id, 'status' => 'planned']);
+        $this->assertDatabaseHas('content_items', ['id' => $done->id, 'status' => 'done']);
+        $this->assertDatabaseHas('content_items', ['id' => $other->id, 'status' => 'planned']);
+    }
+
+    public function test_br07_work_planner_manage_all_cannot_delete_sales_owner_plan(): void
+    {
+        [$sales, $project] = $this->salesContext();
+        $pusatRole = Role::firstOrCreate(['slug' => 'pusat'], ['name' => 'Pusat']);
+        $pusat = User::factory()->create([
+            'role_id' => $pusatRole->id,
+            'branch_id' => $project->branch_id,
+            'password_changed_at' => now(),
+        ]);
+        $pusat->role->permissions()->syncWithoutDetaching(
+            Permission::query()->where('slug', 'work_planner.manage_all')->pluck('id')->all(),
+        );
+        $agenda = $this->agendaAt($sales, $project, '2026-11-18', '09:00', '10:00');
+
+        $this->actingAs($pusat)
+            ->delete(route('sales-agendas.plan.destroy', $agenda), [
+                'expected_updated_at' => app(OptimisticLockService::class)->token($agenda),
+            ])
+            ->assertForbidden();
+
+        $this->assertDatabaseHas('content_items', ['id' => $agenda->id, 'status' => 'planned']);
     }
 
     public function test_non_owner_cannot_edit_or_delete_another_sales_agenda(): void

@@ -141,7 +141,9 @@
                          <li class="sales-submitted-row {{ $breakAgenda ? 'is-break' : '' }}" data-tour-target="agenda-row">
                              <a href="{{ route('sales-agendas.show', [$agenda, 'return_work_date' => $agendaDate->toDateString()]) }}" class="sales-submitted-row-main"><span class="sales-submitted-row-time">{{ $agenda->start_time && $agenda->end_time ? substr((string) $agenda->start_time, 0, 5).'–'.substr((string) $agenda->end_time, 0, 5) : 'Fleksibel' }}@if($agenda->start_time && $agenda->end_time)<small>{{ $agenda->duration_minutes }} mnt</small>@endif</span><span class="sales-submitted-row-copy"><strong>{{ $agenda->title }}</strong><em>{{ implode(' · ', $agendaLabels) }}</em></span></a>
                             <x-crm.status-badge :variant="$agendaStatusVariant">{{ $agendaStatusLabel }}</x-crm.status-badge>
-                            @if(! $isFreeDay && ! in_array($agenda->status, ['done', 'cancelled', 'rescheduled'], true) && $agenda->scheduled_date?->isToday())
+                            @if($agenda->is_outside_schedule && in_array($agenda->status, ['planned', 'done'], true))
+                                 <button type="button" class="sales-receipt-row-action sales-receipt-row-action--delete" data-agenda-delete data-agenda-id="{{ $agenda->id }}" data-agenda-delete-url="{{ route('sales-agendas.plan.destroy', $agenda) }}" data-agenda-token="{{ app(\App\Services\OptimisticLockService::class)->token($agenda) }}" data-agenda-title="{{ $agenda->title }}" data-agenda-cancel="{{ $agenda->status === 'done' || filled($agenda->activity_result) || $agenda->hasActiveEvidence() ? 'true' : 'false' }}" @click="requestAgendaDelete($event)">{{ $agenda->status === 'done' || filled($agenda->activity_result) || $agenda->hasActiveEvidence() ? 'Batalkan' : 'Hapus' }}</button>
+                             @elseif(! $isFreeDay && ! in_array($agenda->status, ['done', 'cancelled', 'rescheduled'], true) && $agenda->scheduled_date?->isToday())
                                 <button type="button" class="sales-receipt-row-action sales-receipt-row-action--edit" data-agenda-edit data-agenda-id="{{ $agenda->id }}" data-agenda-update-url="{{ route('sales-agendas.submitted-plan.update', $agenda) }}" data-agenda-token="{{ app(\App\Services\OptimisticLockService::class)->token($agenda) }}" data-agenda-title="{{ $agenda->title }}" data-agenda-category="{{ $agenda->sales_activity_category }}" data-agenda-start="{{ $agenda->start_time ? substr((string) $agenda->start_time, 0, 5) : '' }}" data-agenda-end="{{ $agenda->end_time ? substr((string) $agenda->end_time, 0, 5) : '' }}" data-agenda-location="{{ $agenda->location }}" @click="openAgendaEdit($event)">Edit</button>
                             @endif
                         </li>
@@ -185,6 +187,26 @@
             @endif
         @endif
     @endif
+
+    <div data-agenda-delete-modal="sales-agenda-delete-confirm">
+        <x-crm.modal name="sales-agenda-delete-confirm" title="Hapus rencana agenda" description="Rencana yang dihapus tidak dapat dipulihkan." size="sm">
+            <form method="POST" action="#" x-bind:action="deleteAgendaUrl" @submit="deletePending = true">
+                @csrf
+                @method('DELETE')
+                <input type="hidden" name="expected_updated_at" x-bind:value="deleteAgendaToken">
+                <div x-show="deleteRequiresReason" x-cloak>
+                    <x-crm.field label="Alasan pembatalan" for="sales-agenda-delete-reason" required hint="Minimal 10 karakter.">
+                        <textarea id="sales-agenda-delete-reason" class="sales-input" name="reason" rows="3" minlength="10" :required="deleteRequiresReason"></textarea>
+                    </x-crm.field>
+                </div>
+                <p class="mb-4 text-sm" x-text="deleteRequiresReason ? 'Batalkan agenda ' + deleteAgendaTitle + '?' : 'Hapus rencana ' + deleteAgendaTitle + ' dari struk?'"></p>
+                <div class="flex flex-wrap justify-end gap-2">
+                    <button type="button" class="crm-button crm-button--secondary crm-button--md" :disabled="deletePending" @click="$dispatch('oasis:modal-close', { name: 'sales-agenda-delete-confirm' })">Batal</button>
+                    <button type="submit" class="crm-button crm-button--danger crm-button--md" :disabled="deletePending" :aria-busy="deletePending" x-text="deletePending ? (deleteRequiresReason ? 'Membatalkan...' : 'Menghapus...') : (deleteRequiresReason ? 'Batalkan agenda' : 'Hapus rencana')"></button>
+                </div>
+            </form>
+        </x-crm.modal>
+    </div>
 
     @if(! $isAllAgendas)
         <a class="sales-agenda-history-action" href="{{ route('sales-agendas.index', ['tab' => 'agenda', 'view' => 'all', 'work_date' => $agendaDate->toDateString()]) }}">

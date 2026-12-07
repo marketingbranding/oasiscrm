@@ -29,17 +29,29 @@
     if ($lead->completed_at) {
         $currentStep = 5;
     }
+    $legacyHistory = collect(\App\Models\SalesLead::STAGE_ORDER)
+        ->map(fn (string $column): ?array => $lead->{$column} ? [
+            'date' => $lead->{$column},
+            'label' => \App\Models\SalesLead::STAGE_LABELS[$column],
+            'detail' => null,
+        ] : null)
+        ->filter()
+        ->values();
     $historyFeed = collect()
-        ->concat($stageV3 ? collect() : $lead->statusHistories->map(fn ($history) => [
+        ->concat($stageV3 ? collect() : ($lead->statusHistories->isNotEmpty() ? $lead->statusHistories->map(fn ($history) => [
             'date' => $history->changed_at,
             'label' => $history->status instanceof \App\Enums\SalesLeadStatus ? $history->status->label() : ucfirst(str_replace('_', ' ', (string) $history->status)),
             'detail' => null,
-        ]))
-        ->concat($stageV3 ? $lead->stageHistories->map(fn ($history) => [
-            'date' => $history->changed_at,
-            'label' => \App\Models\SalesLead::STAGE_V3_LABELS[$history->to_stage] ?? $history->to_stage,
-            'detail' => $history->reason,
-        ]) : collect())
+        ]) : $legacyHistory))
+        ->concat($stageV3
+            ? ($lead->stageHistories->isNotEmpty()
+                ? $lead->stageHistories->map(fn ($history) => [
+                    'date' => $history->changed_at,
+                    'label' => \App\Models\SalesLead::STAGE_V3_LABELS[$history->to_stage] ?? $history->to_stage,
+                    'detail' => $history->reason,
+                ])
+                : $legacyHistory)
+            : collect())
         ->concat($lead->siteVisits->filter(fn ($visit) => $visit->is_completed)->map(fn ($visit) => [
             'date' => $visit->visited_at ?? $visit->visit_date,
             'label' => 'Cek Lokasi · '.ucfirst($visit->visit_status),
@@ -133,7 +145,7 @@
     <section class="sales-lead-detail-information" aria-labelledby="sales-lead-information-title">
         <h2 id="sales-lead-information-title">Informasi</h2>
         @if($stageV3)
-            <p class="mt-2 text-sm"><strong>Keterangan transaksi:</strong> {{ $documentsComplete ? 'Berkas Awal Lengkap' : 'Berkas belum lengkap' }}; {{ $akad ? 'Akad tercatat dari transaksi tertaut' : 'Akad belum tercatat' }}.</p>
+            <p class="mt-2 text-sm"><strong>Keterangan transaksi:</strong> {{ $documentsComplete ? 'Data lengkap' : 'Data belum lengkap' }}; {{ $akad ? 'Akad tercatat dari transaksi tertaut' : 'Akad belum tercatat' }}.</p>
         @endif
         <dl>
             <div><dt>Telepon</dt><dd>{{ $lead->phone ?: '-' }}</dd></div>
@@ -253,7 +265,7 @@
                         @forelse($lead->stageHistories as $history)
                             <li><strong>{{ \App\Models\SalesLead::STAGE_V3_LABELS[$history->to_stage] ?? $history->to_stage }}</strong><span>{{ $history->changed_at?->format('d/m/Y H:i') }}</span></li>
                         @empty
-                            <li><span>Belum ada riwayat tahap.</span></li>
+                            <li><strong>{{ $lead->stageV3Label() }}</strong><span>Tahap saat ini dari data lead lama</span></li>
                         @endforelse
                     @else
                         @forelse($lead->statusHistories as $history)

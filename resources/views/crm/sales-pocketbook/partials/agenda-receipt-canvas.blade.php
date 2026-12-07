@@ -78,22 +78,6 @@
                 @endif
             </div>
         </div>
-        @if(! $daySubmission)
-            <div data-agenda-delete-modal="sales-agenda-delete-confirm">
-                <x-crm.modal name="sales-agenda-delete-confirm" title="Hapus rencana agenda" description="Rencana yang dihapus tidak dapat dipulihkan." size="sm">
-                    <form method="POST" action="#" x-bind:action="deleteAgendaUrl" @submit="deletePending = true">
-                        @csrf
-                        @method('DELETE')
-                        <input type="hidden" name="expected_updated_at" x-bind:value="deleteAgendaToken">
-                        <p class="mb-4 text-sm">Hapus rencana <strong x-text="deleteAgendaTitle"></strong> dari struk?</p>
-                        <div class="flex flex-wrap justify-end gap-2">
-                            <button type="button" class="crm-button crm-button--secondary crm-button--md" :disabled="deletePending" @click="$dispatch('oasis:modal-close', { name: 'sales-agenda-delete-confirm' })">Batal</button>
-                            <button type="submit" class="crm-button crm-button--danger crm-button--md" :disabled="deletePending" :aria-busy="deletePending" x-text="deletePending ? 'Menghapus...' : 'Hapus rencana'"></button>
-                        </div>
-                    </form>
-                </x-crm.modal>
-            </div>
-        @endif
 @if($isReceiptPreview)
     </div>
 @endif

@@ -64,6 +64,21 @@ class SalesPocketbookTest extends TestCase
             ->assertSee('Tambah lead');
     }
 
+    public function test_lead_list_marks_attention_as_data_incomplete_without_mobile_badge_collision(): void
+    {
+        [$branch, $project, $sales] = $this->salesContext();
+        $lead = $this->lead($sales, $project, 'Lead Data Belum Lengkap');
+        $content = $this->actingAs($sales)->get(route('sales-agendas.index', ['tab' => 'leads', 'needs_attention' => 1]))
+            ->assertOk()
+            ->getContent();
+
+        $this->assertStringContainsString('Data belum lengkap', $content);
+        $this->assertStringContainsString('sales-lead-attention-badge">Perlu perhatian</span>', $content);
+        $this->assertStringContainsString('sales-lead-attention-badge">Data belum lengkap</span>', $content);
+        $this->assertStringContainsString('sales-lead-mobile-card-badges', $content);
+        $this->assertStringContainsString('sales-lead-mobile-card-header', $content);
+    }
+
     public function test_br10_lead_list_and_detail_use_same_v3_stage_label_when_flag_is_enabled(): void
     {
         [, $project, $sales] = $this->salesContext();
@@ -91,6 +106,28 @@ class SalesPocketbookTest extends TestCase
         $this->assertStringNotContainsString('AKAD</span>', $list);
     }
 
+    /** BR-11: Legacy Lead progress remains visible on mobile without synthetic stage history. */
+    public function test_br11_v3_mobile_lead_detail_shows_legacy_progress_without_synthetic_history(): void
+    {
+        [, $project, $sales] = $this->salesContext();
+        AppSetting::create([
+            'key' => 'lead_stages_v3',
+            'value' => true,
+            'group' => 'feature_flags',
+        ]);
+        $lead = $this->lead($sales, $project, 'Lead Lama Mobile');
+        $lead->update(['contacted_at' => now()]);
+
+        $content = $this->actingAs($sales)
+            ->get(route('sales-leads.show', $lead))
+            ->assertOk()
+            ->getContent();
+
+        $this->assertStringContainsString('Dihubungi', $content);
+        $this->assertStringContainsString('sales-lead-detail-history', $content);
+        $this->assertStringNotContainsString('Belum ada riwayat hasil.', $content);
+    }
+
     public function test_br10_create_persists_canonical_stage_and_legacy_status_when_flag_is_enabled(): void
     {
         [$branch, $project, $sales] = $this->salesContext();
@@ -108,6 +145,49 @@ class SalesPocketbookTest extends TestCase
         $lead = SalesLead::query()->where('customer_name', 'Lead Test')->sole();
         $this->assertSame('survey', $lead->lead_stage);
         $this->assertSame('site_visit', $lead->current_status->value);
+    }
+
+    /** BR-04: Lead update without required acquisition metadata returns 422. */
+    public function test_br04_lead_update_requires_all_acquisition_metadata(): void
+    {
+        [$branch, $project, $sales] = $this->salesContext();
+        $lead = $this->lead($sales, $project, 'Lead Metadata Wajib');
+        $payload = array_merge($this->leadData($branch, $project, $sales), [
+            'customer_name' => $lead->customer_name,
+            'expected_updated_at' => app(OptimisticLockService::class)->token($lead),
+        ]);
+
+        foreach (['source', 'platform', 'campaign_name'] as $field) {
+            $missing = $payload;
+            unset($missing[$field]);
+
+            $this->actingAs($sales)
+                ->putJson(route('sales-leads.update', $lead), $missing)
+                ->assertUnprocessable()
+                ->assertJsonValidationErrors($field);
+        }
+    }
+
+    /** BR-04: Legacy Lead without metadata can be repaired by submitting all required metadata. */
+    public function test_br04_legacy_lead_update_saves_complete_acquisition_metadata(): void
+    {
+        [$branch, $project, $sales] = $this->salesContext();
+        $lead = $this->lead($sales, $project, 'Lead Metadata Lama');
+        $payload = array_merge($this->leadData($branch, $project, $sales), [
+            'customer_name' => $lead->customer_name,
+            'source' => 'Referral',
+            'platform' => 'WhatsApp',
+            'campaign_name' => 'Follow Up Data Lama',
+            'expected_updated_at' => app(OptimisticLockService::class)->token($lead),
+        ]);
+
+        $this->actingAs($sales)
+            ->putJson(route('sales-leads.update', $lead), $payload)
+            ->assertOk();
+
+        $this->assertSame('Referral', $lead->fresh()->source);
+        $this->assertSame('WhatsApp', $lead->fresh()->platform);
+        $this->assertSame('Follow Up Data Lama', $lead->fresh()->campaign_name);
     }
 
     public function test_br10_v3_stage_controls_expose_audited_correction_action(): void
@@ -471,6 +551,27 @@ class SalesPocketbookTest extends TestCase
             ->assertOk()
             ->assertSeeText($title)
             ->assertSeeText('Tanggal lead kini dapat dipilih saat input cepat');
+
+        $migration->down();
+
+        $this->assertDatabaseMissing('changelogs', ['version' => null, 'title' => $title]);
+    }
+
+    public function test_wp215_uat_revision_changelog_is_idempotent_and_reversible(): void
+    {
+        $title = 'Perbaikan UAT Agenda dan Lead Mobile';
+        $migration = require database_path('migrations/2026_12_07_000003_add_wp215_uat_revision_changelog.php');
+
+        $migration->up();
+        $migration->up();
+
+        $this->assertDatabaseHas('changelogs', [
+            'version' => null,
+            'title' => $title,
+            'category' => 'fixed',
+            'created_by' => null,
+        ]);
+        $this->assertSame(1, DB::table('changelogs')->whereNull('version')->where('title', $title)->count());
 
         $migration->down();
 

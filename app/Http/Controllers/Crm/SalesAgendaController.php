@@ -539,7 +539,7 @@ class SalesAgendaController extends Controller
 
     public function deletePlan(DeleteSalesAgendaPlanRequest $request, ContentItem $agenda): RedirectResponse|Response
     {
-        $this->authorizeAgenda($request, $agenda);
+        $this->authorize('deleteSalesAgendaPlan', $agenda);
         $data = $request->validated();
 
         try {
@@ -547,10 +547,8 @@ class SalesAgendaController extends Controller
                 $request,
                 $agenda,
                 $data['expected_updated_at'],
-                function (ContentItem $current) use ($request): null {
-                    $this->receiptService->deleteDraft($request->user(), $current);
-
-                    return null;
+                function (ContentItem $current) use ($request, $data): bool {
+                    return $this->receiptService->deleteDraft($request->user(), $current, $data['reason'] ?? null);
                 },
             );
         } catch (\RuntimeException $exception) {
@@ -559,7 +557,12 @@ class SalesAgendaController extends Controller
 
         return $result instanceof Response
             ? $result
-            : $this->successRedirect($request, 'Rencana agenda berhasil dihapus.', $agenda->scheduled_date?->toDateString(), $agenda->owner_user_id);
+            : $this->successRedirect(
+                $request,
+                $result ? 'Agenda berhasil dibatalkan.' : 'Rencana agenda berhasil dihapus.',
+                $agenda->scheduled_date?->toDateString(),
+                $agenda->owner_user_id,
+            );
     }
 
     public function reschedule(RescheduleSalesAgendaRequest $request, ContentItem $agenda)

@@ -162,6 +162,49 @@ class SalesAgendaWorkspaceInteractionMarkupTest extends TestCase
             ->assertSee('aria-label="Status Lead Saya"', false);
     }
 
+    /** BR-07: Submitted outside-schedule owner agenda keeps an actionable cancellation/delete control. */
+    public function test_submitted_outside_schedule_agenda_exposes_owner_action(): void
+    {
+        $sales = $this->sales();
+        $project = $sales->assignedProjects()->firstOrFail();
+        $agenda = ContentItem::create([
+            'branch_id' => $project->branch_id,
+            'project_name' => $project->project_name,
+            'sales_project_id' => $project->id,
+            'item_type' => 'agenda',
+            'agenda_type' => ContentItem::SALES_AGENDA_TYPE,
+            'visibility' => 'personal',
+            'title' => 'Agenda Tambahan Terkirim',
+            'sales_activity_category' => 'Follow-up',
+            'scheduled_date' => today()->toDateString(),
+            'start_time' => '18:00',
+            'end_time' => '19:00',
+            'duration_minutes' => 60,
+            'status' => 'planned',
+            'is_outside_schedule' => true,
+            'owner_user_id' => $sales->id,
+            'created_by' => $sales->id,
+        ]);
+        SalesAgendaDaySubmission::create([
+            'owner_user_id' => $sales->id,
+            'scheduled_date' => today()->toDateString(),
+            'target_minutes' => 480,
+            'normal_minutes_at_submission' => 480,
+            'submitted_at' => now(),
+        ]);
+
+        $html = $this->actingAs($sales)
+            ->get(route('sales-agendas.index'))
+            ->assertOk()
+            ->getContent();
+
+        $this->assertStringContainsString('data-agenda-delete data-agenda-id="'.$agenda->id.'"', $html);
+        $this->assertStringContainsString('Hapus', $html);
+        $this->assertStringContainsString('sales-agenda-delete-confirm', $html);
+        $this->assertStringContainsString('name="reason"', $html);
+        $this->assertDoesNotMatchRegularExpression('/data-agenda-receipt-preview[\\s\\S]*data-agenda-delete-modal/', $html);
+    }
+
     public function test_draft_receipt_exposes_edit_delete_actions_and_submitted_receipt_hides_them(): void
     {
         $sales = $this->sales();

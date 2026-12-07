@@ -226,10 +226,33 @@ class SalesAgendaReceiptService
         return $agenda->fresh();
     }
 
-    public function deleteDraft(User $actor, ContentItem $agenda): void
+    public function deleteDraft(User $actor, ContentItem $agenda, ?string $reason = null): bool
     {
-        $this->assertDraftEditable($actor, $agenda);
+        $isOutsideSchedule = (bool) $agenda->is_outside_schedule;
+        if ($isOutsideSchedule) {
+            $this->assertOutsideScheduleDeletable($actor, $agenda);
+        } else {
+            $this->assertDraftEditable($actor, $agenda);
+        }
+
+        $hasEvidence = $agenda->hasActiveEvidence();
+        $hasResult = filled($agenda->activity_result);
+        $mustCancel = $agenda->status === 'done' || $hasEvidence || $hasResult;
+
+        if ($mustCancel) {
+            if (blank($reason)) {
+                throw new RuntimeException('Alasan pembatalan wajib diisi.');
+            }
+
+            $agenda->update(['status' => 'cancelled', 'updated_by' => $actor->id]);
+            $agenda->logActivity('agenda_cancelled', ['reason' => trim($reason)]);
+
+            return true;
+        }
+
         $agenda->delete();
+
+        return false;
     }
 
     public function canUpdateNormal(User $owner, CarbonImmutable $date, int $ignoreAgendaId, int $durationMinutes, int $effectiveMinutes, ?int $targetMinutes = null): bool
@@ -401,6 +424,21 @@ class SalesAgendaReceiptService
             'duration_minutes',
             'location',
         ])->mapWithKeys(fn (string $field): array => [$field => $agenda->getAttribute($field)])->all();
+    }
+
+    private function assertOutsideScheduleDeletable(User $actor, ContentItem $agenda): void
+    {
+        if (! $this->isSalesAgenda($agenda)) {
+            throw new RuntimeException('Item yang dipilih bukan Agenda Sales.');
+        }
+
+        if ((int) $agenda->owner_user_id !== (int) $actor->id) {
+            throw new AuthorizationException('Anda tidak dapat mengubah Agenda Sales ini.');
+        }
+
+        if (! in_array($agenda->status, ['planned', 'done'], true)) {
+            throw new RuntimeException('Agenda yang sudah dibatalkan atau ditunda tidak dapat diubah.');
+        }
     }
 
     private function assertDraftEditable(User $actor, ContentItem $agenda): void

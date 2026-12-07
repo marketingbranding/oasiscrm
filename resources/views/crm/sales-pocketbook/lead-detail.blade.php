@@ -43,11 +43,15 @@
             'label' => $history->status instanceof \App\Enums\SalesLeadStatus ? $history->status->label() : ucfirst(str_replace('_', ' ', (string) $history->status)),
             'detail' => null,
         ]) : $legacyHistory))
-        ->concat($stageV3 ? $lead->stageHistories->map(fn ($history) => [
-            'date' => $history->changed_at,
-            'label' => \App\Models\SalesLead::STAGE_V3_LABELS[$history->to_stage] ?? $history->to_stage,
-            'detail' => $history->reason,
-        ]) : collect())
+        ->concat($stageV3
+            ? ($lead->stageHistories->isNotEmpty()
+                ? $lead->stageHistories->map(fn ($history) => [
+                    'date' => $history->changed_at,
+                    'label' => \App\Models\SalesLead::STAGE_V3_LABELS[$history->to_stage] ?? $history->to_stage,
+                    'detail' => $history->reason,
+                ])
+                : $legacyHistory)
+            : collect())
         ->concat($lead->siteVisits->filter(fn ($visit) => $visit->is_completed)->map(fn ($visit) => [
             'date' => $visit->visited_at ?? $visit->visit_date,
             'label' => 'Cek Lokasi · '.ucfirst($visit->visit_status),

@@ -127,6 +127,8 @@ export default function registerSalesAgendaDetail() {
             return;
         }
 
+        form.querySelector('[data-photo-retry]')?.addEventListener('click', () => input.click());
+
         input.addEventListener('change', async () => {
             const file = input.files?.[0];
 

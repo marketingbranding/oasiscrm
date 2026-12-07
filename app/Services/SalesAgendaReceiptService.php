@@ -226,7 +226,7 @@ class SalesAgendaReceiptService
         return $agenda->fresh();
     }
 
-    public function deleteDraft(User $actor, ContentItem $agenda, ?string $reason = null): void
+    public function deleteDraft(User $actor, ContentItem $agenda, ?string $reason = null): bool
     {
         $this->assertDraftEditable($actor, $agenda);
 
@@ -241,10 +241,12 @@ class SalesAgendaReceiptService
             $agenda->update(['status' => 'cancelled', 'updated_by' => $actor->id]);
             $agenda->logActivity('agenda_cancelled', ['reason' => trim($reason)]);
 
-            return;
+            return true;
         }
 
         $agenda->delete();
+
+        return false;
     }
 
     public function canUpdateNormal(User $owner, CarbonImmutable $date, int $ignoreAgendaId, int $durationMinutes, int $effectiveMinutes, ?int $targetMinutes = null): bool

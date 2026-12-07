@@ -68,6 +68,11 @@ class ContentItemPolicy
         return $this->salesAgenda->create($user);
     }
 
+    public function deleteSalesAgendaPlan(User $user, ContentItem $item): bool
+    {
+        return $this->salesAgenda->delete($user, $item);
+    }
+
     public function updateSalesAgenda(User $user, ContentItem $item): bool
     {
         return $this->salesAgenda->update($user, $item);

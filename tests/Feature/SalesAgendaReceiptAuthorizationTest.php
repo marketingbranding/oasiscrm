@@ -333,13 +333,14 @@ class SalesAgendaReceiptAuthorizationTest extends TestCase
             'sha256' => hash('sha256', 'photo'),
         ]);
 
-        $this->actingAs($sales)
+        $response = $this->actingAs($sales)
             ->delete(route('sales-agendas.plan.destroy', $withPhoto), [
                 'expected_updated_at' => app(OptimisticLockService::class)->token($withPhoto),
                 'reason' => 'Kegiatan dibatalkan karena jadwal berubah.',
             ])
             ->assertRedirect();
 
+        $response->assertSessionHas('success', 'Agenda berhasil dibatalkan.');
         $this->assertDatabaseHas('content_items', ['id' => $withPhoto->id, 'status' => 'cancelled']);
         $this->assertDatabaseHas('activity_log', ['subject_id' => $withPhoto->id, 'event' => 'agenda_cancelled']);
         $this->assertDatabaseCount('content_items', 2);
@@ -512,6 +513,29 @@ class SalesAgendaReceiptAuthorizationTest extends TestCase
                 'title' => 'Agenda 09:00',
             ]);
         }
+    }
+
+    public function test_br07_work_planner_manage_all_cannot_delete_sales_owner_plan(): void
+    {
+        [$sales, $project] = $this->salesContext();
+        $pusatRole = Role::firstOrCreate(['slug' => 'pusat'], ['name' => 'Pusat']);
+        $pusat = User::factory()->create([
+            'role_id' => $pusatRole->id,
+            'branch_id' => $project->branch_id,
+            'password_changed_at' => now(),
+        ]);
+        $pusat->role->permissions()->syncWithoutDetaching(
+            Permission::query()->where('slug', 'work_planner.manage_all')->pluck('id')->all(),
+        );
+        $agenda = $this->agendaAt($sales, $project, '2026-11-18', '09:00', '10:00');
+
+        $this->actingAs($pusat)
+            ->delete(route('sales-agendas.plan.destroy', $agenda), [
+                'expected_updated_at' => app(OptimisticLockService::class)->token($agenda),
+            ])
+            ->assertForbidden();
+
+        $this->assertDatabaseHas('content_items', ['id' => $agenda->id, 'status' => 'planned']);
     }
 
     public function test_non_owner_cannot_edit_or_delete_another_sales_agenda(): void

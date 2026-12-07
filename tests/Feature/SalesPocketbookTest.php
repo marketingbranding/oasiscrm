@@ -104,6 +104,28 @@ class SalesPocketbookTest extends TestCase
         $this->assertStringNotContainsString('AKAD</span>', $list);
     }
 
+    /** BR-11: Legacy Lead progress remains visible on mobile without synthetic stage history. */
+    public function test_br11_v3_mobile_lead_detail_shows_legacy_progress_without_synthetic_history(): void
+    {
+        [, $project, $sales] = $this->salesContext();
+        AppSetting::create([
+            'key' => 'lead_stages_v3',
+            'value' => true,
+            'group' => 'feature_flags',
+        ]);
+        $lead = $this->lead($sales, $project, 'Lead Lama Mobile');
+        $lead->update(['contacted_at' => now()]);
+
+        $content = $this->actingAs($sales)
+            ->get(route('sales-leads.show', $lead))
+            ->assertOk()
+            ->getContent();
+
+        $this->assertStringContainsString('Dihubungi', $content);
+        $this->assertStringContainsString('sales-lead-detail-history', $content);
+        $this->assertStringNotContainsString('Belum ada riwayat hasil.', $content);
+    }
+
     public function test_br10_create_persists_canonical_stage_and_legacy_status_when_flag_is_enabled(): void
     {
         [$branch, $project, $sales] = $this->salesContext();

@@ -125,6 +125,60 @@ test('does not submit the agenda form when HEIC decoding fails', async () => {
     }
 });
 
+test('reopens the native picker when HEIC conversion fails and retry is clicked', async () => {
+    const previousCreateImageBitmap = globalThis.createImageBitmap;
+    const previousDocument = globalThis.document;
+    const retry = {
+        hidden: true,
+        removeAttribute(name) {
+            if (name === 'hidden') this.hidden = false;
+        },
+        addEventListener(event, listener) {
+            this.listener = listener;
+        },
+    };
+    const listeners = {};
+    let pickerClicks = 0;
+    const input = {
+        files: [{ type: 'image/heic' }],
+        addEventListener(event, listener) {
+            listeners[event] = listener;
+        },
+        click() {
+            pickerClicks += 1;
+        },
+    };
+    const form = {
+        querySelector(selector) {
+            if (selector === '[data-photo-input]') return input;
+            if (selector === '[data-photo-retry]') return retry;
+            return null;
+        },
+        requestSubmit() {
+            throw new Error('requestSubmit should not be called');
+        },
+    };
+    globalThis.createImageBitmap = async () => {
+        throw new Error('decode failed');
+    };
+    globalThis.document = {
+        querySelectorAll(selector) {
+            return selector === '[data-agenda-photo-slot]' ? [form] : [];
+        },
+    };
+
+    try {
+        registerSalesAgendaDetail();
+        await listeners.change();
+        assert.equal(retry.hidden, false);
+        retry.listener();
+        assert.equal(pickerClicks, 1);
+    } finally {
+        globalThis.createImageBitmap = previousCreateImageBitmap;
+        globalThis.document = previousDocument;
+    }
+});
+
 test('updates completion state when the result field changes', () => {
     const previousDocument = globalThis.document;
     const form = completionForm();

@@ -10,7 +10,7 @@ class DeleteSalesAgendaPlanRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()?->can('delete', $this->route('agenda')) === true;
+        return $this->user()?->can('deleteSalesAgendaPlan', $this->route('agenda')) === true;
     }
 
     public function rules(): array

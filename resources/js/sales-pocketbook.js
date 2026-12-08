@@ -112,6 +112,47 @@ export default function registerSalesPocketbook(Alpine) {
         },
     }));
 
+    Alpine.data('salesLeadDateFilter', (period, dateFrom, dateTo, userId) => ({
+        period,
+        dateFrom,
+        dateTo,
+        customOpen: period === 'custom',
+        storageKey: `oasis.sales.${userId}.lead-date-filter`,
+
+        init() {
+            if (new URLSearchParams(window.location.search).has('lead_period')) return;
+
+            try {
+                const saved = JSON.parse(localStorage.getItem(this.storageKey) || 'null');
+                const validPeriods = ['this_week', 'last_week', 'this_month', 'custom'];
+                if (!validPeriods.includes(saved?.period)) return;
+                if (saved.period === 'custom' && (!saved.dateFrom || !saved.dateTo)) return;
+
+                const url = new URL(window.location.href);
+                url.searchParams.set('lead_period', saved.period);
+                if (saved.period === 'custom') {
+                    url.searchParams.set('lead_date_from', saved.dateFrom);
+                    url.searchParams.set('lead_date_to', saved.dateTo);
+                }
+                window.location.replace(url);
+            } catch (_) {
+                // Browser storage is optional; server URL remains authoritative.
+            }
+        },
+
+        remember(nextPeriod) {
+            try {
+                localStorage.setItem(this.storageKey, JSON.stringify({
+                    period: nextPeriod,
+                    dateFrom: this.dateFrom,
+                    dateTo: this.dateTo,
+                }));
+            } catch (_) {
+                // Browser storage is optional.
+            }
+        },
+    }));
+
     Alpine.data('salesLeadSubmit', () => ({
         submitting: false,
 

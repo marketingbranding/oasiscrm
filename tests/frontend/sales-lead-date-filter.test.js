@@ -1,0 +1,27 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const view = fs.readFileSync(new URL('../../resources/views/crm/sales-pocketbook/partials/lead-saya.blade.php', import.meta.url), 'utf8');
+const script = fs.readFileSync(new URL('../../resources/js/sales-pocketbook.js', import.meta.url), 'utf8');
+const css = fs.readFileSync(new URL('../../resources/css/app.css', import.meta.url), 'utf8');
+
+test('Lead Saya exposes shareable date filter controls with preserved status and search', () => {
+    assert.match(view, /name="lead_period"/);
+    assert.match(view, /name="lead_date_from"/);
+    assert.match(view, /name="lead_date_to"/);
+    assert.match(view, /lead_status/);
+    assert.match(view, /name="q"/);
+    assert.match(view, /Minggu ini/);
+    assert.match(view, /Minggu lalu/);
+    assert.match(view, /Bulan ini/);
+    assert.match(view, /Pilih tanggal/);
+});
+
+test('Lead Saya date controls support touch targets and URL-first browser persistence', () => {
+    assert.match(css, /\.sales-lead-date-chips :is\(a, button\) \{[^}]*min-height: 44px/s);
+    assert.match(css, /\.sales-lead-date-chips \{[^}]*overflow-x: auto/s);
+    assert.match(script, /new URLSearchParams\(window\.location\.search\)/);
+    assert.match(script, /localStorage\.setItem/);
+    assert.match(script, /salesLeadDateFilter/);
+});

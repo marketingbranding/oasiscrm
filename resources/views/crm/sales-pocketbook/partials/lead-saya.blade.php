@@ -7,21 +7,55 @@
     @if($submissionAttention['requires_submission'])
         <x-crm.alert variant="warning" title="Rencana Harian belum dikirim.">Kirim Struk Agenda Harian untuk {{ $submissionAttention['cutoff_time'] }} agar tercatat sebagai aktivitas hari ini.</x-crm.alert>
     @endif
-    <form method="GET" action="{{ route('sales-agendas.index') }}" class="mb-4 flex flex-wrap items-end gap-2">
-        <input type="hidden" name="tab" value="leads">
-        <input type="hidden" name="lead_status" value="{{ $leadStatus }}">
-        <label class="min-w-[16rem] flex-1"><span class="sales-lead-label">Cari nama atau nomor HP</span><input name="q" value="{{ request('q') }}" type="search" maxlength="100" placeholder="Nama atau minimal 4 digit nomor"></label>
-        <button class="crm-button crm-button--secondary crm-button--md" type="submit">Cari</button>
-        @if(filled(request('q')))<a class="crm-button crm-button--text crm-button--md" href="{{ route('sales-agendas.index', ['tab' => 'leads', 'lead_status' => $leadStatus]) }}">Hapus pencarian</a>@endif
-    </form>
+    @php
+        $leadQuery = fn (array $extra = []) => route('sales-agendas.index', array_filter(array_merge([
+            'tab' => 'leads',
+            'lead_status' => $leadStatus,
+            'q' => request('q'),
+            'lead_period' => $leadPeriod === 'all' ? null : $leadPeriod,
+            'lead_date_from' => $leadPeriod === 'custom' ? $leadDateFrom : null,
+            'lead_date_to' => $leadPeriod === 'custom' ? $leadDateTo : null,
+        ], $extra), fn ($value) => filled($value)));
+        $activeLeadCount = $leadStatus === 'completed' ? $completedLeadCount : $openLeadCount;
+    @endphp
+    <div x-data="salesLeadDateFilter(@js($leadPeriod), @js($leadDateFrom), @js($leadDateTo), @js(auth()->id()))" class="sales-lead-date-filter">
+        <div class="sales-lead-date-filter-heading">
+            <strong>Filter tanggal lead</strong>
+            <span>{{ $activeLeadCount }} lead tampil — {{ $leadPeriodLabel }}</span>
+        </div>
+        <nav class="sales-lead-date-chips" aria-label="Periode tanggal Lead Saya">
+            @foreach(['all' => 'Semua', 'this_week' => 'Minggu ini', 'last_week' => 'Minggu lalu', 'this_month' => 'Bulan ini'] as $period => $label)
+                <a href="{{ $leadQuery(['lead_period' => $period === 'all' ? null : $period, 'lead_date_from' => null, 'lead_date_to' => null]) }}" @click="remember('{{ $period }}')" class="{{ $leadPeriod === $period ? 'is-active' : '' }}">{{ $label }}</a>
+            @endforeach
+            <button type="button" @click="customOpen = true" class="{{ $leadPeriod === 'custom' ? 'is-active' : '' }}">Pilih tanggal</button>
+        </nav>
+        <form method="GET" action="{{ route('sales-agendas.index') }}" x-show="customOpen" x-cloak @submit="remember('custom')" class="sales-lead-date-custom">
+            <input type="hidden" name="tab" value="leads">
+            <input type="hidden" name="lead_status" value="{{ $leadStatus }}">
+            @if(filled(request('q')))<input type="hidden" name="q" value="{{ request('q') }}">@endif
+            <input type="hidden" name="lead_period" value="custom">
+            <label><span>Dari</span><input type="date" name="lead_date_from" value="{{ $leadDateFrom }}" x-model="dateFrom" required></label>
+            <label><span>Sampai</span><input type="date" name="lead_date_to" value="{{ $leadDateTo }}" x-model="dateTo" required></label>
+            <button type="submit" class="crm-button crm-button--primary crm-button--md">Terapkan</button>
+        </form>
+        <form method="GET" action="{{ route('sales-agendas.index') }}" class="sales-lead-search-form">
+            <input type="hidden" name="tab" value="leads">
+            <input type="hidden" name="lead_status" value="{{ $leadStatus }}">
+            @if($leadPeriod !== 'all')<input type="hidden" name="lead_period" value="{{ $leadPeriod }}">@endif
+            @if($leadPeriod === 'custom')<input type="hidden" name="lead_date_from" value="{{ $leadDateFrom }}"><input type="hidden" name="lead_date_to" value="{{ $leadDateTo }}">@endif
+            <label><span class="sales-lead-label">Cari nama atau nomor HP</span><input name="q" value="{{ request('q') }}" type="search" maxlength="100" placeholder="Nama atau minimal 4 digit nomor"></label>
+            <button class="crm-button crm-button--secondary crm-button--md" type="submit">Cari</button>
+            @if(filled(request('q')))<a class="crm-button crm-button--text crm-button--md" href="{{ $leadQuery(['q' => null]) }}">Hapus pencarian</a>@endif
+        </form>
+    </div>
     <nav class="sales-lead-status-tabs" aria-label="Status Lead Saya">
-        <a href="{{ route('sales-agendas.index', array_filter(['tab' => 'leads', 'lead_status' => 'open', 'q' => request('q')])) }}" class="{{ $leadStatus === 'open' ? 'is-active' : '' }}">Belum selesai ({{ $openLeadCount }})</a>
-        <a href="{{ route('sales-agendas.index', array_filter(['tab' => 'leads', 'lead_status' => 'completed', 'q' => request('q')])) }}" class="{{ $leadStatus === 'completed' ? 'is-active' : '' }}">Selesai ({{ $completedLeadCount }})</a>
+        <a href="{{ $leadQuery(['lead_status' => 'open']) }}" class="{{ $leadStatus === 'open' ? 'is-active' : '' }}">Belum selesai ({{ $openLeadCount }})</a>
+        <a href="{{ $leadQuery(['lead_status' => 'completed']) }}" class="{{ $leadStatus === 'completed' ? 'is-active' : '' }}">Selesai ({{ $completedLeadCount }})</a>
     </nav>
 
     @if($leads->isEmpty() && filled(request('q')))
         <x-crm.empty-state title="Tidak ada lead dengan nama atau nomor itu." description="Periksa kembali kata kunci atau nomor HP.">
-            <x-slot:actions><x-crm.button variant="secondary" :href="route('sales-agendas.index', ['tab' => 'leads', 'lead_status' => $leadStatus])">Hapus pencarian</x-crm.button></x-slot:actions>
+            <x-slot:actions><x-crm.button variant="secondary" :href="$leadQuery(['q' => null])">Hapus pencarian</x-crm.button></x-slot:actions>
         </x-crm.empty-state>
     @endif
 

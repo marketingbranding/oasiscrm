@@ -81,7 +81,16 @@ class SalesAgendaController extends Controller
             'view' => ['nullable', Rule::in(['all'])],
             'lead_status' => ['nullable', Rule::in(['open', 'completed'])],
             'q' => ['nullable', 'string', 'max:100'],
+            'lead_period' => ['nullable', Rule::in(['all', 'this_week', 'last_week', 'this_month', 'custom'])],
+            'lead_date_from' => ['nullable', 'date_format:Y-m-d', 'required_if:lead_period,custom'],
+            'lead_date_to' => ['nullable', 'date_format:Y-m-d', 'required_if:lead_period,custom', 'after_or_equal:lead_date_from'],
             'resume_receipt' => ['nullable', 'boolean'],
+        ], [
+            'lead_date_from.date_format' => 'Tanggal mulai harus menggunakan format tanggal yang valid.',
+            'lead_date_from.required_if' => 'Tanggal mulai wajib diisi untuk pilihan tanggal.',
+            'lead_date_to.date_format' => 'Tanggal selesai harus menggunakan format tanggal yang valid.',
+            'lead_date_to.required_if' => 'Tanggal selesai wajib diisi untuk pilihan tanggal.',
+            'lead_date_to.after_or_equal' => 'Tanggal selesai harus sama dengan atau setelah tanggal mulai.',
         ]);
         if (! $request->filled('work_date') && $request->filled('plan_date')) {
             $query = $request->query();
@@ -166,10 +175,14 @@ class SalesAgendaController extends Controller
             ]];
         });
         $leadStatus = $request->query('lead_status', 'open');
+        $leadPeriod = $request->query('lead_period', 'all');
+        [$leadDateFrom, $leadDateTo] = $this->leadDateRange($leadPeriod, $request);
         $leadQuery = $this->leadAttention->decorate(SalesLead::query()
             ->visibleTo($request->user())
             ->activeForLeadViews()
-            ->where('sales_user_id', $request->user()->id));
+            ->where('sales_user_id', $request->user()->id)
+            ->when($leadDateFrom, fn (Builder $query) => $query->whereDate('lead_date', '>=', $leadDateFrom))
+            ->when($leadDateTo, fn (Builder $query) => $query->whereDate('lead_date', '<=', $leadDateTo)));
         $this->leadSearch->apply($leadQuery, $request->query('q'));
         $leadQuery->with(['branch:id,name', 'project:id,project_name']);
         $openLeadCount = (clone $leadQuery)->whereNull('completed_at')->count();
@@ -211,7 +224,36 @@ class SalesAgendaController extends Controller
         $canExport = $request->user()->hasPermission('sales_pocketbook.export_own');
         $submissionAttention = $this->submissionAttention->summaryFor($request->user(), CarbonImmutable::now(config('app.timezone')));
 
-        return view('crm.sales-pocketbook.sales-agenda', compact('project', 'agendas', 'allAgendas', 'agendaView', 'incompleteAgendaCount', 'agendaGroups', 'leads', 'followUpLeads', 'leadStatus', 'openLeadCount', 'completedLeadCount', 'tab', 'projects', 'defaultProjectId', 'cascadeProjects', 'leadOptionsEndpoint', 'leadDate', 'promos', 'dailyReminder', 'canExport', 'agendaDate', 'agendaWeek', 'receiptSummary', 'daySubmission', 'submittedRemainingMinutes', 'incompletePreviousAgendas', 'showSalesTour', 'resumeReceipt', 'submissionAttention'));
+        $leadPeriodLabel = $this->leadPeriodLabel($leadPeriod, $leadDateFrom, $leadDateTo);
+
+        return view('crm.sales-pocketbook.sales-agenda', compact('project', 'agendas', 'allAgendas', 'agendaView', 'incompleteAgendaCount', 'agendaGroups', 'leads', 'followUpLeads', 'leadStatus', 'leadPeriod', 'leadDateFrom', 'leadDateTo', 'leadPeriodLabel', 'openLeadCount', 'completedLeadCount', 'tab', 'projects', 'defaultProjectId', 'cascadeProjects', 'leadOptionsEndpoint', 'leadDate', 'promos', 'dailyReminder', 'canExport', 'agendaDate', 'agendaWeek', 'receiptSummary', 'daySubmission', 'submittedRemainingMinutes', 'incompletePreviousAgendas', 'showSalesTour', 'resumeReceipt', 'submissionAttention'));
+    }
+
+    /**
+     * @return array{0: ?string, 1: ?string}
+     */
+    private function leadDateRange(string $period, Request $request): array
+    {
+        $today = CarbonImmutable::today(config('app.timezone'));
+
+        return match ($period) {
+            'this_week' => [$today->startOfWeek(CarbonImmutable::MONDAY)->toDateString(), $today->endOfWeek(CarbonImmutable::SUNDAY)->toDateString()],
+            'last_week' => [$today->subWeek()->startOfWeek(CarbonImmutable::MONDAY)->toDateString(), $today->subWeek()->endOfWeek(CarbonImmutable::SUNDAY)->toDateString()],
+            'this_month' => [$today->startOfMonth()->toDateString(), $today->endOfMonth()->toDateString()],
+            'custom' => [$request->query('lead_date_from'), $request->query('lead_date_to')],
+            default => [null, null],
+        };
+    }
+
+    private function leadPeriodLabel(string $period, ?string $from, ?string $to): string
+    {
+        return match ($period) {
+            'this_week' => 'Minggu ini',
+            'last_week' => 'Minggu lalu',
+            'this_month' => 'Bulan ini',
+            'custom' => $from.' – '.$to,
+            default => 'Semua',
+        };
     }
 
     private function normalizeLeadDate(mixed $value): string

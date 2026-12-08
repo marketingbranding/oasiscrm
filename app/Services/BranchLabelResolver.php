@@ -15,6 +15,8 @@ class BranchLabelResolver
         'purworejo' => 'KC PURWOREJO',
         'jepara' => 'KC JEPARA',
         'pekalongan' => 'KC BATANG',
+        'batang' => 'KC BATANG',
+        'tegal' => 'TGL',
         'sumedang' => 'KC BANDUNG',
     ];
 

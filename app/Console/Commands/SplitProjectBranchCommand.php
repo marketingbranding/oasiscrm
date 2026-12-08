@@ -25,6 +25,7 @@ class SplitProjectBranchCommand extends Command
             if ($path = $this->option('rollback')) {
                 $result = $service->rollback($path);
                 $this->info("Rollback selesai: {$result['restored']} baris dipulihkan.");
+                $this->line('Tidak dikembalikan: '.count($result['not_restored'] ?? []).' item; cabang baru dipertahankan, flag dan status migrasi dilaporkan bila tidak dipulihkan.');
 
                 return self::SUCCESS;
             }
@@ -62,6 +63,15 @@ class SplitProjectBranchCommand extends Command
     private function renderSummary(array $summary): void
     {
         $this->table(['Tabel', 'Jumlah', 'Dasar'], collect($summary['move'] ?? [])->map(fn (array $rows, string $table): array => [$table, count($rows), collect($rows)->pluck('basis')->unique()->implode(', ')])->values()->all());
-        $this->line('Ambigu: '.count($summary['ambiguous'] ?? []).' tabel/baris tidak dipindah.');
+        $this->line('Ambigu: '.($summary['ambiguous_count'] ?? count($summary['ambiguous'] ?? [])).' baris tidak dipindah.');
+        foreach ($summary['sales_users'] ?? [] as $sales) {
+            $this->line("Sales Tegal: {$sales['name']} ({$sales['rows']} baris)");
+        }
+        foreach ($summary['ambiguous_sales'] ?? [] as $sales) {
+            $this->line("Sales ambigu: {$sales['name']} ({$sales['reason']})");
+        }
+        if (! empty($summary['report_path'])) {
+            $this->line('Ringkasan audit: '.($summary['changes'] ?? 0).' perubahan; laporan: '.$summary['report_path']);
+        }
     }
 }

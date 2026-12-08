@@ -49,7 +49,7 @@ class AdminUserDirectActivationViewTest extends TestCase
         $this->assertStringContainsString("provisioningMode === 'invitation'", $view);
         $this->assertStringContainsString("provisioningMode === 'direct'", $view);
         $this->assertStringContainsString('name="coordinator_user_id"', $view);
-        $this->assertStringContainsString('sales_coordinator_sales', $view);
+        $this->assertStringContainsString('Opsional jika Sales memiliki Atasan Langsung Supervisor/BM/Manager pada cabang yang sama.', $view);
         $this->assertStringNotContainsString('must_change_password', $view);
     }
 

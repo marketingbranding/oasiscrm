@@ -334,7 +334,7 @@ class AdminBranchSalesMonitoringTest extends TestCase
         $this->actingAs($sales)->get(route('sales-pocketbook.index'))->assertOk()->assertViewIs('crm.sales-pocketbook.sales-agenda');
         $this->actingAs($coordinator)->get(route('sales-pocketbook.index'))->assertOk()->assertViewIs('crm.sales-pocketbook.coordinator-leads');
         $this->actingAs($supervisor)->get(route('sales-pocketbook.index'))->assertOk()->assertViewIs('crm.sales-pocketbook.supervisor-monitoring');
-        $this->actingAs($manager)->get(route('sales-pocketbook.index'))->assertOk()->assertViewIs('crm.sales-pocketbook.index');
+        $this->actingAs($manager)->get(route('sales-pocketbook.index'))->assertOk()->assertViewIs('crm.sales-pocketbook.supervisor-monitoring');
     }
 
     public function test_fee_print_keeps_wysiwyg_a4_contract(): void

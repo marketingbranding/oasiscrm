@@ -108,11 +108,11 @@ class SalesWeeklyMetricsTest extends TestCase
     public function test_zero_denominator_is_null_and_report_displays_dash(): void
     {
         [$branch, , $sales] = $this->context();
-        $manager = $this->user('manager', $branch);
+        $pusat = $this->user('pusat');
         $period = app(SalesWeeklyMetricsService::class)->period('2026-07-23');
 
         $this->assertNull(app(SalesWeeklyMetricsService::class)->metrics($sales, $period)['conversions']['documents_akad']);
-        $this->actingAs($manager)->get(route('sales-pocketbook.index', ['tab' => 'report', 'period_type' => 'week', 'week' => '2026-07-23']))
+        $this->actingAs($pusat)->get(route('sales-pocketbook.index', ['tab' => 'report', 'period_type' => 'week', 'week' => '2026-07-23']))
             ->assertOk()->assertSee('Konversi: —');
     }
 
@@ -155,22 +155,23 @@ class SalesWeeklyMetricsTest extends TestCase
         $lead = $this->lead($sales, $project, ['lead_date' => '2026-06-01', 'customer_name' => 'Old UTJ Lead', 'utj_at' => '2026-07-22 09:00:00']);
         $this->agenda($sales, $project, ['status' => 'done', 'completed_at' => '2026-07-23 12:00:00', 'activity_result' => 'Selesai']);
         $manager = $this->user('manager', $branch);
+        $pusat = $this->user('pusat');
         $coordinator = $this->user('sales_coordinator', $branch);
         $coordinator->update(['supervisor_user_id' => $manager->id]);
         $coordinator->currentCoordinatorSales()->attach([$sales->id, $alpha->id], ['is_active' => true]);
 
-        $response = $this->actingAs($manager)->get(route('sales-pocketbook.index', ['tab' => 'report', 'period_type' => 'week', 'week' => '2026-07-22', 'sort' => 'sales', 'direction' => 'desc']));
+        $response = $this->actingAs($pusat)->get(route('sales-pocketbook.index', ['tab' => 'report', 'period_type' => 'week', 'week' => '2026-07-22', 'sort' => 'sales', 'direction' => 'desc']));
         $response->assertOk()->assertViewHas('reportRows', fn ($rows) => $rows->pluck('sales.name')->values()->all() === ['Zulu Sales', 'Alpha Sales']
             && $rows->first()['utj'] === 1
             && $rows->first()['agenda_completed'] === 1);
         $response->assertSee('report_metric=utj', false)->assertSee('report_agenda_completed=1', false);
-        $this->actingAs($manager)->get(route('sales-pocketbook.index', ['tab' => 'report', 'sort' => 'customer_name']))->assertSessionHasErrors('sort');
+        $this->actingAs($pusat)->get(route('sales-pocketbook.index', ['tab' => 'report', 'sort' => 'customer_name']))->assertSessionHasErrors('sort');
 
-        $this->actingAs($manager)->get(route('sales-pocketbook.index', [
+        $this->actingAs($pusat)->get(route('sales-pocketbook.index', [
             'tab' => 'leads', 'report_metric' => 'utj', 'period_type' => 'custom', 'date_from' => '2026-07-20', 'date_to' => '2026-07-26',
             'branch_id' => $branch->id, 'project_id' => $project->id, 'sales_user_id' => $sales->id,
         ]))->assertOk()->assertSee($lead->customer_name);
-        $this->actingAs($manager)->get(route('sales-pocketbook.index', [
+        $this->actingAs($pusat)->get(route('sales-pocketbook.index', [
             'tab' => 'agenda', 'report_agenda_completed' => 1, 'period_type' => 'custom', 'date_from' => '2026-07-20', 'date_to' => '2026-07-26',
             'branch_id' => $branch->id, 'project_id' => $project->id, 'sales_user_id' => $sales->id,
         ]))->assertOk()->assertSee('Agenda Test');

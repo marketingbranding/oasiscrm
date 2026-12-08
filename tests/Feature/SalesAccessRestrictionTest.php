@@ -129,7 +129,7 @@ class SalesAccessRestrictionTest extends TestCase
         $this->actingAs($manager)->get(route('dashboard'))->assertOk();
         $this->actingAs($manager)->get(route('database.index'))->assertOk();
         $this->actingAs($manager)->get(route('sales-pocketbook.index'))->assertOk()
-            ->assertViewHas('monitoring', true);
+            ->assertViewIs('crm.sales-pocketbook.supervisor-monitoring');
     }
 
     public function test_supplemental_sales_role_does_not_grant_primary_staff_pocketbook_access(): void

@@ -24,11 +24,12 @@ class SalesRoleWorkspaceScopeTest extends TestCase
     {
         [$manager, $supervisor, $coordinatorA, $coordinatorB, $sales1, $sales2, $sales3] = $this->hierarchy();
 
-        $managerPage = $this->actingAs($manager)->get(route('sales-pocketbook.index'))->assertOk();
-        foreach ([$supervisor, $coordinatorA, $coordinatorB, $sales1, $sales2, $sales3] as $member) {
+        $managerPage = $this->actingAs($manager)->get(route('sales-pocketbook.index'))->assertOk()
+            ->assertViewIs('crm.sales-pocketbook.supervisor-monitoring');
+        foreach ([$coordinatorA, $coordinatorB, $sales1, $sales2, $sales3] as $member) {
             $managerPage->assertSee($member->name);
         }
-        $managerPage->assertSee('Hierarki Tim Sales');
+        $managerPage->assertSee('Monitoring Tim');
 
         $this->actingAs($supervisor)->get(route('sales-pocketbook.index'))->assertOk()
             ->assertSee('Monitoring Tim')

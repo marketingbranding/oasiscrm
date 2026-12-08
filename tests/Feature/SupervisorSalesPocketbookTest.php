@@ -116,6 +116,81 @@ class SupervisorSalesPocketbookTest extends TestCase
             ->assertSeeText('Belum kirim');
     }
 
+    public function test_graph_mode_monitoring_preserves_direct_sales_contract(): void
+    {
+        config([
+            'app.env' => 'testing',
+            'organization.graph_mode' => 'graph',
+            'organization.graph_user_ids' => '',
+            'organization.graph_branch_ids' => '',
+        ]);
+
+        $data = $this->resolve(['period' => 'today']);
+
+        $this->assertArrayHasKey('salesRows', $data);
+        $this->assertArrayNotHasKey('direct_sales_ids', $data);
+        $this->assertCount(0, $data['salesRows']);
+    }
+
+    public function test_br50_direct_sales_monitoring_filter_and_exports_use_virtual_spv_label(): void
+    {
+        $directSales = $this->user('sales', 'Sales Langsung', $this->branch, $this->supervisor);
+        $directSales->assignedProjects()->attach($this->project, ['is_primary' => true, 'is_active' => true]);
+        $lead = $this->lead($directSales, 'LEAD_LANGSUNG', '2026-08-10', 'synced');
+        $agenda = $this->agenda($directSales, 'AGENDA_LANGSUNG', '2026-08-10');
+
+        $screen = $this->actingAs($this->supervisor)->get(route('sales-pocketbook.index', ['period' => 'today', 'coordinator_id' => 'direct']));
+        $screen->assertOk()->assertSee('Langsung di bawah SPV')->assertSee($directSales->name)->assertDontSee($this->sales1->name);
+        $this->assertSame(1, $this->resolve(['period' => 'today', 'coordinator_id' => 'direct'])['kpi']['coordinator_count']);
+
+        foreach ([
+            'sales-pocketbook.supervisor-monitoring.lead-export' => $lead->customer_name,
+            'sales-pocketbook.supervisor-monitoring.agenda-export' => $agenda->title,
+        ] as $route => $expected) {
+            $response = $this->actingAs($this->supervisor)->get(route($route, ['period' => 'today', 'coordinator_id' => 'direct']))->assertOk();
+            $path = $response->baseResponse->getFile()->getPathname();
+            $values = collect(IOFactory::load($path)->getActiveSheet()->toArray())->flatten()->implode('|');
+            $this->assertStringContainsString('Langsung di bawah SPV', $values);
+            $this->assertStringContainsString($expected, $values);
+            @unlink($path);
+        }
+    }
+
+    public function test_br50_branch_filter_is_preserved_in_monitoring_links_and_exports(): void
+    {
+        $response = $this->actingAs($this->supervisor)->get(route('sales-pocketbook.index', [
+            'period' => 'today',
+            'branch_id' => $this->branch->id,
+        ]));
+
+        $response->assertOk()->assertSee('branch_id='.$this->branch->id, false);
+
+        foreach (['lead-export', 'agenda-export'] as $route) {
+            $response = $this->actingAs($this->supervisor)->get(route('sales-pocketbook.supervisor-monitoring.'.$route, [
+                'period' => 'today',
+                'branch_id' => $this->branch->id,
+            ]))->assertOk();
+            @unlink($response->baseResponse->getFile()->getPathname());
+        }
+    }
+
+    public function test_manager_uses_supervisor_monitoring_and_can_export_the_team(): void
+    {
+        $manager = $this->user('manager', 'Manager Solo', $this->branch);
+        $this->coordinatorA->update(['supervisor_user_id' => $manager->id]);
+
+        $this->actingAs($manager)
+            ->get(route('sales-pocketbook.index', ['period' => 'today']))
+            ->assertOk()
+            ->assertViewIs('crm.sales-pocketbook.supervisor-monitoring')
+            ->assertSee('Export Lead Tim');
+
+        $response = $this->actingAs($manager)
+            ->get(route('sales-pocketbook.supervisor-monitoring.lead-export', ['period' => 'today']))
+            ->assertOk();
+        @unlink($response->baseResponse->getFile()->getPathname());
+    }
+
     public function test_team_uses_current_direct_hierarchy_access_and_unique_mappings(): void
     {
         $this->assertContains($this->project->id, app(OrganizationScopeService::class)->projectIds($this->supervisor, 'sales_pocketbook', 'view'));

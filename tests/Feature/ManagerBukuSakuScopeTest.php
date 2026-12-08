@@ -44,21 +44,12 @@ class ManagerBukuSakuScopeTest extends TestCase
             $outsideBranch = $this->lead($soloSales, $soloProject, "LEAD_SOLO_HIDDEN_{$managerRole}");
 
             $page = $this->actingAs($manager)->get(route('sales-pocketbook.index'))->assertOk()
-                ->assertViewIs('crm.sales-pocketbook.index')
-                ->assertSee('Hierarki Tim Sales')
-                ->assertSee($supervisor->name)->assertSee($coordinator->name)->assertSee($sales->name)
-                ->assertSee($visible->customer_name)->assertDontSee($outsideProject->customer_name)
-                ->assertDontSee($outsideBranch->customer_name)
+                ->assertViewIs('crm.sales-pocketbook.supervisor-monitoring')
+                ->assertSee('Monitoring Tim')
+                ->assertSee('Koordinator Saya')->assertSee('Sales Tim')
+                ->assertSee($coordinator->name)->assertSee($sales->name)
                 ->assertDontSee($soloSupervisor->name)->assertDontSee($soloCoordinator->name)->assertDontSee($soloSales->name);
-            $page->assertSee('Buku Saku Sales');
 
-            $agendaPage = $this->actingAs($manager)->get(route('sales-pocketbook.index', ['tab' => 'agenda']))->assertOk()
-                ->assertSee('Monitoring Rencana Harian')
-                ->assertSee('Hierarki Tim Sales')
-                ->assertDontSee('Isi Agenda Baru')
-                ->assertDontSee('Jam Mulai')
-                ->assertDontSee('Jam Selesai')
-                ->assertDontSee('Simpan Agenda');
             $this->actingAs($manager)->post(route('sales-agendas.store'), [
                 'scheduled_date' => now()->toDateString(),
                 'sales_activity_category' => 'Cek Lokasi',

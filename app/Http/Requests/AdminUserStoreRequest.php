@@ -40,7 +40,6 @@ class AdminUserStoreRequest extends FormRequest
         $role = Role::query()->find($this->input('role_id'));
         $requiresBranch = $role?->slug !== 'superadmin';
         $requiresStaffType = $role?->slug === 'staff';
-        $requiresCoordinator = $role?->slug === 'sales';
 
         return [
             'name' => ['required', 'string', 'max:255'],
@@ -98,8 +97,23 @@ class AdminUserStoreRequest extends FormRequest
                 $validator->errors()->add('branch_id', 'Cabang utama wajib diisi.');
             }
 
-            if ($role->slug === 'sales' && blank($this->input('coordinator_user_id'))) {
-                $validator->errors()->add('coordinator_user_id', 'Sales harus ditempatkan dalam Team melalui Koordinator Tim.');
+            if ($role->slug === 'sales' && $this->user()?->isAdminCabang() && $this->input('provisioning_mode') === 'invitation' && blank($this->input('coordinator_user_id'))) {
+                $validator->errors()->add('coordinator_user_id', 'Admin Cabang harus memilih Koordinator Tim untuk proposal Sales.');
+            }
+
+            if ($role->slug === 'sales') {
+                $coordinatorSelected = filled($this->input('coordinator_user_id'));
+                $supervisorSelected = filled($this->input('supervisor_user_id'));
+                $coordinator = $this->validCoordinator();
+                $supervisor = $this->validDirectSupervisor();
+
+                if ($coordinatorSelected && $coordinator === null) {
+                    $validator->errors()->add('coordinator_user_id', 'Koordinator Tim yang dipilih tidak aktif atau tidak dapat diakses.');
+                } elseif ($supervisorSelected && $supervisor === null) {
+                    $validator->errors()->add('supervisor_user_id', 'Atasan Langsung yang dipilih tidak aktif, tidak dapat diakses, atau bukan Supervisor, BM, atau Manager pada cabang yang sama.');
+                } elseif ($coordinator === null && $supervisor === null) {
+                    $validator->errors()->add('coordinator_user_id', 'Sales harus memiliki Koordinator Tim atau Atasan Langsung Supervisor/BM/Manager pada cabang yang sama.');
+                }
             }
 
             if ($requiresProposalProject && blank($this->input('primary_project_id')) && blank($this->input('assigned_project_ids'))) {
@@ -110,6 +124,33 @@ class AdminUserStoreRequest extends FormRequest
                 $validator->errors()->add('coordinator_user_id', 'Koordinator Tim hanya berlaku untuk user Sales.');
             }
         }];
+    }
+
+    private function validCoordinator(): ?User
+    {
+        $coordinator = app(UserAdministrationService::class)->visibleQuery($this->user())
+            ->with('role')
+            ->find($this->input('coordinator_user_id'));
+
+        return $coordinator?->is_active && $coordinator->isAccountActive()
+            && $coordinator->hasPrimaryRole('sales_coordinator')
+            && (int) $coordinator->branch_id === (int) $this->input('branch_id')
+            ? $coordinator
+            : null;
+    }
+
+    private function validDirectSupervisor(): ?User
+    {
+        $supervisor = app(UserAdministrationService::class)->visibleQuery($this->user())
+            ->with('role')
+            ->find($this->input('supervisor_user_id'));
+        $allowedRoles = ['supervisor', 'branch_manager', 'manager'];
+
+        return $supervisor?->is_active && $supervisor->isAccountActive()
+            && in_array($supervisor->role?->slug, $allowedRoles, true)
+            && (int) $supervisor->branch_id === (int) $this->input('branch_id')
+            ? $supervisor
+            : null;
     }
 
     public function messages(): array

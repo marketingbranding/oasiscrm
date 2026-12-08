@@ -6,6 +6,8 @@ use App\Models\Branch;
 use App\Models\LeadMaster;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\OptimisticLockService;
+use App\Services\SalesCoordinatorAssignmentService;
 use App\Services\WorkspaceAccessService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -46,6 +48,216 @@ class SalesProjectAssignmentTest extends TestCase
         ]);
     }
 
+    public function test_br50_sales_can_be_created_with_same_branch_direct_supervisor_without_coordinator(): void
+    {
+        [$admin, $salesRole, $branch, $project] = $this->assignmentContext();
+        $supervisorRole = Role::where('slug', 'supervisor')->firstOrFail();
+        $supervisor = User::factory()->create([
+            'role_id' => $supervisorRole->id,
+            'branch_id' => $branch->id,
+            'account_status' => 'active',
+            'is_active' => true,
+            'password_changed_at' => now(),
+        ]);
+
+        $payload = $this->salesPayload($salesRole, $branch, [$project->id]);
+        unset($payload['coordinator_user_id']);
+        $payload['supervisor_user_id'] = $supervisor->id;
+
+        $this->actingAs($admin)->post(route('admin-users.store'), $payload)->assertRedirect()->assertSessionHasNoErrors();
+
+        $sales = User::where('email', 'sales@example.com')->firstOrFail();
+        $this->assertSame($supervisor->id, $sales->supervisor_user_id);
+        $this->assertDatabaseMissing('sales_coordinator_sales', ['sales_user_id' => $sales->id]);
+    }
+
+    public function test_br50_sales_requires_a_coordinator_or_direct_supervisor(): void
+    {
+        [$admin, $salesRole, $branch, $project] = $this->assignmentContext();
+        $payload = $this->salesPayload($salesRole, $branch, [$project->id]);
+        unset($payload['coordinator_user_id']);
+
+        $this->actingAs($admin)->from(route('admin-users.create'))->post(route('admin-users.store'), $payload)
+            ->assertSessionHasErrors(['coordinator_user_id' => 'Sales harus memiliki Koordinator Tim atau Atasan Langsung Supervisor/BM/Manager pada cabang yang sama.']);
+    }
+
+    public function test_br50_sales_direct_supervisor_must_match_branch_and_allowed_role(): void
+    {
+        [$admin, $salesRole, $branch, $project] = $this->assignmentContext();
+        $otherBranch = Branch::create(['name' => 'Magelang', 'code' => 'MGL', 'is_active' => true]);
+        $invalidSupervisor = User::factory()->create([
+            'role_id' => Role::where('slug', 'staff')->firstOrFail()->id,
+            'branch_id' => $otherBranch->id,
+            'account_status' => 'active',
+            'is_active' => true,
+            'password_changed_at' => now(),
+        ]);
+        $payload = $this->salesPayload($salesRole, $branch, [$project->id], null, null);
+        $payload['supervisor_user_id'] = $invalidSupervisor->id;
+
+        $this->actingAs($admin)->from(route('admin-users.create'))->post(route('admin-users.store'), $payload)
+            ->assertSessionHasErrors('supervisor_user_id');
+    }
+
+    public function test_br50_sales_direct_supervisor_must_be_active_and_accessible(): void
+    {
+        [$admin, $salesRole, $branch, $project] = $this->assignmentContext();
+        $supervisorRole = Role::where('slug', 'supervisor')->firstOrFail();
+        $inactiveSupervisor = User::factory()->create([
+            'role_id' => $supervisorRole->id,
+            'branch_id' => $branch->id,
+            'password_changed_at' => now(),
+        ]);
+        $inactiveSupervisor->forceFill(['account_status' => 'inactive', 'is_active' => false])->saveQuietly();
+        $payload = $this->salesPayload($salesRole, $branch, [$project->id], null, null);
+        unset($payload['coordinator_user_id']);
+        $payload['supervisor_user_id'] = $inactiveSupervisor->id;
+        $this->actingAs($admin)->from(route('admin-users.create'))->post(route('admin-users.store'), $payload)
+            ->assertSessionHasErrors('supervisor_user_id');
+    }
+
+    public function test_br50_sales_update_preserves_existing_coordinator_when_assignment_fields_are_omitted(): void
+    {
+        [$admin, $salesRole, $branch, $project, $coordinator] = $this->assignmentContext();
+        $sales = User::factory()->create([
+            'role_id' => $salesRole->id,
+            'branch_id' => $branch->id,
+            'account_status' => 'active',
+            'is_active' => true,
+            'password_changed_at' => now(),
+        ]);
+        $sales->assignedProjects()->attach($project->id, ['is_primary' => true]);
+        app(SalesCoordinatorAssignmentService::class)->assign($sales, $coordinator);
+        $sales->update(['supervisor_user_id' => $coordinator->id]);
+
+        $this->actingAs($admin)->put(route('admin-users.update', $sales), [
+            'expected_updated_at' => app(OptimisticLockService::class)->token($sales),
+            'name' => 'Sales Diperbarui',
+            'email' => $sales->email,
+            'role_id' => $salesRole->id,
+            'branch_id' => $branch->id,
+            'branch_ids' => [$branch->id],
+            'assigned_project_ids' => [$project->id],
+            'primary_project_id' => $project->id,
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('sales_coordinator_sales', [
+            'coordinator_user_id' => $coordinator->id,
+            'sales_user_id' => $sales->id,
+            'is_active' => true,
+        ]);
+        $this->assertSame($coordinator->id, $sales->fresh()->supervisor_user_id);
+    }
+
+    public function test_br50_sales_edit_preserves_existing_supervisor_option_and_relationship_when_assignment_fields_are_omitted(): void
+    {
+        [$admin, $salesRole, $branch, $project, $coordinator] = $this->assignmentContext();
+        $supervisor = User::factory()->create([
+            'name' => 'Supervisor Lama',
+            'role_id' => Role::where('slug', 'supervisor')->value('id'),
+            'branch_id' => $branch->id,
+            'account_status' => 'active',
+            'is_active' => true,
+            'password_changed_at' => now(),
+        ]);
+        $sales = User::factory()->create([
+            'role_id' => $salesRole->id,
+            'branch_id' => $branch->id,
+            'supervisor_user_id' => $supervisor->id,
+            'account_status' => 'active',
+            'is_active' => true,
+            'password_changed_at' => now(),
+        ]);
+        $sales->assignedProjects()->attach($project->id, ['is_primary' => true]);
+        app(SalesCoordinatorAssignmentService::class)->assign($sales, $coordinator);
+
+        $this->actingAs($admin)->get(route('admin-users.edit', $sales))
+            ->assertOk()
+            ->assertSee('value="'.$supervisor->id.'"', false)
+            ->assertSee($supervisor->name);
+
+        $this->actingAs($admin)->put(route('admin-users.update', $sales), [
+            'expected_updated_at' => app(OptimisticLockService::class)->token($sales),
+            'name' => 'Sales Diperbarui Tanpa Assignment',
+            'email' => $sales->email,
+            'role_id' => $salesRole->id,
+            'branch_id' => $branch->id,
+            'branch_ids' => [$branch->id],
+            'assigned_project_ids' => [$project->id],
+            'primary_project_id' => $project->id,
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->assertSame($supervisor->id, $sales->fresh()->supervisor_user_id);
+        $this->assertDatabaseHas('sales_coordinator_sales', [
+            'coordinator_user_id' => $coordinator->id,
+            'sales_user_id' => $sales->id,
+            'is_active' => true,
+        ]);
+    }
+
+    public function test_br50_changing_non_sales_user_to_sales_requires_an_assignment(): void
+    {
+        [$admin, $salesRole, $branch, $project] = $this->assignmentContext();
+        $staff = User::factory()->create([
+            'role_id' => Role::where('slug', 'staff')->firstOrFail()->id,
+            'branch_id' => $branch->id,
+            'account_status' => 'active',
+            'is_active' => true,
+            'password_changed_at' => now(),
+        ]);
+        $staff->assignedProjects()->attach($project->id, ['is_primary' => true]);
+
+        $this->actingAs($admin)->from(route('admin-users.edit', $staff))->put(route('admin-users.update', $staff), [
+            'expected_updated_at' => app(OptimisticLockService::class)->token($staff),
+            'name' => $staff->name,
+            'email' => $staff->email,
+            'role_id' => $salesRole->id,
+            'branch_id' => $branch->id,
+            'branch_ids' => [$branch->id],
+            'assigned_project_ids' => [$project->id],
+            'primary_project_id' => $project->id,
+        ])->assertSessionHasErrors('coordinator_user_id');
+
+        $this->assertSame('staff', $staff->fresh()->role?->slug);
+    }
+
+    public function test_br50_sales_can_switch_from_coordinator_to_direct_supervisor_on_edit(): void
+    {
+        [$admin, $salesRole, $branch, $project, $coordinator] = $this->assignmentContext();
+        $sales = User::factory()->create([
+            'role_id' => $salesRole->id,
+            'branch_id' => $branch->id,
+            'account_status' => 'active',
+            'is_active' => true,
+            'password_changed_at' => now(),
+        ]);
+        $sales->assignedProjects()->attach($project->id, ['is_primary' => true]);
+        app(SalesCoordinatorAssignmentService::class)->assign($sales, $coordinator);
+        $supervisor = User::factory()->create([
+            'role_id' => Role::where('slug', 'supervisor')->firstOrFail()->id,
+            'branch_id' => $branch->id,
+            'account_status' => 'active',
+            'is_active' => true,
+            'password_changed_at' => now(),
+        ]);
+
+        $this->actingAs($admin)->put(route('admin-users.update', $sales), [
+            'expected_updated_at' => app(OptimisticLockService::class)->token($sales),
+            'name' => $sales->name,
+            'email' => $sales->email,
+            'role_id' => $salesRole->id,
+            'branch_id' => $branch->id,
+            'branch_ids' => [$branch->id],
+            'assigned_project_ids' => [$project->id],
+            'primary_project_id' => $project->id,
+            'supervisor_user_id' => $supervisor->id,
+            'coordinator_user_id' => '',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('users', ['id' => $sales->id, 'supervisor_user_id' => $supervisor->id]);
+        $this->assertDatabaseHas('sales_coordinator_sales', ['sales_user_id' => $sales->id, 'is_active' => false]);
+    }
+
     public function test_sales_creation_creates_authoritative_coordinator_mapping(): void
     {
         [$admin, $salesRole, $branch, $project] = $this->assignmentContext();
@@ -84,7 +296,7 @@ class SalesProjectAssignmentTest extends TestCase
         $this->actingAs($admin)
             ->from(route('admin-users.create'))
             ->post(route('admin-users.store'), $this->salesPayload($salesRole, $branch, [$project->id], null, $coordinator->id))
-            ->assertForbidden();
+            ->assertSessionHasErrors(['coordinator_user_id' => 'Koordinator Tim yang dipilih tidak aktif atau tidak dapat diakses.']);
 
         $this->assertDatabaseMissing('users', ['email' => 'sales@example.com']);
     }

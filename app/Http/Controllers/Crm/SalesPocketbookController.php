@@ -58,7 +58,7 @@ class SalesPocketbookController extends Controller
             return app(CoordinatorSalesLeadWorkspaceController::class)->index($request);
         }
 
-        if ($user->hasPrimaryRole('supervisor')) {
+        if ($user->hasPrimaryRole(['supervisor', 'manager', 'branch_manager'])) {
             return app(SupervisorSalesPocketbookController::class)->index($request);
         }
 

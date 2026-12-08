@@ -60,7 +60,7 @@ export default function registerAdminUserCreation(Alpine) {
         },
 
         get showReporting() {
-            return ['supervisor', 'sales_coordinator', 'sas', 'sam'].includes(this.roleSlug);
+            return ['supervisor', 'sales_coordinator', 'sas', 'sam', 'sales'].includes(this.roleSlug);
         },
 
         get selectedBranch() {
@@ -155,7 +155,7 @@ export default function registerAdminUserCreation(Alpine) {
                 this.primaryProjectId = '';
                 this.additionalProjectIds = [];
             }
-            if (!this.showReporting || this.roleSlug === 'sales') {
+            if (!this.showReporting) {
                 this.supervisorId = '';
             }
             if (!this.requiresBranch) {
@@ -244,8 +244,10 @@ export default function registerAdminUserCreation(Alpine) {
                     this.errorSummary = 'Sales harus memiliki minimal satu proyek aktif.';
                     return false;
                 }
-                if (this.roleSlug === 'sales' && !this.coordinatorId) {
-                    this.errorSummary = 'Pilih Koordinator Tim untuk user Sales.';
+                if (this.roleSlug === 'sales' && (this.proposalMode ? !this.coordinatorId : (!this.coordinatorId && !this.supervisorId))) {
+                    this.errorSummary = this.proposalMode
+                        ? 'Admin Cabang harus memilih Koordinator Tim untuk proposal Sales.'
+                        : 'Pilih Koordinator Tim atau Atasan Langsung Supervisor/BM/Manager untuk user Sales.';
                     return false;
                 }
             }

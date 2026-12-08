@@ -4,12 +4,12 @@
 
 @section('content')
 @php
-    $query = fn (array $changes = []) => array_filter(array_merge(request()->only(['period', 'date_from', 'date_to', 'coordinator_id', 'sales_id']), $changes), fn ($value) => filled($value));
+    $query = fn (array $changes = []) => array_filter(array_merge(request()->only(['period', 'date_from', 'date_to', 'branch_id', 'coordinator_id', 'sales_id']), $changes), fn ($value) => filled($value));
     $syncLabels = ['pending_create' => 'Belum Sync', 'synced' => 'Tersinkron', 'pending_update' => 'Perlu Sync Ulang', 'sync_failed' => 'Sync Gagal'];
 @endphp
 <div class="space-y-5">
     <x-crm.page-header variant="canonical" eyebrow="BUKU SAKU SALES" title="Monitoring Tim" description="Pantau Koordinator dan Sales dalam tim Anda.">
-        <x-slot:meta><x-crm.status-badge variant="inactive">SUPERVISOR · READ ONLY</x-crm.status-badge></x-slot:meta>
+        <x-slot:meta><x-crm.status-badge variant="inactive">MONITORING TIM · READ ONLY</x-crm.status-badge></x-slot:meta>
         <x-slot:actions>
             @if($canExport)
                 <x-crm.button variant="secondary" :href="route('sales-pocketbook.supervisor-monitoring.agenda-export', $query())">Export Aktivitas Sales</x-crm.button>
@@ -18,8 +18,8 @@
         </x-slot:actions>
     </x-crm.page-header>
 
-    <div class="sales-pocketbook-scope" aria-label="Konteks monitoring Supervisor">
-        <div><span>SPV</span><strong>{{ Auth::user()->name }}</strong></div>
+    <div class="sales-pocketbook-scope" aria-label="Konteks monitoring tim">
+        <div><span>Pemantau</span><strong>{{ Auth::user()->name }}</strong></div>
         <div><span>Periode</span><strong>{{ $period['from']->format('d/m/Y') }} - {{ $period['to']->format('d/m/Y') }}</strong></div>
     </div>
 
@@ -33,7 +33,7 @@
             <input type="hidden" name="period" value="custom">
             <x-crm.field label="Dari" for="spv-date-from"><x-crm.date-field id="spv-date-from" name="date_from" :value="$filters['date_from']" required /></x-crm.field>
             <x-crm.field label="Sampai" for="spv-date-to"><x-crm.date-field id="spv-date-to" name="date_to" :value="$filters['date_to']" required /></x-crm.field>
-            <x-crm.field label="Koordinator" for="spv-coordinator"><select id="spv-coordinator" name="coordinator_id" class="sales-input"><option value="">Semua Koordinator</option>@foreach ($coordinators as $coordinator)<option value="{{ $coordinator->id }}" @selected($filters['coordinator_id'] === $coordinator->id)>{{ $coordinator->name }}</option>@endforeach</select></x-crm.field>
+            <x-crm.field label="Koordinator" for="spv-coordinator"><select id="spv-coordinator" name="coordinator_id" class="sales-input"><option value="">Semua Koordinator</option>@if($directCoordinatorLabel && collect($salesRows)->contains(fn ($row) => in_array($directCoordinatorLabel, $row->coordinator_names, true)))<option value="direct" @selected($filters['coordinator_id'] === 'direct')>{{ $directCoordinatorLabel }}</option>@endif @foreach ($coordinators as $coordinator)<option value="{{ $coordinator->id }}" @selected((string) $filters['coordinator_id'] === (string) $coordinator->id)>{{ $coordinator->name }}</option>@endforeach</select></x-crm.field>
             <x-crm.field label="Sales" for="spv-sales"><select id="spv-sales" name="sales_id" class="sales-input"><option value="">Semua Sales</option>@foreach ($salesUsers as $sales)<option value="{{ $sales->id }}" @selected($filters['sales_id'] === $sales->id)>{{ $sales->name }}</option>@endforeach</select></x-crm.field>
             <div class="md:col-span-4"><x-crm.button type="submit" variant="primary" accent="sales">Terapkan Filter</x-crm.button></div>
         </form>
@@ -45,7 +45,7 @@
         @endforeach
     </section>
 
-    @if($coordinators->isEmpty())
+    @if($coordinators->isEmpty() && $salesRows->isEmpty())
         <x-crm.empty-state title="Belum ada Koordinator yang ditugaskan ke Anda." />
     @else
         <x-crm.section id="supervisor-attention" title="Perlu Perhatian" description="Orang dan data yang perlu ditindaklanjuti pada periode terpilih.">
@@ -76,7 +76,7 @@
                 <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
                     @foreach($salesRows as $row)
                         <x-crm.card padding="sm"><a href="{{ route('sales-pocketbook.index', $query(['sales_id' => $row->id])) }}" class="block focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--oasis-focus)]">
-                            <strong>{{ $row->name }}</strong><span class="block text-xs">{{ implode('; ', $row->coordinator_names) }} · {{ $row->branch_name ?: '-' }} · {{ $row->project_name ?: '-' }}</span><span class="mt-2 block text-sm">{{ $row->agenda_count }} Kegiatan · {{ $row->agenda_done }} Selesai · {{ $row->lead_count }} Lead</span>@if($row->agenda_count === 0)<x-crm.status-badge variant="warning">Belum Ada Kegiatan</x-crm.status-badge>@endif
+                            <strong>{{ $row->name }}</strong><span class="block text-xs">{{ implode('; ', $row->coordinator_names) ?: '-' }} · {{ $row->branch_name ?: '-' }} · {{ $row->project_name ?: '-' }}</span><span class="mt-2 block text-sm">{{ $row->agenda_count }} Kegiatan · {{ $row->agenda_done }} Selesai · {{ $row->lead_count }} Lead</span>@if($row->agenda_count === 0)<x-crm.status-badge variant="warning">Belum Ada Kegiatan</x-crm.status-badge>@endif
                         </a></x-crm.card>
                     @endforeach
                 </div>

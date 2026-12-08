@@ -48,6 +48,22 @@ class SalesCoordinatorAssignmentService
         });
     }
 
+    public function syncSalesCoordinator(User $sales, ?User $coordinator, ?User $actor = null): void
+    {
+        if ($coordinator !== null) {
+            $this->assign($sales, $coordinator);
+
+            return;
+        }
+
+        SalesCoordinatorSales::query()
+            ->where('sales_user_id', $sales->id)
+            ->current()
+            ->with(['coordinator', 'sales'])
+            ->get()
+            ->each(fn (SalesCoordinatorSales $assignment) => $this->end($assignment, $actor));
+    }
+
     public function assign(User $sales, User $coordinator): SalesCoordinatorSales
     {
         if (! $sales->hasPrimaryRole('sales') || ! $coordinator->hasPrimaryRole('sales_coordinator')) {
@@ -90,10 +106,10 @@ class SalesCoordinatorAssignmentService
         });
     }
 
-    private function end(SalesCoordinatorSales $assignment): void
+    private function end(SalesCoordinatorSales $assignment, ?User $actor = null): void
     {
         $assignment->loadMissing(['coordinator', 'sales']);
-        $this->graph->closeSalesTeamMember($assignment->sales, $assignment->coordinator, 'Sales Coordinator mapping berakhir.');
+        $this->graph->closeSalesTeamMember($assignment->sales, $assignment->coordinator, 'Sales Coordinator mapping berakhir.', $actor);
         $assignment->update(['is_active' => false, 'ended_at' => today()]);
     }
 }

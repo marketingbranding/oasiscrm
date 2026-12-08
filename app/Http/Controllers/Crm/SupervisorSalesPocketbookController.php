@@ -53,7 +53,8 @@ class SupervisorSalesPocketbookController extends Controller
             'period' => ['nullable', 'in:today,week,month,custom'],
             'date_from' => ['nullable', 'required_if:period,custom', 'date'],
             'date_to' => ['nullable', 'required_if:period,custom', 'date', 'after_or_equal:date_from'],
-            'coordinator_id' => ['nullable', 'integer', 'min:1'],
+            'branch_id' => ['nullable', 'integer', 'min:1'],
+            'coordinator_id' => ['nullable', 'string', 'regex:/^(direct|[1-9][0-9]*)$/'],
             'sales_id' => ['nullable', 'integer', 'min:1'],
         ]);
     }

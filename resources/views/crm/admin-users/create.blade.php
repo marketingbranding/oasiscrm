@@ -202,12 +202,12 @@
 
                         <div x-cloak x-show="roleSlug === 'sales'" class="space-y-4 border-t-2 border-black pt-4">
                             @if($isSalesProposal)<p class="border-2 border-black bg-[#fff3b0] px-3 py-2 text-sm">Proposal lama dapat dikirim ulang setelah ditolak. Cabang dan peran dikunci sesuai scope Admin Cabang.</p>@endif
-                            <x-crm.field label="Koordinator Tim" for="coordinator_user_id" required :error="$errors->first('coordinator_user_id')" hint="Mapping Team memakai sales_coordinator_sales dan harus berada pada cabang yang sama.">
-                                <select id="coordinator_user_id" name="coordinator_user_id" class="crm-input w-full" x-model="coordinatorId" :required="roleSlug === 'sales'">
-                                    <option value="">Pilih Koordinator Tim</option>
+                            <x-crm.field label="Koordinator Tim" for="coordinator_user_id" :error="$errors->first('coordinator_user_id')" hint="Opsional jika Sales memiliki Atasan Langsung Supervisor/BM/Manager pada cabang yang sama.">
+                                <select id="coordinator_user_id" name="coordinator_user_id" class="crm-input w-full" x-model="coordinatorId">
+                                    <option value="">Tidak ada</option>
                                     <template x-for="coordinator in visibleCoordinators" :key="`coordinator-${coordinator.id}`"><option :value="coordinator.id" :selected="String(coordinator.id) === String(coordinatorId)" x-text="`${coordinator.name} — ${coordinator.branch?.name ?? ''}`"></option></template>
                                 </select>
-                                <p x-show="primaryBranchId && visibleCoordinators.length === 0" class="mt-1 text-xs font-bold text-[#c0392b]">Belum ada Sales Coordinator aktif di cabang ini.</p>
+                                <p x-show="primaryBranchId && visibleCoordinators.length === 0" class="mt-1 text-xs font-bold text-[#c0392b]">Tidak ada Koordinator aktif. Pilih Atasan Langsung Supervisor/BM/Manager.</p>
                             </x-crm.field>
 
                             <x-crm.field label="Proyek Utama" for="primary_project_id" required :error="$errors->first('primary_project_id')" hint="Wajib dipilih sebelum pengajuan dikirim.">

@@ -59,6 +59,7 @@ class ManagerBukuSakuScopeTest extends TestCase
                 ->assertDontSee('Jam Mulai')
                 ->assertDontSee('Jam Selesai')
                 ->assertDontSee('Simpan Agenda');
+
             $this->actingAs($manager)->post(route('sales-agendas.store'), [
                 'scheduled_date' => now()->toDateString(),
                 'sales_activity_category' => 'Cek Lokasi',

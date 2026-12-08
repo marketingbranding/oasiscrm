@@ -3,11 +3,15 @@
 namespace Tests\Feature;
 
 use App\Enums\AccountStatus;
+use App\Http\Requests\AdminUserStoreRequest;
 use App\Models\Branch;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\SalesCoordinatorSales;
 use App\Models\User;
+use App\Services\OrganizationScopeService;
+use App\Services\UserAdministrationService;
+use Illuminate\Contracts\Validation\Factory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -85,6 +89,34 @@ class SalesCoordinatorTeamAdminTest extends TestCase
         $this->assertFalse($current->fresh()->is_active);
         $this->assertSame($startedAt, $current->fresh()->started_at->toDateString());
         $this->assertSame(today()->toDateString(), $current->fresh()->ended_at->toDateString());
+    }
+
+    public function test_store_request_rejects_same_branch_but_inaccessible_sales(): void
+    {
+        $branch = $this->branch('SLO');
+        $actor = $this->actor($branch);
+        $inaccessibleSales = $this->user('sales', $branch, 'Inaccessible Sales');
+        $actor->branches()->updateExistingPivot($branch->id, ['can_view' => false]);
+        app()->forgetInstance(OrganizationScopeService::class);
+
+        $this->assertFalse(app(UserAdministrationService::class)->visibleQuery($actor)->whereKey($inaccessibleSales)->exists());
+
+        $request = AdminUserStoreRequest::create('/admin-users', 'POST', [
+            'name' => 'Koordinator Baru',
+            'email' => 'coordinator-new@example.test',
+            'role_id' => Role::where('slug', 'sales_coordinator')->value('id'),
+            'branch_id' => $branch->id,
+            'coordinator_user_id' => $inaccessibleSales->id,
+            'provisioning_mode' => 'invitation',
+            'submit_action' => 'draft',
+        ]);
+        $request->setUserResolver(fn (): User => $actor);
+        $validator = app(Factory::class)->make($request->all(), $request->rules(), $request->messages(), $request->attributes());
+        foreach ($request->after() as $callback) {
+            $callback($validator);
+        }
+
+        $this->assertTrue($validator->errors()->has('coordinator_user_id'));
     }
 
     public function test_update_rejects_out_of_scope_sales_and_supplemental_coordinator_target(): void

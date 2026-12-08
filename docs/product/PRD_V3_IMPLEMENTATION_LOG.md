@@ -67,6 +67,7 @@ PRD sumber kebenaran: `docs/product/PRD_OASIS_CRM_V3.md` versi 3.3 (D30–D33)
 | WP-2.12 | 2 | Perubahan tahap Lead dari bar PROGRES LEAD pada detail Lead dengan konfirmasi, koreksi teraudit, optimistic lock, dan retry aman | Selesai implementasi di branch `prd-v3/wp-2.12-ubah-tahap-lead`; browser detail memerlukan sesi akun terautentikasi untuk UAT end-to-end. | BR-10, BR-14 |
 | WP-2.15 | 2 | Perbaikan pasca-rilis Buku Saku Sales dan Agenda | Selesai implementasi dan revisi UAT di branch `prd-v3/wp-2.15-bugfix-pasca-rilis`; modal aksi agenda dipindah keluar preview struk, badge perhatian Lead mobile dipulihkan tanpa tumpang tindih, dan alasan pembatalan diwajibkan minimal 10 karakter. Menunggu verifikasi penuh, push, dan PR draft. | BR-04, BR-07, BR-10, BR-11 |
 | WP-3.1 | 3 | WhatsApp satu nomor | Belum mulai | BR-60–BR-64 |
+| WP-3.2a | 3 | Hierarki Tim Sales Fleksibel legacy | Selesai implementasi pada branch `prd-v3/wp-3.2a-hierarki-fleksibel`; menunggu review, push, dan PR draft | BR-50–BR-53 |
 
 
 ### Verifikasi WP-2.9b — 24 November 2026
@@ -102,6 +103,15 @@ PRD sumber kebenaran: `docs/product/PRD_OASIS_CRM_V3.md` versi 3.3 (D30–D33)
 | WP-3.5 | 3 | Dashboard Pimpinan dan laporan rapat | Belum mulai | §7.12 |
 | WP-3.6 | 3 | Pensiun modul transisi per cabang lulus | Belum mulai; operator menjalankan cutover | §9.3 |
 | WP-3.7 | 3 | Penutup akhir: runbook cutover, dokumentasi, log | Belum mulai | Semua fase |
+
+## WP-3.2a — Hierarki Tim Sales Fleksibel legacy
+
+- Sales tanpa mapping Koordinator Tim saat ini dapat memiliki `supervisor_user_id` langsung ke `supervisor`, `branch_manager`, atau `manager` aktif pada cabang utama yang sama. Mapping Koordinator Tim yang masih aktif tetap menjadi sumber utama dan mencegah Sales muncul dua kali.
+- Monitoring Supervisor/BM/manager legacy menampilkan kelompok virtual `Langsung di bawah SPV`, filter `direct`, detail, penanda perhatian, serta ekspor Lead dan Aktivitas dalam scope branch/project/workspace yang sama.
+- Jalur proposal Admin Cabang tetap mensyaratkan Koordinator Tim karena `SalesOnboardingProposal` menyimpan `coordinator_user_id` sebagai bagian dari kontrak persetujuan yang ada.
+- Mode graph tidak diubah. `OrganizationGraphModeService::isGraph()` tetap aktif hanya untuk lingkungan/allowlist yang memenuhi konfigurasi; produksi tetap mengikuti konfigurasi operator. WP-3.2a hanya memperluas mode legacy. Saat mode graph aktif, Sales langsung yang hanya memiliki `REPORTS_TO` belum diproyeksikan sebagai anggota tim monitoring sampai paket graph terpisah menentukannya.
+- Keterbatasan mode graph: pemantauan Manager/BM/Supervisor mengikuti relasi kanonis yang tersedia; Sales yang hanya memiliki `supervisor_user_id` legacy tidak otomatis muncul sebagai anggota tim graph. Mode legacy tetap menjadi jalur produksi saat flag `org_hierarchical_monitoring` mati.
+- Cutover produksi, perubahan flag, backfill graf, dan migrasi data tidak dijalankan oleh paket ini.
 
 ## Keputusan WP-2.2
 

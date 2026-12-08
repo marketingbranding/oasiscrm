@@ -25,6 +25,7 @@ class SalesTeamScopeService
             'coordinators' => collect(),
             'sales' => collect(),
             'sales_ids_by_coordinator' => collect(),
+            'sales_ids_direct_by_supervisor' => collect(),
             'coordinator_ids_by_supervisor' => collect(),
         ];
         $role = $actor->role?->slug;
@@ -72,6 +73,7 @@ class SalesTeamScopeService
         $bySupervisor = $users->groupBy(fn (User $user) => (int) $user->supervisor_user_id);
         $supervisors = collect();
         $coordinators = collect();
+        $hierarchyIds = collect([$actor->id]);
 
         if ($role === 'sales_coordinator') {
             if ($this->isRole($actor, 'sales_coordinator') && $actor->isAccountActive() && $actor->is_active) {
@@ -91,38 +93,63 @@ class SalesTeamScopeService
                 $visited = $visited->union($children->mapWithKeys(fn (User $user) => [$user->id => true]));
                 $foundSupervisors = $this->roleUsers($children, 'supervisor');
                 $foundCoordinators = $this->roleUsers($children, 'sales_coordinator');
+                $foundHierarchy = $children->filter(fn (User $user): bool => in_array($user->role?->slug, ['manager', 'branch_manager', 'supervisor'], true))->keyBy('id');
                 $supervisors = $supervisors->union($foundSupervisors);
                 $coordinators = $coordinators->union($foundCoordinators);
-                $frontier = $foundSupervisors->keys();
+                $hierarchyIds = $hierarchyIds->merge($foundHierarchy->keys())->unique();
+                $frontier = $foundHierarchy->keys();
             }
         }
 
-        $mappings = SalesCoordinatorSales::query()
+        $allMappings = SalesCoordinatorSales::query()
             ->when($includeHistorical, fn (Builder $query) => $query->currentOrHistorical(), fn (Builder $query) => $query->current())
             ->withValidRoles()
             ->whereIn('coordinator_user_id', $coordinators->keys())
-            ->get(['coordinator_user_id', 'sales_user_id']);
-        if ($includeHistorical) {
-            $currentMappings = SalesCoordinatorSales::query()
-                ->current()
-                ->withValidRoles()
-                ->whereIn('coordinator_user_id', $coordinators->keys())
-                ->get(['coordinator_user_id', 'sales_user_id'])
-                ->mapWithKeys(fn (SalesCoordinatorSales $mapping) => ["{$mapping->coordinator_user_id}:{$mapping->sales_user_id}" => true]);
-            $currentSalesIds = $currentMappings->keys()->map(fn (string $key) => (int) explode(':', $key, 2)[1])->unique();
-            $mappings = $mappings->filter(fn (SalesCoordinatorSales $mapping) => $currentMappings->has("{$mapping->coordinator_user_id}:{$mapping->sales_user_id}")
-                || ! $currentSalesIds->contains((int) $mapping->sales_user_id));
-        }
-        $mappings = $mappings->filter(fn (SalesCoordinatorSales $mapping) => $users->has($mapping->sales_user_id));
-        $mappings = $mappings
+            ->whereIn('sales_user_id', $users->keys())
+            ->get(['coordinator_user_id', 'sales_user_id', 'is_active', 'started_at', 'ended_at']);
+        $scopedMappings = $allMappings
+            ->filter(fn (SalesCoordinatorSales $mapping): bool => $coordinators->has((int) $mapping->coordinator_user_id))
+            ->filter(fn (SalesCoordinatorSales $mapping): bool => $users->has($mapping->sales_user_id));
+        $currentMappedSalesIds = $scopedMappings
+            ->filter(fn (SalesCoordinatorSales $mapping): bool => $mapping->is_active
+                && ($mapping->started_at === null || $mapping->started_at->lte(today()))
+                && ($mapping->ended_at === null || $mapping->ended_at->gte(today())))
+            ->pluck('sales_user_id')
+            ->map(fn ($id): int => (int) $id)
+            ->unique();
+        $mappings = $scopedMappings
             ->groupBy(fn (SalesCoordinatorSales $mapping): string => $mapping->coordinator_user_id.':'.$mapping->sales_user_id)
-            ->filter(fn (Collection $rows): bool => $rows->count() === 1)
-            ->flatten(1);
+            ->map(function (Collection $rows): ?SalesCoordinatorSales {
+                $current = $rows->filter(fn (SalesCoordinatorSales $mapping): bool => $mapping->is_active
+                    && ($mapping->started_at === null || $mapping->started_at->lte(today()))
+                    && ($mapping->ended_at === null || $mapping->ended_at->gte(today())));
+
+                return $current->count() === 1
+                    ? $current->first()
+                    : ($current->isEmpty() && $rows->count() === 1 ? $rows->first() : null);
+            })
+            ->filter()
+            ->filter(fn (SalesCoordinatorSales $mapping): bool => $mapping->is_active
+                || ! $currentMappedSalesIds->contains((int) $mapping->sales_user_id))
+            ->values();
         $salesIdsByCoordinator = $mappings
             ->groupBy('coordinator_user_id')
             ->map(fn (Collection $rows) => $rows->pluck('sales_user_id')->map(fn ($id) => (int) $id)->unique()->values());
+        $coordinatedSalesIds = $mappings->pluck('sales_user_id')->map(fn ($id): int => (int) $id)->unique();
+        $directSupervisorIds = $hierarchyIds;
+        $directSales = $users
+            ->filter(fn (User $user): bool => $this->isRole($user, 'sales')
+                && $directSupervisorIds->contains((int) $user->supervisor_user_id)
+                && ! $currentMappedSalesIds->contains((int) $user->id)
+                && ! $coordinatedSalesIds->contains((int) $user->id))
+            ->values();
+        $salesIdsDirectBySupervisor = $directSales
+            ->groupBy(fn (User $user): int => (int) $user->supervisor_user_id)
+            ->map(fn (Collection $rows) => $rows->pluck('id')->map(fn ($id): int => (int) $id)->unique()->values());
         $sales = $users->only($mappings->pluck('sales_user_id')->unique()->all())
             ->filter(fn (User $user) => $this->isRole($user, 'sales') && $user->isAccountActive() && $user->is_active)
+            ->merge($directSales)
+            ->unique('id')
             ->values();
         $coordinatorIdsBySupervisor = $coordinators
             ->filter(fn (User $coordinator) => $supervisors->has((int) $coordinator->supervisor_user_id) || ($role === 'supervisor' && (int) $coordinator->supervisor_user_id === $actor->id))
@@ -134,6 +161,7 @@ class SalesTeamScopeService
             'coordinators' => $coordinators->values(),
             'sales' => $sales,
             'sales_ids_by_coordinator' => $salesIdsByCoordinator,
+            'sales_ids_direct_by_supervisor' => $salesIdsDirectBySupervisor,
             'coordinator_ids_by_supervisor' => $coordinatorIdsBySupervisor,
         ];
     }
@@ -164,6 +192,9 @@ class SalesTeamScopeService
         $salesIds = $team['sales']->pluck('id');
         $team['sales_ids_by_coordinator'] = $team['sales_ids_by_coordinator']
             ->only($coordinatorIds->all())->map(fn (Collection $ids) => $ids->intersect($salesIds)->values());
+        $team['sales_ids_direct_by_supervisor'] = ($team['sales_ids_direct_by_supervisor'] ?? collect())
+            ->map(fn (Collection $ids) => $ids->intersect($salesIds)->values())
+            ->filter(fn (Collection $ids) => $ids->isNotEmpty());
         $team['coordinator_ids_by_supervisor'] = $team['coordinator_ids_by_supervisor']
             ->only($team['supervisors']->pluck('id')->all())->map(fn (Collection $ids) => $ids->intersect($coordinatorIds)->values());
 
@@ -198,6 +229,9 @@ class SalesTeamScopeService
         $team['sales_ids_by_coordinator'] = $team['sales_ids_by_coordinator']
             ->only($coordinatorIds->all())
             ->map(fn (Collection $ids): Collection => $ids->intersect($filteredSalesIds)->values());
+        $team['sales_ids_direct_by_supervisor'] = ($team['sales_ids_direct_by_supervisor'] ?? collect())
+            ->map(fn (Collection $ids): Collection => $ids->intersect($filteredSalesIds)->values())
+            ->filter(fn (Collection $ids): bool => $ids->isNotEmpty());
         $team['coordinator_ids_by_supervisor'] = $team['coordinator_ids_by_supervisor']
             ->only($team['supervisors']->pluck('id')->all())
             ->map(fn (Collection $ids): Collection => $ids->intersect($coordinatorIds)->values());
@@ -294,6 +328,9 @@ class SalesTeamScopeService
         $team['coordinator_ids_by_supervisor'] = $team['coordinator_ids_by_supervisor']
             ->only($team['supervisors']->pluck('id')->all())
             ->map(fn (Collection $ids): Collection => $ids->intersect($coordinatorIds)->values());
+        $team['sales_ids_direct_by_supervisor'] = ($team['sales_ids_direct_by_supervisor'] ?? collect())
+            ->map(fn (Collection $ids): Collection => $ids->intersect($salesIds)->values())
+            ->filter(fn (Collection $ids): bool => $ids->isNotEmpty());
 
         return $team;
     }
@@ -405,6 +442,7 @@ class SalesTeamScopeService
             'coordinators' => $coordinators,
             'sales' => $sales,
             'sales_ids_by_coordinator' => $salesIdsByCoordinator,
+            'sales_ids_direct_by_supervisor' => collect(),
             'coordinator_ids_by_supervisor' => $coordinatorIdsBySupervisor,
         ];
     }

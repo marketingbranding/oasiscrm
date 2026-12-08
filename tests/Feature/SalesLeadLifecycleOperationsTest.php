@@ -463,8 +463,9 @@ class SalesLeadLifecycleOperationsTest extends TestCase
         $sales->update(['supervisor_user_id' => $coordinator->id]);
         SalesCoordinatorSales::create(['coordinator_user_id' => $coordinator->id, 'sales_user_id' => $sales->id]);
         $lead = $this->lead($sales, $project, 'Render Lead');
+        $pusat = $this->user('pusat', $project->branch, 'Pusat Render');
 
-        $response = $this->actingAs($manager)->get(route('sales-pocketbook.index'));
+        $response = $this->actingAs($pusat)->get(route('sales-pocketbook.index'));
 
         $response->assertOk()->assertSee($lead->customer_name);
         foreach ([

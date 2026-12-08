@@ -47,6 +47,7 @@ class AdminUserUpdateRequest extends FormRequest
             'assigned_project_ids' => ['nullable', 'array'],
             'assigned_project_ids.*' => ['integer', 'distinct', Rule::exists(LeadMaster::class, 'id')->where('is_active', true)],
             'supervisor_user_id' => ['nullable', 'integer', Rule::exists(User::class, 'id')],
+            'coordinator_user_id' => ['nullable', 'integer', Rule::exists(User::class, 'id')],
             'coordinator_sales_ids' => ['nullable', 'array'],
             'coordinator_sales_ids.*' => ['integer', 'distinct', Rule::exists(User::class, 'id')],
         ];
@@ -64,6 +65,29 @@ class AdminUserUpdateRequest extends FormRequest
                     in_array(Role::query()->whereKey($this->route('admin_user')?->role_id)->value('slug'), ['admin', 'sas', 'sam'], true),
                 ) as $field => $message) {
                     $validator->errors()->add($field, $message);
+                }
+            }
+
+            $target = $this->route('admin_user');
+            $targetIsAlreadySales = $target?->hasPrimaryRole('sales') ?? false;
+            if ($role?->slug !== 'sales' && $this->filled('coordinator_user_id')) {
+                $validator->errors()->add('coordinator_user_id', 'Koordinator Tim hanya dapat dipilih untuk Sales.');
+            }
+            if ($role?->slug === 'sales' && ($this->has('coordinator_user_id') || $this->has('supervisor_user_id') || ! $targetIsAlreadySales)) {
+                $coordinatorSelected = filled($this->input('coordinator_user_id'));
+                $supervisorSelected = filled($this->input('supervisor_user_id'));
+                $coordinator = $this->validCoordinator();
+                $supervisor = $supervisorSelected ? $this->validDirectSupervisor() : null;
+                $existingCoordinator = $target?->currentSalesCoordinators()->first();
+                $effectiveCoordinator = $coordinatorSelected ? $coordinator : ($this->has('coordinator_user_id') ? null : $existingCoordinator);
+                $effectiveSupervisor = $supervisorSelected ? $supervisor : ($this->has('supervisor_user_id') ? null : $target?->supervisor);
+
+                if ($coordinatorSelected && $coordinator === null) {
+                    $validator->errors()->add('coordinator_user_id', 'Koordinator Tim yang dipilih tidak aktif atau tidak dapat diakses.');
+                } elseif ($supervisorSelected && $supervisor === null) {
+                    $validator->errors()->add('supervisor_user_id', 'Atasan Langsung yang dipilih tidak aktif, tidak dapat diakses, atau bukan Supervisor, BM, atau Manager pada cabang yang sama.');
+                } elseif ($effectiveCoordinator === null && $effectiveSupervisor === null) {
+                    $validator->errors()->add('coordinator_user_id', 'Sales harus memiliki Koordinator Tim atau Atasan Langsung Supervisor/BM/Manager pada cabang yang sama.');
                 }
             }
 
@@ -93,6 +117,38 @@ class AdminUserUpdateRequest extends FormRequest
                 $validator->errors()->add('coordinator_sales_ids', 'Pilihan Sales tidak aktif, bukan Sales utama, atau di luar akses Anda.');
             }
         }];
+    }
+
+    private function validCoordinator(): ?User
+    {
+        $coordinatorId = $this->input('coordinator_user_id');
+        if (blank($coordinatorId)) {
+            return null;
+        }
+
+        $coordinator = app(UserAdministrationService::class)->visibleQuery($this->user())
+            ->with('role')
+            ->find($coordinatorId);
+
+        return $coordinator?->is_active && $coordinator->isAccountActive()
+            && $coordinator->hasPrimaryRole('sales_coordinator')
+            && (int) $coordinator->branch_id === (int) $this->input('branch_id')
+            ? $coordinator
+            : null;
+    }
+
+    private function validDirectSupervisor(): ?User
+    {
+        $supervisor = app(UserAdministrationService::class)->visibleQuery($this->user())
+            ->with('role')
+            ->find($this->input('supervisor_user_id'));
+        $allowedRoles = ['supervisor', 'branch_manager', 'manager'];
+
+        return $supervisor?->is_active && $supervisor->isAccountActive()
+            && in_array($supervisor->role?->slug, $allowedRoles, true)
+            && (int) $supervisor->branch_id === (int) $this->input('branch_id')
+            ? $supervisor
+            : null;
     }
 
     public function attributes(): array

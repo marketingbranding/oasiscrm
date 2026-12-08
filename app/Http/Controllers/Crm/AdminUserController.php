@@ -130,6 +130,7 @@ class AdminUserController extends Controller
         $branchIds = $this->branchIds($data);
         $projectIds = $this->projectIds($data);
         $this->coordinatorForCreation($actor, $role, $data['coordinator_user_id'] ?? null, $data['branch_id'] ?? null);
+        $this->directSupervisorForCreation($actor, $role, $data['supervisor_user_id'] ?? null, $data['branch_id'] ?? null);
         $this->administration->assertCanAssignRole($actor, $role);
         $this->assertAssignmentPermissions($actor, $branchIds, $projectIds, $data['supervisor_user_id'] ?? null);
 
@@ -204,7 +205,7 @@ class AdminUserController extends Controller
     public function edit(User $admin_user): View
     {
         $this->authorize('update', $admin_user);
-        $admin_user->load(['branches', 'assignedProjects', 'supervisor', 'currentCoordinatorSales']);
+        $admin_user->load(['branches', 'assignedProjects', 'supervisor', 'currentCoordinatorSales', 'currentSalesCoordinators']);
         $options = $this->options(request()->user(), $admin_user);
         $options['coordinatorSales'] = $admin_user->hasPrimaryRole('sales_coordinator')
             ? $this->manageableSales(request()->user())->get()
@@ -229,9 +230,18 @@ class AdminUserController extends Controller
                 $this->administration->assertNotLastActiveSuperadmin($admin_user);
             }
         }
-        $this->assertAssignmentPermissions($actor, $branchIds, $projectIds, $data['supervisor_user_id'] ?? null, $admin_user);
+        $supervisorId = $role->slug === 'sales' && ! array_key_exists('supervisor_user_id', $data)
+            ? $admin_user->supervisor_user_id
+            : $this->nullableInt($data['supervisor_user_id'] ?? null);
+        $this->assertAssignmentPermissions($actor, $branchIds, $projectIds, $supervisorId, $admin_user);
+        if (array_key_exists('supervisor_user_id', $data)) {
+            $this->directSupervisorForCreation($actor, $role, $supervisorId, $data['branch_id'] ?? null);
+        }
+        $coordinator = array_key_exists('coordinator_user_id', $data)
+            ? $this->coordinatorForCreation($actor, $role, $data['coordinator_user_id'], $data['branch_id'] ?? null)
+            : ($admin_user->currentSalesCoordinators->first());
 
-        return $this->locks->execute($request, $admin_user, $data['expected_updated_at'], function (User $user) use ($actor, $data, $branchIds, $projectIds, $role) {
+        return $this->locks->execute($request, $admin_user, $data['expected_updated_at'], function (User $user) use ($actor, $data, $branchIds, $projectIds, $role, $coordinator) {
             $old = $user->only(['name', 'email', 'phone', 'role_id', 'sales_category']);
             $user->fill([
                 'name' => $data['name'],
@@ -248,9 +258,14 @@ class AdminUserController extends Controller
             }
             $this->branches->assign($user, $branchIds, (int) $data['branch_id'], $actor);
             $this->projects->assign($user, $projectIds, $this->nullableInt($data['primary_project_id'] ?? null), $actor);
-            $supervisorId = $this->nullableInt($data['supervisor_user_id'] ?? null);
+            $supervisorId = array_key_exists('supervisor_user_id', $data)
+                ? $this->nullableInt($data['supervisor_user_id'])
+                : $user->supervisor_user_id;
             if ((int) $user->supervisor_user_id !== (int) $supervisorId) {
                 $this->hierarchy->assignSupervisor($user, $supervisorId, $actor);
+            }
+            if ($user->isSales() && array_key_exists('coordinator_user_id', $data)) {
+                $this->salesCoordinators->syncSalesCoordinator($user, $coordinator, $actor);
             }
             $this->salesCoordinators->sync($user, (array) ($data['coordinator_sales_ids'] ?? []));
             $this->audit->log('user_updated', $user, $actor, $old, $user->only(['name', 'email', 'phone', 'role_id', 'sales_category']));
@@ -422,7 +437,16 @@ class AdminUserController extends Controller
         $branchIds = $all ? Branch::where('is_active', true)->pluck('id')->all() : app(OrganizationScopeService::class)->branchIds($actor);
         $branches = Branch::where('is_active', true)->whereIn('id', $branchIds)->forDropdown()->get();
         $projects = LeadMaster::with('branch')->where('is_active', true)->whereIn('branch_id', $branchIds)->orderBy('project_name')->get();
-        $supervisors = $this->administration->visibleQuery($actor)->where('account_status', AccountStatus::Active->value)->with('role')->orderBy('name')->get();
+        $supervisors = $this->administration->visibleQuery($actor)
+            ->where('account_status', AccountStatus::Active->value)
+            ->where('is_active', true)
+            ->whereHas('role', fn (Builder $role) => $role->whereIn('slug', ['supervisor', 'branch_manager', 'manager']))
+            ->with('role')->orderBy('name')->get();
+        $currentSupervisor = $target?->supervisor?->loadMissing('role');
+        if ($currentSupervisor !== null && ! $supervisors->contains('id', $currentSupervisor->id)) {
+            $supervisors->push($currentSupervisor);
+            $supervisors = $supervisors->sortBy('name')->values();
+        }
         $coordinators = $this->administration->visibleQuery($actor)
             ->where('account_status', AccountStatus::Active->value)
             ->where('is_active', true)
@@ -455,10 +479,6 @@ class AdminUserController extends Controller
     private function coordinatorForCreation(User $actor, Role $role, mixed $coordinatorId, mixed $branchId): ?User
     {
         if (blank($coordinatorId)) {
-            if ($role->slug === 'sales') {
-                throw ValidationException::withMessages(['coordinator_user_id' => 'Sales harus ditempatkan dalam Team melalui Koordinator Tim.']);
-            }
-
             return null;
         }
 
@@ -480,6 +500,28 @@ class AdminUserController extends Controller
         }
 
         return $coordinator;
+    }
+
+    private function directSupervisorForCreation(User $actor, Role $role, mixed $supervisorId, mixed $branchId): ?User
+    {
+        if (blank($supervisorId)) {
+            return null;
+        }
+
+        if ($role->slug !== 'sales') {
+            return null;
+        }
+
+        $supervisor = $this->administration->visibleQuery($actor)->with('role')->whereKey($supervisorId)->first();
+        if ($supervisor === null || ! $supervisor->is_active || ! $supervisor->isAccountActive() || ! in_array($supervisor->role?->slug, ['supervisor', 'branch_manager', 'manager'], true)) {
+            throw ValidationException::withMessages(['supervisor_user_id' => 'Atasan Langsung yang dipilih tidak aktif atau bukan Supervisor, BM, atau Manager.']);
+        }
+
+        if (blank($branchId) || (int) $supervisor->branch_id !== (int) $branchId) {
+            throw ValidationException::withMessages(['supervisor_user_id' => 'Atasan Langsung harus berasal dari cabang utama yang dipilih.']);
+        }
+
+        return $supervisor;
     }
 
     private function nullableInt(mixed $value): ?int

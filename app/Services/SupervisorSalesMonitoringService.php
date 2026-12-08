@@ -14,6 +14,10 @@ use Illuminate\Support\Facades\DB;
 
 class SupervisorSalesMonitoringService
 {
+    private const DIRECT_COORDINATOR_FILTER = 'direct';
+
+    private const DIRECT_COORDINATOR_LABEL = 'Langsung di bawah SPV';
+
     public function __construct(
         private readonly OrganizationScopeService $organizationScope,
         private readonly WorkspaceAccessService $workspaceAccess,
@@ -24,24 +28,40 @@ class SupervisorSalesMonitoringService
 
     public function isSupervisor(User $user): bool
     {
-        return $user->hasPrimaryRole('supervisor');
+        return $user->hasPrimaryRole(['supervisor', 'manager', 'branch_manager']);
     }
 
     public function resolve(User $actor, array $filters, bool $paginate = true): array
     {
         $period = $this->period($filters);
         $scope = $this->scope($actor);
+        $selectedBranchId = filled($filters['branch_id'] ?? null) ? (int) $filters['branch_id'] : null;
+        if ($selectedBranchId !== null) {
+            abort_unless(in_array($selectedBranchId, $scope['branch_ids'], true), 403);
+            $scope['branch_ids'] = [$selectedBranchId];
+            $scope['project_ids'] = LeadMaster::query()
+                ->whereIn('id', $scope['project_ids'])
+                ->where('branch_id', $selectedBranchId)
+                ->where('is_active', true)
+                ->pluck('id')
+                ->map(fn ($id): int => (int) $id)
+                ->all();
+        }
         $team = $this->team($actor, $scope, includeHistorical: true);
-        $coordinatorId = filled($filters['coordinator_id'] ?? null) ? (int) $filters['coordinator_id'] : null;
+        $coordinatorFilter = filled($filters['coordinator_id'] ?? null) ? (string) $filters['coordinator_id'] : null;
+        $coordinatorId = $coordinatorFilter !== self::DIRECT_COORDINATOR_FILTER && filled($coordinatorFilter) ? (int) $coordinatorFilter : null;
+        $directFilter = $coordinatorFilter === self::DIRECT_COORDINATOR_FILTER;
         $salesId = filled($filters['sales_id'] ?? null) ? (int) $filters['sales_id'] : null;
 
-        abort_if($coordinatorId && ! $team['coordinators']->contains('id', $coordinatorId), 403);
-        abort_if($salesId && ! isset($team['coordinator_names_by_sales_id'][$salesId]), 403);
-        abort_if($coordinatorId && $salesId && ! isset($team['sales_ids_by_coordinator'][$coordinatorId][$salesId]), 403);
+        abort_if($coordinatorFilter !== null && ! $directFilter && ! $team['coordinators']->contains('id', $coordinatorId), 403);
+        abort_if($salesId && ! isset($team['coordinator_names_by_sales_id'][$salesId]) && ! in_array($salesId, $team['direct_sales_ids'], true), 403);
+        abort_if($coordinatorFilter !== null && $salesId && ! $this->salesBelongsToFilter($team, $coordinatorId, $directFilter, $salesId), 403);
 
         $sales = $team['sales'];
         if ($coordinatorId) {
-            $sales = $sales->whereIn('id', array_keys($team['sales_ids_by_coordinator'][$coordinatorId] ?? []))->values();
+            $sales = $sales->whereIn('id', $team['sales_ids_by_coordinator'][$coordinatorId] ?? [])->values();
+        } elseif ($directFilter) {
+            $sales = $sales->whereIn('id', $team['direct_sales_ids'])->values();
         }
         if ($salesId) {
             $sales = $sales->where('id', $salesId)->values();
@@ -63,7 +83,7 @@ class SupervisorSalesMonitoringService
             return (object) [
                 'id' => $user->id,
                 'name' => $user->name,
-                'coordinator_names' => $team['coordinator_names_by_sales_id'][$user->id] ?? [],
+                'coordinator_names' => $team['coordinator_names_by_sales_id'][$user->id] ?? (in_array($user->id, $team['direct_sales_ids'], true) ? [self::DIRECT_COORDINATOR_LABEL] : []),
                 'branch_name' => $user->branch?->name,
                 'project_name' => $user->resolved_project_name,
                 'agenda_count' => (int) ($agenda?->total ?? 0),
@@ -86,7 +106,7 @@ class SupervisorSalesMonitoringService
             $coordinators = $coordinators->where('id', $coordinatorId)->values();
         }
         $coordinatorRows = $coordinators->map(function (User $coordinator) use ($salesRows, $team) {
-            $rows = $salesRows->whereIn('id', array_keys($team['sales_ids_by_coordinator'][$coordinator->id] ?? []));
+            $rows = $salesRows->whereIn('id', $team['sales_ids_by_coordinator'][$coordinator->id] ?? []);
 
             return (object) [
                 'id' => $coordinator->id,
@@ -99,6 +119,25 @@ class SupervisorSalesMonitoringService
                 'latest_lead' => $rows->max(fn ($row) => $row->latest_lead),
             ];
         });
+        $directCoordinatorRow = function () use ($salesRows, $team): object {
+            $rows = $salesRows->whereIn('id', $team['direct_sales_ids']);
+
+            return (object) [
+                'id' => self::DIRECT_COORDINATOR_FILTER,
+                'name' => self::DIRECT_COORDINATOR_LABEL,
+                'sales_count' => $rows->count(),
+                'lead_count' => $rows->sum('lead_count'),
+                'pending_create' => $rows->sum('pending_create'),
+                'pending_update' => $rows->sum('pending_update'),
+                'sync_failed' => $rows->sum('sync_failed'),
+                'latest_lead' => $rows->max(fn ($row) => $row->latest_lead),
+            ];
+        };
+        if ($directFilter) {
+            $coordinatorRows = $team['direct_sales_ids'] === [] ? collect() : collect([$directCoordinatorRow()]);
+        } elseif (! $coordinatorId && $team['direct_sales_ids'] !== []) {
+            $coordinatorRows->prepend($directCoordinatorRow());
+        }
 
         $agendas = ($salesId || ! $paginate)
             ? $this->agendaBase($salesIds, $period, $scope)->with(['owner:id,name', 'branch:id,name', 'salesProject:id,project_name', 'evidence'])->orderByDesc('scheduled_date')->orderByDesc('id')
@@ -128,9 +167,9 @@ class SupervisorSalesMonitoringService
 
         return [
             'period' => $period,
-            'filters' => ['period' => $period['key'], 'date_from' => $period['from']->toDateString(), 'date_to' => $period['to']->toDateString(), 'coordinator_id' => $coordinatorId, 'sales_id' => $salesId],
+            'filters' => ['period' => $period['key'], 'date_from' => $period['from']->toDateString(), 'date_to' => $period['to']->toDateString(), 'branch_id' => $selectedBranchId, 'coordinator_id' => $coordinatorFilter, 'sales_id' => $salesId],
             'coordinators' => $team['coordinators'],
-            'salesUsers' => $coordinatorId ? $team['sales']->whereIn('id', array_keys($team['sales_ids_by_coordinator'][$coordinatorId] ?? []))->values() : $team['sales'],
+            'salesUsers' => $coordinatorId ? $team['sales']->whereIn('id', $team['sales_ids_by_coordinator'][$coordinatorId] ?? [])->values() : ($directFilter ? $team['sales']->whereIn('id', $team['direct_sales_ids'])->values() : $team['sales']),
             'kpi' => [
                 'coordinator_count' => $coordinatorRows->count(),
                 'sales_count' => $salesRows->count(),
@@ -149,6 +188,7 @@ class SupervisorSalesMonitoringService
             'coordinatorRows' => $coordinatorRows,
             'salesRows' => $salesRows,
             'coordinatorNamesBySalesId' => $team['coordinator_names_by_sales_id'],
+            'directCoordinatorLabel' => self::DIRECT_COORDINATOR_LABEL,
             'agendas' => $agendaCollection,
             'leads' => $leadCollection,
         ];
@@ -157,6 +197,15 @@ class SupervisorSalesMonitoringService
     public function exportData(User $actor, array $filters): array
     {
         return $this->resolve($actor, $filters, false);
+    }
+
+    private function salesBelongsToFilter(array $team, ?int $coordinatorId, bool $directFilter, int $salesId): bool
+    {
+        if ($directFilter) {
+            return in_array($salesId, $team['direct_sales_ids'], true);
+        }
+
+        return in_array($salesId, $team['sales_ids_by_coordinator'][$coordinatorId] ?? [], true);
     }
 
     private function period(array $filters): array
@@ -199,17 +248,21 @@ class SupervisorSalesMonitoringService
         $canonical = $this->salesTeamScope->forWorkspace($actor, $scope['branch_ids'], $scope['project_ids'], includeHistorical: $includeHistorical);
         $coordinators = $canonical['coordinators']->sortBy('name')->values();
         $salesIdsByCoordinator = $canonical['sales_ids_by_coordinator']->map(
-            fn ($ids) => $ids->mapWithKeys(fn ($id) => [(int) $id => true])->all()
+            fn ($ids) => $ids->map(fn ($id): int => (int) $id)->unique()->values()->all()
         )->all();
+        $directSalesIds = $canonical['sales_ids_direct_by_supervisor']->flatten()->map(fn ($id): int => (int) $id)->unique()->values()->all();
         $coordinatorNames = $coordinators->keyBy('id');
         $coordinatorNamesBySalesId = collect($salesIdsByCoordinator)
-            ->flatMap(fn ($salesIds, $coordinatorId) => collect(array_keys($salesIds))->map(fn ($salesId) => [
+            ->flatMap(fn ($salesIds, $coordinatorId) => collect($salesIds)->map(fn ($salesId) => [
                 'sales_id' => $salesId,
                 'name' => $coordinatorNames->get((int) $coordinatorId)?->name,
             ]))
             ->groupBy('sales_id')
             ->map(fn ($rows) => $rows->pluck('name')->filter()->unique()->sort()->values()->all())
             ->all();
+        foreach ($directSalesIds as $directSalesId) {
+            $coordinatorNamesBySalesId[$directSalesId] ??= [self::DIRECT_COORDINATOR_LABEL];
+        }
         $sales = User::query()->whereIn('id', $canonical['sales']->pluck('id'))
             ->with([
                 'branch:id,name',
@@ -221,6 +274,7 @@ class SupervisorSalesMonitoringService
                     ->orderByDesc('project_user.is_primary')
                     ->orderBy('lead_master.project_name'),
             ])->orderBy('name')->get(['id', 'name', 'branch_id']);
+        $directSalesIds = array_values(array_intersect($directSalesIds, $sales->pluck('id')->map(fn ($id): int => (int) $id)->all()));
         $sales->each(function (User $user) {
             $primary = $user->assignedProjects->where('pivot.is_primary', true);
             $project = $primary->count() === 1 ? $primary->first() : ($user->assignedProjects->count() === 1 ? $user->assignedProjects->first() : null);
@@ -231,6 +285,7 @@ class SupervisorSalesMonitoringService
             'coordinators' => $coordinators,
             'sales' => $sales,
             'coordinator_names_by_sales_id' => $coordinatorNamesBySalesId,
+            'direct_sales_ids' => $directSalesIds,
             'sales_ids_by_coordinator' => $salesIdsByCoordinator,
         ];
     }

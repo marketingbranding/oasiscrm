@@ -1133,6 +1133,58 @@ class SalesPocketbookMobileContractTest extends TestCase
         $this->assertDatabaseMissing('changelogs', ['version' => null, 'title' => $title]);
     }
 
+    public function test_wp216_filtered_empty_state_names_period_and_resets_to_all_leads(): void
+    {
+        [, $project, $sales] = $this->salesContext();
+        $this->travelTo(CarbonImmutable::parse('2026-11-18 12:00:00', 'Asia/Jakarta'));
+        $this->leadForMobile($sales, $project, 'Lead Bulan Lalu')->update(['lead_date' => '2026-10-31']);
+
+        $html = $this->actingAs($sales)->get(route('sales-agendas.index', [
+            'tab' => 'leads',
+            'lead_period' => 'this_week',
+        ]))->assertOk()->getContent();
+
+        $this->assertStringContainsString('Tidak ada lead pada Minggu ini', $html);
+        $this->assertStringContainsString('Tampilkan semua lead', $html);
+        $this->assertStringNotContainsString('Lead Anda akan tampil di sini.', $html);
+        $this->assertStringContainsString('lead_period=all', $html);
+        $this->assertStringContainsString("remember('all')", $html);
+    }
+
+    public function test_wp216_invalid_custom_lead_dates_reset_to_all_and_show_errors_near_filter(): void
+    {
+        [, , $sales] = $this->salesContext();
+
+        $response = $this->actingAs($sales)->get(route('sales-agendas.index', [
+            'tab' => 'leads',
+            'lead_period' => 'custom',
+            'lead_date_from' => '2026-11-18',
+            'lead_date_to' => '2026-11-17',
+        ]));
+
+        $response->assertRedirect();
+        $this->assertStringContainsString('lead_period=all', (string) $response->headers->get('Location'));
+        $this->assertStringNotContainsString('lead_date_from', (string) $response->headers->get('Location'));
+        $this->assertStringNotContainsString('lead_date_to', (string) $response->headers->get('Location'));
+
+        $response = $this->actingAs($sales)->get(route('sales-agendas.index', [
+            'tab' => 'leads',
+            'lead_period' => 'custom',
+            'lead_date_from' => '',
+            'lead_date_to' => '',
+        ]));
+
+        $response->assertRedirect()->assertSessionHasErrors([
+            'lead_date_from' => 'Tanggal mulai wajib diisi untuk pilihan tanggal.',
+            'lead_date_to' => 'Tanggal selesai wajib diisi untuk pilihan tanggal.',
+        ]);
+
+        $html = $this->followRedirects($response)->getContent();
+        $this->assertStringContainsString('Tanggal mulai wajib diisi untuk pilihan tanggal.', $html);
+        $this->assertStringContainsString('Filter tanggal belum diterapkan.', $html);
+        $this->assertStringContainsString('Semua', $html);
+    }
+
     public function test_wp216_lead_filter_script_remembers_selection_without_overriding_shared_urls(): void
     {
         $script = file_get_contents(resource_path('js/sales-pocketbook.js'));

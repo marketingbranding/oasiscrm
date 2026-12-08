@@ -25,3 +25,16 @@ test('Lead Saya date controls support touch targets and URL-first browser persis
     assert.match(script, /localStorage\.setItem/);
     assert.match(script, /salesLeadDateFilter/);
 });
+
+test('Lead Saya filtered empty state resets the selected period and browser preference', () => {
+    assert.match(view, /Tidak ada lead pada/);
+    assert.match(view, /Tampilkan semua lead/);
+    assert.match(view, /@click="remember\('all'\)"/);
+    assert.match(view, /lead_period.*all/s);
+});
+
+test('Lead Saya renders date validation feedback beside the filter', () => {
+    assert.match(view, /Filter tanggal belum diterapkan\./);
+    assert.match(view, /leadDateFilterErrorMessages/);
+    assert.match(script, /validPeriods/);
+});

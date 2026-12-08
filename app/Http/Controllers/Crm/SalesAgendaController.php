@@ -75,23 +75,37 @@ class SalesAgendaController extends Controller
         $tab = $showSalesTour && ! $request->boolean('tour')
             ? 'agenda'
             : ($request->query('tab') === 'leads' ? 'leads' : 'agenda');
+        $leadFilterRules = [
+            'lead_period' => ['nullable', Rule::in(['all', 'this_week', 'last_week', 'this_month', 'custom'])],
+            'lead_date_from' => ['nullable', 'date_format:Y-m-d', 'required_if:lead_period,custom'],
+            'lead_date_to' => ['nullable', 'date_format:Y-m-d', 'required_if:lead_period,custom', 'after_or_equal:lead_date_from'],
+        ];
+        $leadFilterMessages = [
+            'lead_date_from.date_format' => 'Tanggal mulai harus menggunakan format tanggal yang valid.',
+            'lead_date_from.required_if' => 'Tanggal mulai wajib diisi untuk pilihan tanggal.',
+            'lead_date_to.date_format' => 'Tanggal selesai harus menggunakan format tanggal yang valid.',
+            'lead_date_to.required_if' => 'Tanggal selesai wajib diisi untuk pilihan tanggal.',
+            'lead_date_to.after_or_equal' => 'Tanggal selesai harus sama dengan atau setelah tanggal mulai.',
+        ];
+        $leadFilterValidator = validator($request->only(array_keys($leadFilterRules)), $leadFilterRules, $leadFilterMessages);
+        if ($leadFilterValidator->fails()) {
+            $query = $request->query();
+            $query['lead_period'] = 'all';
+            unset($query['lead_date_from'], $query['lead_date_to']);
+
+            return redirect()->route('sales-agendas.index', $query)
+                ->withErrors($leadFilterValidator)
+                ->with('lead_filter_errors', $leadFilterValidator->errors()->messages());
+        }
         $request->validate([
             'work_date' => ['nullable', 'date_format:Y-m-d'],
             'plan_date' => ['nullable', 'date_format:Y-m-d'],
             'view' => ['nullable', Rule::in(['all'])],
             'lead_status' => ['nullable', Rule::in(['open', 'completed'])],
             'q' => ['nullable', 'string', 'max:100'],
-            'lead_period' => ['nullable', Rule::in(['all', 'this_week', 'last_week', 'this_month', 'custom'])],
-            'lead_date_from' => ['nullable', 'date_format:Y-m-d', 'required_if:lead_period,custom'],
-            'lead_date_to' => ['nullable', 'date_format:Y-m-d', 'required_if:lead_period,custom', 'after_or_equal:lead_date_from'],
+            ...$leadFilterRules,
             'resume_receipt' => ['nullable', 'boolean'],
-        ], [
-            'lead_date_from.date_format' => 'Tanggal mulai harus menggunakan format tanggal yang valid.',
-            'lead_date_from.required_if' => 'Tanggal mulai wajib diisi untuk pilihan tanggal.',
-            'lead_date_to.date_format' => 'Tanggal selesai harus menggunakan format tanggal yang valid.',
-            'lead_date_to.required_if' => 'Tanggal selesai wajib diisi untuk pilihan tanggal.',
-            'lead_date_to.after_or_equal' => 'Tanggal selesai harus sama dengan atau setelah tanggal mulai.',
-        ]);
+        ], $leadFilterMessages);
         if (! $request->filled('work_date') && $request->filled('plan_date')) {
             $query = $request->query();
             $query['work_date'] = $query['plan_date'];

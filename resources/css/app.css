@@ -1237,6 +1237,17 @@ body.sales-personal-page .crm-shell-frame { background: var(--sales-reference-pa
 
 .sales-lead-workspace { display: grid; gap: 12px; border: 0; padding: 14px 0 0; background: transparent; box-shadow: none; }
 .sales-lead-heading { display: none; }
+.sales-lead-date-filter { display: grid; gap: var(--oasis-space-2); margin-bottom: var(--oasis-space-3); }
+.sales-lead-date-filter-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--oasis-space-2); font-size: 13px; }
+.sales-lead-date-filter-heading span { color: var(--oasis-text-muted); font-size: 12px; }
+.sales-lead-date-chips { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: thin; }
+.sales-lead-date-chips :is(a, button) { min-height: 44px; display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; border: 2px solid var(--sales-reference-ink); background: #fff; color: var(--sales-reference-ink); padding: 8px 12px; font: 800 13px/1 Archivo, Arial, sans-serif; text-decoration: none; }
+.sales-lead-date-chips :is(a, button).is-active, .sales-lead-date-chips :is(a, button):hover { background: var(--sales-reference-yellow); }
+.sales-lead-date-custom, .sales-lead-search-form { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
+.sales-lead-date-custom label, .sales-lead-search-form label { display: grid; min-width: min(100%, 12rem); flex: 1; gap: 4px; }
+.sales-lead-date-custom input, .sales-lead-search-form input { min-height: 44px; border: 2px solid var(--sales-reference-ink); border-radius: 0; background: #fff; padding: 8px; }
+.sales-lead-date-custom button, .sales-lead-search-form button, .sales-lead-search-form a { min-height: 44px; }
+
 .sales-lead-status-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0; margin: 0; }
 .sales-lead-status-tabs a { min-height: 44px; display: flex; align-items: center; justify-content: center; border: 2px solid var(--sales-reference-ink); margin-left: -2px; background: #fff; color: var(--sales-reference-ink); font: 800 13px/1 Archivo, Arial, sans-serif; text-decoration: none; }
 .sales-lead-status-tabs a:first-child { margin-left: 0; }

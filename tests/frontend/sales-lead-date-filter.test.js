@@ -38,3 +38,18 @@ test('Lead Saya renders date validation feedback beside the filter', () => {
     assert.match(view, /leadDateFilterErrorMessages/);
     assert.match(script, /validPeriods/);
 });
+
+test('Lead Saya reset action persists the all-period selection at runtime', () => {
+    const componentSource = script.match(/    Alpine\.data\('salesLeadDateFilter'[\s\S]*?\n    \}\)\);/)[0];
+    let factory;
+    const Alpine = { data: (_name, callback) => { factory = callback; } };
+
+    new Function('Alpine', componentSource)(Alpine);
+    const stored = [];
+    globalThis.localStorage = { setItem: (...args) => stored.push(args) };
+
+    const filter = factory('this_week', '2026-11-16', '2026-11-22', 42);
+    filter.remember('all');
+
+    assert.deepEqual(stored, [['oasis.sales.42.lead-date-filter', '{"period":"all","dateFrom":"2026-11-16","dateTo":"2026-11-22"}']]);
+});

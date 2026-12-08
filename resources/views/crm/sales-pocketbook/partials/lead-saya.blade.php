@@ -63,7 +63,6 @@
             <button class="crm-button crm-button--secondary crm-button--md" type="submit">Cari</button>
             @if(filled(request('q')))<a class="crm-button crm-button--text crm-button--md" href="{{ $leadQuery(['q' => null]) }}">Hapus pencarian</a>@endif
         </form>
-    </div>
     <nav class="sales-lead-status-tabs" aria-label="Status Lead Saya">
         <a href="{{ $leadQuery(['lead_status' => 'open']) }}" class="{{ $leadStatus === 'open' ? 'is-active' : '' }}">Belum selesai ({{ $openLeadCount }})</a>
         <a href="{{ $leadQuery(['lead_status' => 'completed']) }}" class="{{ $leadStatus === 'completed' ? 'is-active' : '' }}">Selesai ({{ $completedLeadCount }})</a>
@@ -79,6 +78,7 @@
             <x-slot:actions><x-crm.button variant="secondary" :href="$leadQuery(['lead_period' => 'all', 'lead_date_from' => null, 'lead_date_to' => null])" @click="remember('all')">Tampilkan semua lead</x-crm.button></x-slot:actions>
         </x-crm.empty-state>
     @endif
+    </div>
 
     @if(request('tab') === 'leads' && auth()->user()->can('create', \App\Models\SalesLead::class))
         <details class="sales-lead-entry-panel" @if($errors->any() && request('tab') === 'leads') open @endif>

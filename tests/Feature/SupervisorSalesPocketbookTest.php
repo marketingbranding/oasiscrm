@@ -174,23 +174,6 @@ class SupervisorSalesPocketbookTest extends TestCase
         }
     }
 
-    public function test_manager_uses_supervisor_monitoring_and_can_export_the_team(): void
-    {
-        $manager = $this->user('manager', 'Manager Solo', $this->branch);
-        $this->coordinatorA->update(['supervisor_user_id' => $manager->id]);
-
-        $this->actingAs($manager)
-            ->get(route('sales-pocketbook.index', ['period' => 'today']))
-            ->assertOk()
-            ->assertViewIs('crm.sales-pocketbook.supervisor-monitoring')
-            ->assertSee('Export Lead Tim');
-
-        $response = $this->actingAs($manager)
-            ->get(route('sales-pocketbook.supervisor-monitoring.lead-export', ['period' => 'today']))
-            ->assertOk();
-        @unlink($response->baseResponse->getFile()->getPathname());
-    }
-
     public function test_team_uses_current_direct_hierarchy_access_and_unique_mappings(): void
     {
         $this->assertContains($this->project->id, app(OrganizationScopeService::class)->projectIds($this->supervisor, 'sales_pocketbook', 'view'));

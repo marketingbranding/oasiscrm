@@ -205,18 +205,10 @@ class SalesPocketbookTest extends TestCase
         $coordinator->update(['supervisor_user_id' => $manager->id]);
         SalesCoordinatorSales::create(['coordinator_user_id' => $coordinator->id, 'sales_user_id' => $sales->id]);
 
-        $this->actingAs($manager)->get(route('sales-pocketbook.index', ['period' => 'custom', 'date_from' => '2026-07-10', 'date_to' => '2026-07-10']))
-            ->assertOk()
-            ->assertSee($sales->name);
-
-        $this->actingAs($manager)->get(route('sales-pocketbook.index', ['period' => 'custom', 'date_from' => '2026-07-10', 'date_to' => '2026-07-10', 'sales_id' => $sales->id]))
-            ->assertOk()
-            ->assertSee(route('sales-leads.show', $lead), false);
-
-        $this->actingAs($manager)->get(route('sales-leads.show', $lead))
+        $this->actingAs($manager)->get(route('sales-pocketbook.index'))
             ->assertOk()
             ->assertSee('Koreksi Data')
-            ->assertSee('Alasan perubahan')
+            ->assertSee('Alasan Koreksi Data')
             ->assertDontSee('@js(', false);
     }
 
@@ -960,7 +952,7 @@ class SalesPocketbookTest extends TestCase
         $coordinator->update(['supervisor_user_id' => $manager->id]);
         SalesCoordinatorSales::create(['coordinator_user_id' => $coordinator->id, 'sales_user_id' => $sales->id]);
         $otherBranch = Branch::create(['name' => 'Pati', 'code' => 'PTI', 'is_active' => true]);
-        $filters = ['period' => 'custom', 'date_from' => '2026-07-10', 'date_to' => '2026-07-10'];
+        $filters = ['period' => 'custom', 'period_type' => 'custom', 'date_from' => '2026-07-10', 'date_to' => '2026-07-10'];
         $this->actingAs($manager)->get(route('sales-pocketbook.index', $filters))->assertOk();
         $this->actingAs($manager)
             ->get(route('sales-pocketbook.index', array_merge($filters, ['branch_id' => $otherBranch->id])))

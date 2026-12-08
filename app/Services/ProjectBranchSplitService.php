@@ -49,6 +49,8 @@ class ProjectBranchSplitService
         return DB::transaction(function () use ($projectId, $name, $code): array {
             $plan = $this->buildPlan($projectId, $name, $code);
             if ($plan['already_split']) {
+                $plan['destination_branch_name'] = Branch::query()->whereKey($plan['destination_branch_id'])->value('name');
+
                 return ['path' => $plan['report_path'] ?? '', 'summary' => $plan];
             }
 
@@ -83,7 +85,7 @@ class ProjectBranchSplitService
                 'project_id' => $projectId, 'project_name' => $name,
                 'source_branch_id' => (int) $plan['source_branch_id'], 'destination_branch_id' => $destination->id,
                 'changes' => $changes, 'ambiguous' => $this->ambiguousReport($plan['ambiguous'], (int) $plan['source_branch_id']),
-                'previous_flags' => $previousFlags, 'previous_migration_state' => $previousMigrationState,
+                'previous_flags' => $previousFlags, 'previous_migration_state' => $previousMigrationState ? collect($previousMigrationState)->only(['state', 'notes', 'changed_at'])->all() : null,
                 'excluded_tables' => self::PROTECTED_TABLES,
             ];
             Storage::disk('local')->put($path, json_encode($report, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
@@ -109,9 +111,12 @@ class ProjectBranchSplitService
                     $notRestored[] = ['table' => $change['table'], 'id' => $change['id'], 'reason' => 'baris sudah berubah atau tidak ditemukan'];
                 }
             }
-            $updated = DB::table('lead_master')->where('id', $report['project_id'])->where('branch_id', $report['destination_branch_id'])->update(['branch_id' => $report['source_branch_id'], 'updated_at' => now()]);
-            if (! $updated) {
-                $notRestored[] = ['table' => 'lead_master', 'id' => $report['project_id'], 'reason' => 'proyek sudah berubah atau tidak ditemukan'];
+            $alreadyRestored = collect($report['changes'])->contains(fn (array $change): bool => $change['table'] === 'lead_master' && (int) $change['id'] === (int) $report['project_id']);
+            if (! $alreadyRestored) {
+                $updated = DB::table('lead_master')->where('id', $report['project_id'])->where('branch_id', $report['destination_branch_id'])->update(['branch_id' => $report['source_branch_id'], 'updated_at' => now()]);
+                if (! $updated) {
+                    $notRestored[] = ['table' => 'lead_master', 'id' => $report['project_id'], 'reason' => 'proyek sudah berubah atau tidak ditemukan'];
+                }
             }
             $notRestored[] = ['type' => 'branch', 'id' => $report['destination_branch_id'], 'reason' => 'cabang baru dipertahankan untuk audit dan tidak dihapus oleh rollback'];
             foreach ($report['previous_flags'] ?? [] as $key => $value) {
@@ -126,7 +131,7 @@ class ProjectBranchSplitService
             }
             $previous = $report['previous_migration_state'] ?? null;
             if ($previous) {
-                BranchMigrationState::query()->where('branch_id', $report['destination_branch_id'])->update($previous);
+                BranchMigrationState::query()->where('branch_id', $report['destination_branch_id'])->update(collect($previous)->only(['state', 'notes', 'changed_at'])->all());
             } else {
                 BranchMigrationState::query()->where('branch_id', $report['destination_branch_id'])->delete();
             }
@@ -214,7 +219,7 @@ class ProjectBranchSplitService
             }
         }
 
-        return ['project_id' => $projectId, 'source_branch_id' => (int) $project->branch_id, 'destination_branch_id' => $destination, 'already_split' => $alreadySplit, 'move' => $move, 'counts' => collect($move)->mapWithKeys(fn (array $rows, string $table): array => [$table => count($rows)])->all(), 'sales_users' => $salesSummary, 'ambiguous_sales' => $ambiguousSalesSummary, 'ambiguous' => $ambiguous, 'ambiguous_count' => collect($ambiguous)->sum('count'), 'excluded_tables' => self::PROTECTED_TABLES, 'report_path' => null];
+        return ['project_id' => $projectId, 'source_branch_id' => (int) $project->branch_id, 'destination_branch_id' => $destination, 'destination_branch_name' => $destination ? (string) Branch::query()->whereKey($destination)->value('name') : null, 'already_split' => $alreadySplit, 'move' => $move, 'counts' => collect($move)->mapWithKeys(fn (array $rows, string $table): array => [$table => count($rows)])->all(), 'sales_users' => $salesSummary, 'ambiguous_sales' => $ambiguousSalesSummary, 'ambiguous' => $ambiguous, 'ambiguous_count' => collect($ambiguous)->sum('count'), 'excluded_tables' => self::PROTECTED_TABLES, 'report_path' => null];
     }
 
     /** @param list<array<string,mixed>> $rows */

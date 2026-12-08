@@ -119,6 +119,18 @@ class SplitProjectBranchCommandTest extends TestCase
         $this->assertNotEmpty($result['summary']['ambiguous_sales']);
     }
 
+    public function test_br04_already_split_dry_run_has_no_move_table(): void
+    {
+        [$source, $project] = $this->projectFixture();
+        $destination = DB::table('branches')->insertGetId(['name' => 'KC TEGAL', 'code' => 'TGL', 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('lead_master')->where('id', $project)->update(['branch_id' => $destination]);
+
+        $this->artisan('oasis:split-project-branch', ['--project' => $project, '--name' => 'KC TEGAL', '--code' => 'TGL'])
+            ->expectsOutputToContain('Proyek sudah dipisah ke KC TEGAL; tidak ada perubahan.')
+            ->doesntExpectOutputToContain('Tabel')
+            ->assertSuccessful();
+    }
+
     public function test_br04_execute_requires_one_of_two_maintenance_modes(): void
     {
         [$source, $project] = $this->projectFixture();

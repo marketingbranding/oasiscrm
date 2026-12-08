@@ -41,13 +41,23 @@ class SplitProjectBranchCommand extends Command
 
             if ($this->option('execute')) {
                 $result = $service->execute($projectId, $name, $code, (bool) $this->option('force-online'));
-                $this->info($result['summary']['already_split'] ? 'Proyek sudah dipisah; tidak ada perubahan.' : "Execute selesai. Laporan: {$result['path']}");
+                if ($result['summary']['already_split']) {
+                    $this->info('Proyek sudah dipisah ke '.($result['summary']['destination_branch_name'] ?? $name).'; tidak ada perubahan.');
+
+                    return self::SUCCESS;
+                }
+                $this->info("Execute selesai. Laporan: {$result['path']}");
                 $this->renderSummary($result['summary']);
 
                 return self::SUCCESS;
             }
 
             $summary = $service->dryRun($projectId, $name, $code);
+            if ($summary['already_split']) {
+                $this->info('Proyek sudah dipisah ke '.($summary['destination_branch_name'] ?? $name).'; tidak ada perubahan.');
+
+                return self::SUCCESS;
+            }
             $this->info('DRY-RUN: tidak ada perubahan data atau file.');
             $this->renderSummary($summary);
 
@@ -64,6 +74,9 @@ class SplitProjectBranchCommand extends Command
     {
         $this->table(['Tabel', 'Jumlah', 'Dasar'], collect($summary['move'] ?? [])->map(fn (array $rows, string $table): array => [$table, count($rows), collect($rows)->pluck('basis')->unique()->implode(', ')])->values()->all());
         $this->line('Ambigu: '.($summary['ambiguous_count'] ?? count($summary['ambiguous'] ?? [])).' baris tidak dipindah.');
+        foreach ($summary['ambiguous'] ?? [] as $ambiguous) {
+            $this->line("Ambigu {$ambiguous['table']}: {$ambiguous['count']} baris");
+        }
         foreach ($summary['sales_users'] ?? [] as $sales) {
             $this->line("Sales Tegal: {$sales['name']} ({$sales['rows']} baris)");
         }

@@ -2,11 +2,8 @@
 
 namespace App\Services;
 
-use App\Models\Branch;
 use App\Models\Comment;
 use App\Models\ContentItem;
-use App\Models\LeadMaster;
-use App\Models\OrganizationAssignment;
 use App\Models\SalesLead;
 use App\Models\SalesLeadStageHistory;
 use App\Models\SalesLeadStatusHistory;
@@ -28,35 +25,22 @@ final class TeamHistoryService
     /** @return array<string, mixed> */
     public function index(User $viewer, array $filters): array
     {
-        $viewer->load('role');
         abort_unless(FeatureFlag::enabled('org_hierarchical_monitoring'), Response::HTTP_NOT_FOUND);
         abort_unless($this->canMonitor($viewer), Response::HTTP_FORBIDDEN);
 
-        $centralViewer = $viewer->scope_level === 'pusat' && $viewer->hasPrimaryRole(['manager', 'ass_manager', 'supervisor']);
         $descendantIds = $this->graph->descendantIds($viewer);
         abort_if($descendantIds === [], Response::HTTP_FORBIDDEN);
-        $directIds = $centralViewer
-            ? OrganizationAssignment::query()->where('parent_user_id', $viewer->id)->where('relationship_type', OrganizationGraphService::REPORTS_TO)->where('is_active', true)->pluck('user_id')->map(fn ($id): int => (int) $id)->all()
-            : $this->graph->directChildren($viewer)->pluck('id')->map(fn ($id): int => (int) $id)->all();
+        $directIds = $this->graph->directChildren($viewer)->pluck('id')->map(fn ($id): int => (int) $id)->all();
         $selected = isset($filters['user_id']) ? (int) $filters['user_id'] : null;
         if ($selected !== null && ! in_array($selected, $directIds, true)) {
             abort(Response::HTTP_FORBIDDEN);
         }
 
         $userIds = $selected === null ? $descendantIds : [$selected, ...$this->graph->descendantIds(User::query()->findOrFail($selected))];
-        $centralScope = $viewer->scope_level === 'pusat' && $viewer->hasPrimaryRole(['manager', 'ass_manager', 'supervisor']);
-        $leadBranchIds = $centralScope
-            ? $this->allActiveBranchIds()
-            : $this->scope->branchIds($viewer, 'sales_pocketbook', 'view');
-        $leadProjectIds = $centralScope
-            ? LeadMaster::query()->where('is_active', true)->pluck('id')->map(fn ($id): int => (int) $id)->all()
-            : $this->scope->projectIdsForBranchScope($viewer, 'sales_pocketbook', 'view');
-        $agendaBranchIds = $centralScope
-            ? $this->allActiveBranchIds()
-            : $this->scope->branchIds($viewer, 'work_planner', 'view');
-        $agendaProjectIds = $centralScope
-            ? LeadMaster::query()->where('is_active', true)->pluck('id')->map(fn ($id): int => (int) $id)->all()
-            : $this->scope->projectIdsForBranchScope($viewer, 'work_planner', 'view');
+        $leadBranchIds = $this->scope->branchIds($viewer, 'sales_pocketbook', 'view');
+        $leadProjectIds = $this->scope->projectIdsForBranchScope($viewer, 'sales_pocketbook', 'view');
+        $agendaBranchIds = $this->scope->branchIds($viewer, 'work_planner', 'view');
+        $agendaProjectIds = $this->scope->projectIdsForBranchScope($viewer, 'work_planner', 'view');
         $from = CarbonImmutable::parse($filters['date_from'] ?? now()->subDays(30)->toDateString())->startOfDay();
         $to = CarbonImmutable::parse($filters['date_to'] ?? now()->toDateString())->endOfDay();
 
@@ -84,12 +68,6 @@ final class TeamHistoryService
     private function canMonitor(User $viewer): bool
     {
         return $viewer->hasPermission('sales_pocketbook.view_team') || $viewer->hasPermission('sales_pocketbook.view_branch');
-    }
-
-    /** @return array<int> */
-    private function allActiveBranchIds(): array
-    {
-        return Branch::query()->where('is_active', true)->pluck('id')->map(fn ($id): int => (int) $id)->all();
     }
 
     /** @param array<int> $userIds @param array<int> $directIds @param array<int> $leadBranchIds @param array<int> $leadProjectIds @param array<int> $agendaBranchIds @param array<int> $agendaProjectIds */

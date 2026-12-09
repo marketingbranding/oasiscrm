@@ -453,7 +453,6 @@ class OrganizationScopeService
         }
 
         $monitoringIds = $this->activeUserIds($this->graphMonitoringUserIds($viewer));
-        $monitoringBranchIds = $this->hierarchicalBranchIds($viewer, $scopes, $workspaceBranchIds);
         $ids = [];
         if (in_array('own', $scopes, true) && $viewer->is_active) {
             $ids[] = (int) $viewer->id;
@@ -461,18 +460,19 @@ class OrganizationScopeService
         if (in_array('team', $scopes, true)) {
             $ids = [...$ids, ...array_intersect(
                 $monitoringIds,
-                $this->workspaceVisibleUserIds($monitoringBranchIds, $this->projectIds($viewer, $module, $action)),
+                $this->workspaceVisibleUserIds($workspaceBranchIds, $this->projectIds($viewer, $module, $action)),
             )];
         }
         if (in_array('branch', $scopes, true)) {
-            $ids = [...$ids, ...array_intersect($this->authorizedUserIdsForBranches($monitoringBranchIds), $monitoringIds)];
+            $branchIds = $this->hierarchicalBranchIds($viewer, $scopes, $workspaceBranchIds);
+            $ids = [...$ids, ...array_intersect($this->authorizedUserIdsForBranches($branchIds), $monitoringIds)];
         }
         if (in_array('assigned', $scopes, true) || in_array('project', $scopes, true)) {
             $assignedUserIds = $this->currentUserIdsForProjects($this->projectIds($viewer, $module, $action));
             $ids = [...$ids, ...array_intersect(
                 $assignedUserIds,
                 $monitoringIds,
-                $this->workspaceVisibleUserIds($monitoringBranchIds, $this->projectIds($viewer, $module, $action)),
+                $this->workspaceVisibleUserIds($workspaceBranchIds, $this->projectIds($viewer, $module, $action)),
             )];
         }
 
@@ -507,10 +507,6 @@ class OrganizationScopeService
     /** @return array<int> */
     private function graphMonitoringUserIds(User $viewer): array
     {
-        if ($viewer->scope_level === 'pusat' && $this->isPusatScopeRole($viewer)) {
-            return $this->graph->descendantIds($viewer);
-        }
-
         $effectiveMode = $this->mode->modeFor($viewer, $viewer->branch_id);
         if ($effectiveMode === 'legacy') {
             return $this->hierarchy->legacyDescendantIds($viewer);

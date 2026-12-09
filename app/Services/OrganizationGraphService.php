@@ -801,7 +801,7 @@ class OrganizationGraphService
         $parentUnit = $this->organizationUnit($parent);
 
         if ($userUnit !== null && $parentUnit !== null) {
-            if ($userUnit->is($parentUnit) || $parentUnit->unit_type === 'central') {
+            if ($userUnit->is($parentUnit) || $parentUnit->unit_type === 'central' || $parent->scope_level === 'pusat') {
                 return;
             }
 

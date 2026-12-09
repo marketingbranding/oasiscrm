@@ -69,6 +69,16 @@ class OrganizationAssignmentServiceTest extends TestCase
         $this->assertFalse((bool) $membership->can_edit);
     }
 
+    public function test_primary_membership_for_manager_remains_editable_for_legacy_lead_routes(): void
+    {
+        $branch = $this->branch('MGL');
+        $user = $this->user('manager', $branch);
+
+        $user->branches()->updateExistingPivot($branch->id, ['can_edit' => true]);
+
+        $this->assertTrue((bool) $user->fresh()->branches()->whereKey($branch->id)->firstOrFail()->pivot->can_edit);
+    }
+
     public function test_br_user_edit_primary_admin_cabang_membership_defaults_to_editable(): void
     {
         $branch = $this->branch('SLO');

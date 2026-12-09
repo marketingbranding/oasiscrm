@@ -145,8 +145,13 @@ class WorkspaceAccessService
         return $this->hasPermission($user, $branch, 'can_view');
     }
 
-    public function canEditBranch(User $user, int|Branch $branch): bool
+    public function canEditBranch(User $user, int|Branch $branch, string $module = 'sales_pocketbook'): bool
     {
+        if (! $this->isBranchScopedOperator($user)
+            && ($user->hasPermission("{$module}.manage") || $user->hasPermission("{$module}.manage_all") || $user->hasPermission("{$module}.manage_assigned"))) {
+            return $this->canViewBranch($user, $branch);
+        }
+
         return $this->hasPermission($user, $branch, 'can_edit');
     }
 
@@ -158,6 +163,7 @@ class WorkspaceAccessService
             : Branch::whereKey($branchId)->where('is_active', true)->exists();
 
         return $active && ((! $this->isBranchScopedOperator($user) && $user->hasPermission("{$module}.manage_all"))
+            || (! $this->isBranchScopedOperator($user) && $user->hasPermission("{$module}.update") && $this->hasPermission($user, $branch, 'can_view', true, false))
             || $this->hasPermission($user, $branch, 'can_edit', true, false));
     }
 

@@ -21,6 +21,10 @@ class SalesLeadSearchService
             return $query;
         }
 
+        if ($term === '%') {
+            return $query->whereRaw('1 = 0');
+        }
+
         $digits = preg_replace('/\D+/', '', $term) ?? '';
         $escapedTerm = $this->escapeLike($term);
         $namePrefix = $escapedTerm.'%';

@@ -71,8 +71,18 @@ class NewPasswordController extends Controller
         // the application's home authenticated view. If there is an error we can
         // redirect them back to where they came from with their error message.
         return $status == Password::PASSWORD_RESET
-                    ? redirect()->route('login')->with('status', __($status))
+                    ? redirect()->route('login')->with('status', 'Kata sandi berhasil diubah. Silakan masuk kembali.')
                     : back()->withInput($request->only('email'))
-                        ->withErrors(['email' => __($status)]);
+                        ->withErrors(['email' => $this->passwordResetError($status)]);
+    }
+
+    private function passwordResetError(string $status): string
+    {
+        return match ($status) {
+            Password::INVALID_TOKEN => 'Tautan reset kata sandi tidak valid atau sudah kedaluwarsa. Minta tautan baru.',
+            Password::INVALID_USER => 'Akun tidak ditemukan atau belum aktif.',
+            Password::RESET_THROTTLED => 'Permintaan reset terlalu sering. Coba lagi beberapa saat.',
+            default => 'Kata sandi belum dapat diubah. Coba lagi.',
+        };
     }
 }

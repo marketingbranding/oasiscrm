@@ -64,6 +64,7 @@ class SalesWeeklyMetricsService
         $agendaQuery = $canonicalScope
             ? $this->canonicalAgendaQuery($canonicalScope, $filters)
             : $this->agendaQuery($viewer, $filters);
+        $agendaQuery->where('status', '<>', 'cancelled');
         $metrics['agenda_completed'] = (clone $agendaQuery)
             ->where('status', 'done')
             ->whereBetween('completed_at', [$period['start'], $period['end']])

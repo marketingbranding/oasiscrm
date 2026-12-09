@@ -122,6 +122,8 @@ class SalesFeeReportService
             return [$metric => $total];
         });
 
+        $agendas = $agendas->reject(fn (ContentItem $agenda): bool => $agenda->status === 'cancelled')->values();
+
         return [
             'stageV3Enabled' => FeatureFlag::enabledForBranch('lead_stages_v3', $access['branchId']),
             'sales' => $salesUser,
@@ -223,6 +225,7 @@ class SalesFeeReportService
             ->whereIn('owner_user_id', $salesIds)->whereIn('sales_project_id', $projectIds)
             ->where('scheduled_date', '>=', $filters['date_from'])
             ->where('scheduled_date', '<', $dateToExclusive)
+            ->where('status', '<>', 'cancelled')
             ->select('owner_user_id', 'sales_project_id', DB::raw('COUNT(*) as agenda_total'), DB::raw("SUM(CASE WHEN status = 'done' THEN 1 ELSE 0 END) as agenda_done"))
             ->groupBy('owner_user_id', 'sales_project_id')->get();
     }

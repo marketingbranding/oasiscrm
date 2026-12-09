@@ -40,6 +40,20 @@ class SalesAgendaReceiptWorkflowTest extends TestCase
         $this->assertFalse($summary['submitted']);
     }
 
+    public function test_br_agenda_cancelled_is_excluded_from_receipt_minutes_and_counts(): void
+    {
+        [$owner, $branch] = $this->salesContext();
+        $date = CarbonImmutable::parse('2026-10-29');
+        $this->agenda($owner, $branch, $date, 120);
+        $this->agenda($owner, $branch, $date, 240, 'cancelled');
+
+        $summary = app(SalesAgendaReceiptService::class)->summarize($owner, $date);
+
+        $this->assertSame(120, $summary['normal_minutes']);
+        $this->assertSame(1, $summary['agenda_count']);
+        $this->assertSame(0, $summary['completed_count']);
+    }
+
     public function test_br51_late_activity_count_uses_scheduled_end_time_for_today(): void
     {
         [$owner, $branch] = $this->salesContext();

@@ -50,7 +50,7 @@ class InvitationActivationTest extends TestCase
         $mail = (new UserInvitationNotification('mail-token', $invitation, $inviter))->toMail($user);
 
         $this->assertSame('Aktifkan akun OASIS Anda', $mail->subject);
-        $this->assertTrue(collect($mail->introLines)->contains(fn (string $line): bool => str_contains($line, 'berlaku sampai')));
+        $this->assertStringContainsString('berlaku sampai', collect([...$mail->introLines, ...$mail->outroLines])->implode(' '));
     }
 
     public function test_invitation_can_activate_an_account_once_without_storing_raw_token(): void

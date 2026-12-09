@@ -130,10 +130,10 @@ class SalesPocketbookController extends Controller
             ->whereHas('role', fn (Builder $query) => $query->where('slug', 'sales'))
             ->when($this->requiresCurrentBranchScope($user), function (Builder $query) use ($user) {
                 $branchIds = $this->workspaceAccess->accessibleBranchIds($user);
-                $query->whereHas('assignedProjects', fn (Builder $projects) => $projects->whereIn('branch_id', $branchIds));
+                $query->whereHas('assignedProjects', fn (Builder $projects) => $projects->whereIn('lead_master.branch_id', $branchIds));
             })
-            ->when($selectedBranchId, fn (Builder $query) => $query->whereHas('assignedProjects', fn (Builder $projects) => $projects->where('branch_id', $selectedBranchId)->where('is_active', true)))
-            ->when($selectedProjectId, fn (Builder $query) => $query->whereHas('assignedProjects', fn (Builder $projects) => $projects->whereKey($selectedProjectId)->where('is_active', true)))
+            ->when($selectedBranchId, fn (Builder $query) => $query->whereHas('assignedProjects', fn (Builder $projects) => $projects->where('lead_master.branch_id', $selectedBranchId)->where('project_user.is_active', true)))
+            ->when($selectedProjectId, fn (Builder $query) => $query->whereHas('assignedProjects', fn (Builder $projects) => $projects->whereKey($selectedProjectId)->where('project_user.is_active', true)))
             ->when($user->isSales(), fn (Builder $query) => $query->whereKey($user->id))
             ->with(['assignedProjects.branch'])->orderBy('name')->get(['id', 'name', 'branch_id']);
         if ($monitoring && $request->filled('sales_user_id') && ! $salesUsers->contains('id', $request->integer('sales_user_id'))) {
@@ -419,7 +419,7 @@ class SalesPocketbookController extends Controller
             ->whereHas('role', fn (Builder $query) => $query->where('slug', 'sales'))
             ->when($this->requiresCurrentBranchScope($user), function (Builder $query) use ($user) {
                 $branchIds = $this->workspaceAccess->accessibleBranchIds($user);
-                $query->whereHas('assignedProjects', fn (Builder $projects) => $projects->whereIn('branch_id', $branchIds));
+                $query->whereHas('assignedProjects', fn (Builder $projects) => $projects->whereIn('lead_master.branch_id', $branchIds));
             })
             ->when($user->isSales(), fn (Builder $query) => $query->whereKey($user->id))
             ->with(['assignedProjects.branch'])

@@ -13,7 +13,6 @@ use App\Models\SalesCoordinatorSales;
 use App\Models\SalesLead;
 use App\Models\SalesLeadTarget;
 use App\Models\User;
-use Carbon\CarbonImmutable;
 use App\Services\OptimisticLockService;
 use App\Services\SalesPocketbookOnboardingService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -979,6 +978,7 @@ class SalesPocketbookTest extends TestCase
         $this->lead($sales, $project, 'Lead Filtered');
         $this->lead($otherSales, $otherProject, 'Lead Outside Filter');
         $manager = $this->user('manager', $branch, 'Manager');
+        $sales->update(['supervisor_user_id' => $manager->id]);
 
         $response = $this->actingAs($manager)->get(route('sales-pocketbook.index', [
             'target_month' => '2026-07',

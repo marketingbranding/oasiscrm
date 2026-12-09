@@ -8,15 +8,28 @@ use App\Models\LeadMaster;
 use App\Models\Role;
 use App\Models\SalesAgendaDaySubmission;
 use App\Models\User;
+use App\Services\AppSettingResolver;
 use App\Services\SalesPocketbookOnboardingService;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\Concerns\FreezesSalesAgendaTime;
 use Tests\TestCase;
 
 class SalesAgendaWorkspaceInteractionMarkupTest extends TestCase
 {
     use FreezesSalesAgendaTime, RefreshDatabase;
+
+    protected function tearDown(): void
+    {
+        \DB::table('app_settings')->updateOrInsert(
+            ['key' => 'theme_tinta'],
+            ['value' => json_encode(['mode' => 'off', 'branch_ids' => []]), 'group' => 'feature_flags', 'created_at' => now(), 'updated_at' => now()],
+        );
+        app(AppSettingResolver::class)->forget('theme_tinta');
+
+        parent::tearDown();
+    }
 
     public function test_week_navigation_uses_week_controls_without_a_date_picker(): void
     {
@@ -110,6 +123,12 @@ class SalesAgendaWorkspaceInteractionMarkupTest extends TestCase
 
     public function test_mobile_modal_transitions_cover_shared_modal_and_agenda_sheet(): void
     {
+        DB::table('app_settings')->updateOrInsert(
+            ['key' => 'theme_tinta'],
+            ['value' => json_encode(['mode' => 'off', 'branch_ids' => []]), 'group' => 'feature_flags', 'created_at' => now(), 'updated_at' => now()],
+        );
+        app(AppSettingResolver::class)->forget('theme_tinta');
+
         $sales = $this->sales();
         $css = file_get_contents(resource_path('css/app.css'));
 

@@ -1,0 +1,86 @@
+.tema-tinta .tema-tinta-buku-saku {
+    --tt-ink: var(--tinta);
+    --tt-highlight: var(--stabilo);
+    max-width: 920px;
+    margin: 0 auto;
+    padding: var(--jarak-6) var(--jarak-4) 120px;
+    color: var(--tt-ink);
+    font-family: var(--font-isi);
+}
+
+body.sales-personal-page.tema-tinta, body.sales-personal-page.tema-tinta #crm-main { background: var(--latar); }
+.tema-tinta .tema-tinta-intro { margin-bottom: var(--jarak-6); }
+.tema-tinta .tema-tinta-date-navigation { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--jarak-2); margin-bottom: var(--jarak-4); }
+.tema-tinta .tema-tinta-date-navigation a, .tema-tinta .tema-tinta-date-navigation strong { min-height: var(--tinggi-sentuh); display: inline-flex; align-items: center; padding: 0 var(--jarak-2); color: var(--tt-ink); font-weight: 800; text-decoration: none; }
+.tema-tinta .tema-tinta-date-navigation a:last-child { background: var(--tt-highlight); border-radius: var(--sudut-kecil); }
+.tema-tinta .tema-tinta-submission-status { color: var(--selesai); font-weight: 800; }
+.tema-tinta .tema-tinta-pagination { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--jarak-2); margin-top: var(--jarak-4); }
+.tema-tinta .tema-tinta-pagination a, .tema-tinta .tema-tinta-pagination span { padding: var(--jarak-2) var(--jarak-3); color: var(--tt-ink); font-weight: 800; text-decoration: none; }
+.tema-tinta .tema-tinta-pagination a { background: var(--tt-highlight); }
+.tema-tinta .tema-tinta-pagination .is-disabled { color: var(--teks-sekunder); opacity: .6; }
+.tema-tinta .tema-tinta-kicker { margin: 0 0 var(--jarak-1); color: var(--teks-sekunder); font-size: .8rem; font-weight: 800; }
+.tema-tinta .tema-tinta-intro h1 { margin: 0; font-family: var(--font-judul); font-size: clamp(2rem, 6vw, 3.5rem); line-height: 1; }
+.tema-tinta .tema-tinta-intro p:last-child { margin: var(--jarak-3) 0 0; font-size: 1.1rem; }
+.tema-tinta .tema-tinta-highlight { background: linear-gradient(transparent 55%, var(--tt-highlight) 55%); font-weight: 800; }
+.tema-tinta .tema-tinta-ruler { padding: var(--jarak-4); border-radius: var(--sudut-kartu); background: var(--kertas); box-shadow: var(--bayang-kertas); }
+.tema-tinta .tema-tinta-ruler-scale { display: flex; justify-content: space-between; margin-bottom: var(--jarak-2); font-size: .8rem; font-weight: 800; }
+.tema-tinta .tema-tinta-ruler-track { position: relative; height: 76px; border: 2px dashed var(--garis); background: transparent; }
+.tema-tinta .tema-tinta-ruler-hours { position: relative; height: 18px; margin-top: 6px; font-size: .75rem; color: var(--teks-sekunder); }
+.tema-tinta .tema-tinta-ruler-hours span { position: absolute; transform: translateX(-50%); }
+.tema-tinta .tema-tinta-ruler-hours .tema-tinta-ruler-hour-first { left: 0; transform: none; }
+.tema-tinta .tema-tinta-ruler-hours .tema-tinta-ruler-hour-last { right: 0; left: auto; transform: none; }
+.tema-tinta .tema-tinta-ruler-legend { display: flex; flex-wrap: wrap; gap: var(--jarak-3); margin-top: var(--jarak-2); font-size: .75rem; color: var(--teks-sekunder); }
+.tema-tinta .tema-tinta-ruler-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.tema-tinta .tema-tinta-ruler-legend i { width: 12px; height: 12px; border-radius: 3px; background: var(--tt-highlight); }
+.tema-tinta .tema-tinta-ruler-legend .done { background: var(--tt-ink); }
+.tema-tinta .tema-tinta-ruler-legend .running { border: 2px solid var(--tt-ink); background: var(--tt-highlight); }
+.tema-tinta .tema-tinta-ruler-legend .empty { border: 2px dashed var(--garis); background: transparent; }
+.tema-tinta .tema-tinta-ruler-block { position: absolute; top: 8px; min-width: 4px; height: 32px; border-radius: var(--sudut-kecil); transition: width 200ms ease, left 200ms ease, transform 200ms ease; }
+.tema-tinta .tema-tinta-ruler-block.is-done { background: var(--tt-ink); }
+.tema-tinta .tema-tinta-ruler-block.is-planned { background: var(--tt-highlight); }
+.tema-tinta .tema-tinta-ruler-block.is-running { border: 3px solid var(--tt-ink); transform: translateY(-2px); }
+.tema-tinta .tema-tinta-now-line { position: absolute; top: -8px; bottom: 0; border-left: 2px solid var(--tt-ink); }
+.tema-tinta .tema-tinta-now-label { position: absolute; top: -26px; transform: translateX(-50%); font-size: .7rem; font-weight: 800; }
+.tema-tinta .tema-tinta-agenda-card.is-done { border-left: 0; background: var(--selesai-muda); }
+.tema-tinta .tema-tinta-error { color: var(--bahaya); font-size: .75rem; font-weight: 700; }
+.tema-tinta .tema-tinta-copy-sheet { position: fixed; inset: 0; z-index: 50; display: grid; place-items: end center; background: rgb(0 0 0 / .35); }
+.tema-tinta .tema-tinta-copy-panel { width: min(100%, 560px); padding: var(--jarak-5); background: var(--kertas); box-shadow: var(--bayang-kertas); }
+.tema-tinta .tema-tinta-copy-item { display: flex; gap: var(--jarak-2); padding: var(--jarak-2) 0; }
+.tema-tinta .tema-tinta-copy-actions { display: flex; gap: var(--jarak-2); margin-top: var(--jarak-4); }
+.tema-tinta .tema-tinta-agenda-list { display: grid; gap: var(--jarak-3); margin-top: var(--jarak-6); }
+.tema-tinta .tema-tinta-agenda-card, .tema-tinta .tema-tinta-lead-card { display: flex; justify-content: space-between; gap: var(--jarak-4); padding: var(--jarak-4); border-radius: var(--sudut-kartu); background: var(--kertas); box-shadow: var(--bayang-kertas); }
+.tema-tinta .tema-tinta-agenda-card.is-running { outline: 3px solid var(--tt-ink); background: var(--stabilo-muda); }
+.tema-tinta .tema-tinta-agenda-card.is-done { border-left: 8px solid var(--tt-ink); }
+.tema-tinta .tema-tinta-agenda-time, .tema-tinta .tema-tinta-lead-card small { color: var(--teks-sekunder); font-size: .85rem; font-weight: 800; }
+.tema-tinta .tema-tinta-agenda-card h2, .tema-tinta .tema-tinta-lead-card h2 { margin: var(--jarak-1) 0; font-family: var(--font-judul); font-size: 1.2rem; }
+.tema-tinta .tema-tinta-agenda-card p, .tema-tinta .tema-tinta-lead-card p { margin: 0; color: var(--teks-sekunder); }
+.tema-tinta .tema-tinta-agenda-actions, .tema-tinta .tema-tinta-lead-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--jarak-2); }
+.tema-tinta .tema-tinta-agenda-actions form { display: flex; flex-wrap: wrap; gap: var(--jarak-2); }
+.tema-tinta .tema-tinta-agenda-actions input { min-height: var(--tinggi-sentuh); max-width: 180px; border: 1px solid var(--garis-kontrol); border-radius: var(--sudut-kecil); padding: 0 var(--jarak-2); }
+.tema-tinta .tema-tinta-status { display: inline-flex; min-height: 32px; align-items: center; border-radius: var(--sudut-pil); padding: 0 var(--jarak-3); font-size: .8rem; font-weight: 800; white-space: nowrap; }
+.tema-tinta .tema-tinta-status.is-planned, .tema-tinta .tema-tinta-status.is-running { background: var(--stabilo); }
+.tema-tinta .tema-tinta-status.is-done, .tema-tinta .tema-tinta-status.is-confirmed { background: var(--selesai-muda); color: var(--selesai); }
+.tema-tinta .tema-tinta-button { display: inline-flex; min-height: var(--tinggi-sentuh); align-items: center; justify-content: center; border: 0; border-radius: var(--sudut-kecil); padding: 0 var(--jarak-4); font-weight: 800; text-decoration: none; cursor: pointer; }
+.tema-tinta .tema-tinta-button--ink { background: var(--tt-ink); color: var(--kertas); }
+.tema-tinta .tema-tinta-button--highlight { background: var(--tt-highlight); color: var(--tt-ink); }
+.tema-tinta .tema-tinta-add-button, .tema-tinta .tema-tinta-submit-form { width: 100%; margin-top: var(--jarak-4); }
+.tema-tinta .tema-tinta-empty { padding: var(--jarak-6); border: 2px dashed var(--garis-kontrol); text-align: center; }
+.tema-tinta .tema-tinta-submit-form .tema-tinta-button { width: 100%; }
+.tema-tinta .tema-tinta-lead-search { display: grid; gap: var(--jarak-2); margin-bottom: var(--jarak-3); }
+.tema-tinta .tema-tinta-lead-search label { font-weight: 800; }
+.tema-tinta .tema-tinta-lead-search input { min-height: var(--tinggi-sentuh); border: 1px solid var(--garis-kontrol); border-radius: var(--sudut-kecil); padding: 0 var(--jarak-3); }
+.tema-tinta .tema-tinta-filter-chips { display: flex; flex-wrap: wrap; gap: var(--jarak-2); margin-bottom: var(--jarak-4); }
+.tema-tinta .tema-tinta-filter-chips a { min-height: var(--tinggi-sentuh); display: inline-flex; align-items: center; border-radius: var(--sudut-pil); padding: 0 var(--jarak-3); color: var(--tt-ink); font-weight: 800; text-decoration: none; }
+.tema-tinta .tema-tinta-filter-chips a.is-active { background: var(--tt-highlight); }
+.tema-tinta .tema-tinta-lead-list { display: grid; gap: var(--jarak-3); }
+.tema-tinta .tema-tinta-floating-lead { position: fixed; right: var(--jarak-4); bottom: var(--jarak-4); z-index: 20; }
+.tema-tinta .sales-bottom-sheet, .tema-tinta .sales-bottom-sheet * { font-family: var(--font-body), Figtree, sans-serif; color: var(--tt-ink); }
+.tema-tinta .sales-bottom-sheet { border-radius: var(--sudut-kartu) var(--sudut-kartu) 0 0; }
+.tema-tinta .sales-bottom-sheet h2, .tema-tinta .sales-bottom-sheet legend { font-family: var(--font-judul), Bricolage Grotesque, sans-serif; text-transform: none; }
+.tema-tinta .sales-bottom-sheet .sales-lead-label, .tema-tinta .sales-bottom-sheet .crm-field-label { text-transform: none; }
+.tema-tinta .sales-bottom-sheet .sales-category-chip, .tema-tinta .sales-bottom-sheet .sales-duration-chip { border-radius: 999px; color: var(--tt-ink); }
+.tema-tinta .sales-bottom-sheet .sales-category-chip.is-active, .tema-tinta .sales-bottom-sheet .sales-duration-chip.is-active { border-color: var(--tt-highlight); background: var(--tt-highlight); color: var(--tt-ink); }
+.tema-tinta .sales-bottom-sheet .sales-receipt-form-actions .crm-button--primary { background: var(--tt-highlight); color: var(--tt-ink); }
+.tema-tinta .sales-bottom-sheet .sales-receipt-form-actions .crm-button--secondary { color: var(--tt-ink); }
+@media (max-width: 640px) { .tema-tinta .tema-tinta-agenda-card, .tema-tinta .tema-tinta-lead-card { flex-direction: column; } .tema-tinta .tema-tinta-agenda-actions, .tema-tinta .tema-tinta-lead-actions { justify-content: flex-start; } }
+@media (prefers-reduced-motion: reduce) { .tema-tinta .tema-tinta-ruler-block { transition: none; } }

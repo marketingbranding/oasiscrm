@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import registerSalesAgendaWorkspace from '../../resources/js/sales-agenda-workspace.js';
 
-const agendaReceiptView = fs.readFileSync(new URL('../../resources/views/crm/sales-pocketbook/partials/agenda-receipt.blade.php', import.meta.url), 'utf8');
+const agendaReceiptView = fs.readFileSync(new URL('../../resources/views/crm/sales-pocketbook/partials/agenda-create-sheet.blade.php', import.meta.url), 'utf8');
 
 function createWorkspace({ title, submit, form }) {
     const registrations = {};
@@ -105,7 +105,7 @@ test('opens the shared delete dialog from an agenda action', () => {
 });
 
 test('keeps a stable submit-label target in the agenda Blade view', () => {
-    assert.match(agendaReceiptView, /data-agenda-submit-label x-show="!submitting"/);
+    assert.match(agendaReceiptView, /data-agenda-submit-label\s+x-show="!submitting"/);
 });
 
 test('opens add modal without Alpine refs and updates both add labels', () => {

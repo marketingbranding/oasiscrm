@@ -7,17 +7,202 @@ use App\Models\ContentItem;
 use App\Models\LeadMaster;
 use App\Models\Role;
 use App\Models\SalesAgendaDaySubmission;
+use App\Models\SalesAgendaEvidence;
 use App\Models\User;
+use App\Services\AppSettingResolver;
 use App\Services\SalesPocketbookOnboardingService;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Tests\Concerns\FreezesSalesAgendaTime;
 use Tests\TestCase;
 
 class SalesAgendaWorkspaceRenderTest extends TestCase
 {
     use FreezesSalesAgendaTime, RefreshDatabase;
+
+    protected function tearDown(): void
+    {
+        DB::table('app_settings')->updateOrInsert(
+            ['key' => 'theme_tinta'],
+            ['value' => json_encode(['mode' => 'off', 'branch_ids' => []]), 'group' => 'feature_flags', 'created_at' => now(), 'updated_at' => now()],
+        );
+        app(AppSettingResolver::class)->forget('theme_tinta');
+
+        parent::tearDown();
+    }
+
+    public function test_theme_tinta_flag_renders_new_sales_pocketbook_partials(): void
+    {
+        [$sales] = $this->salesContext();
+        DB::table('app_settings')->updateOrInsert(
+            ['key' => 'theme_tinta'],
+            ['value' => json_encode(['mode' => 'all', 'branch_ids' => []]), 'group' => 'feature_flags', 'created_at' => now(), 'updated_at' => now()],
+        );
+        app(AppSettingResolver::class)->forget('theme_tinta');
+
+        $this->actingAs($sales)
+            ->get(route('sales-agendas.index', ['work_date' => '2026-10-30']))
+            ->assertOk()
+            ->assertSee('tema-tinta-buku-saku', false)
+            ->assertSee('Rencanamu 0 dari 480 menit')
+            ->assertSee('data-tinta-screen="main"', false)
+            ->assertSee('data-agenda-slot-form', false)
+            ->assertSee('action="'.route('sales-agendas.store').'"', false)
+            ->assertDontSee('sales-reference-summary-heading', false);
+
+        try {
+            $this->actingAs($sales)
+                ->get(route('sales-agendas.index', ['tab' => 'leads', 'work_date' => '2026-10-30']))
+                ->assertOk()
+                ->assertSee('tema-tinta-lead-saya', false)
+                ->assertSee('Minggu ini')
+                ->assertSee('id="quick-lead-input"', false)
+                ->assertSee('action="'.route('sales-leads.store').'"', false)
+                ->assertSee('salesLeadSubmit()', false)
+                ->assertSee('salesDuplicatePhone', false);
+        } finally {
+            DB::table('app_settings')->updateOrInsert(
+                ['key' => 'theme_tinta'],
+                ['value' => json_encode(['mode' => 'off', 'branch_ids' => []]), 'group' => 'feature_flags', 'created_at' => now(), 'updated_at' => now()],
+            );
+            app(AppSettingResolver::class)->forget('theme_tinta');
+        }
+    }
+
+    public function test_theme_tinta_off_keeps_legacy_sales_pocketbook_markup(): void
+    {
+        [$sales] = $this->salesContext();
+
+        $this->actingAs($sales)
+            ->get(route('sales-agendas.index', ['work_date' => '2026-10-30']))
+            ->assertOk()
+            ->assertSee('sales-reference-summary-heading', false)
+            ->assertDontSee('data-tinta-screen="main"', false);
+    }
+
+    public function test_tinta_theme_includes_create_form_and_date_navigation_for_selected_date(): void
+    {
+        [$sales] = $this->salesContext();
+        DB::table('app_settings')->updateOrInsert(['key' => 'theme_tinta'], ['value' => json_encode(['mode' => 'all', 'branch_ids' => []]), 'group' => 'feature_flags', 'created_at' => now(), 'updated_at' => now()]);
+        app(AppSettingResolver::class)->forget('theme_tinta');
+        $tomorrow = CarbonImmutable::today(config('app.timezone'))->addDay();
+
+        try {
+            $this->actingAs($sales)
+                ->get(route('sales-agendas.index', ['work_date' => $tomorrow->toDateString()]))
+                ->assertOk()
+                ->assertSee('Buku Saku '.$tomorrow->locale('id')->translatedFormat('l, d M'))
+                ->assertSee("\u{2039} Kemarin")
+                ->assertSee("Besok \u{203A}")
+                ->assertSee('Hari ini')
+                ->assertSee('Belum ada agenda di tanggal ini.');
+        } finally {
+            DB::table('app_settings')->updateOrInsert(
+                ['key' => 'theme_tinta'],
+                ['value' => json_encode(['mode' => 'off', 'branch_ids' => []]), 'group' => 'feature_flags', 'created_at' => now(), 'updated_at' => now()],
+            );
+            app(AppSettingResolver::class)->forget('theme_tinta');
+        }
+    }
+
+    public function test_tinta_running_agenda_without_photo_shows_upload_action_not_completion(): void
+    {
+        [$sales, $project] = $this->salesContext();
+        $agenda = $this->agendaAt($sales, $project, CarbonImmutable::today()->toDateString(), '00:00', '23:59', 'Agenda tanpa foto');
+        DB::table('app_settings')->updateOrInsert(['key' => 'theme_tinta'], ['value' => json_encode(['mode' => 'all', 'branch_ids' => []]), 'group' => 'feature_flags', 'created_at' => now(), 'updated_at' => now()]);
+        app(AppSettingResolver::class)->forget('theme_tinta');
+
+        try {
+            $this->actingAs($sales)->get(route('sales-agendas.index', ['work_date' => CarbonImmutable::today()->toDateString()]))
+                ->assertOk()
+                ->assertSeeText('Unggah foto bukti')
+                ->assertSee('data-agenda-slot-form', false);
+        } finally {
+            DB::table('app_settings')->updateOrInsert(
+                ['key' => 'theme_tinta'],
+                ['value' => json_encode(['mode' => 'off', 'branch_ids' => []]), 'group' => 'feature_flags', 'created_at' => now(), 'updated_at' => now()],
+            );
+            app(AppSettingResolver::class)->forget('theme_tinta');
+        }
+    }
+
+    public function test_copying_two_yesterday_agendas_preserves_their_times_and_long_duration(): void
+    {
+        [$sales, $project] = $this->salesContext();
+        $yesterday = CarbonImmutable::today()->subDay()->toDateString();
+        $today = CarbonImmutable::today()->toDateString();
+        $this->agendaAt($sales, $project, $yesterday, '09:00', '10:00', 'Pagi kemarin');
+        $this->agendaAt($sales, $project, $yesterday, '16:00', '21:00', 'Malam kemarin');
+
+        foreach ([['09:00', '10:00', 'Pagi kemarin'], ['16:00', '21:00', 'Malam kemarin']] as [$start, $end, $title]) {
+            $this->actingAs($sales)->post(route('sales-agendas.store'), [
+                'operation_uuid' => (string) Str::uuid(),
+                'scheduled_date' => $today,
+                'start_time' => $start,
+                'end_time' => $end,
+                'sales_activity_category' => ContentItem::SALES_ACTIVITY_CATEGORIES[0],
+                'title' => $title,
+            ])->assertRedirect();
+        }
+
+        $this->assertDatabaseHas('content_items', ['owner_user_id' => $sales->id, 'scheduled_date' => $today.' 00:00:00', 'title' => 'Malam kemarin', 'duration_minutes' => 300]);
+        $this->assertSame(2, ContentItem::query()->where('owner_user_id', $sales->id)->whereDate('scheduled_date', $today)->count());
+    }
+
+    public function test_tinta_running_agenda_with_photo_shows_completion_form(): void
+    {
+        [$sales, $project] = $this->salesContext();
+        $agenda = $this->agendaAt($sales, $project, CarbonImmutable::today()->toDateString(), '00:00', '23:59', 'Agenda dengan foto');
+        SalesAgendaEvidence::create(['content_item_id' => $agenda->id, 'uploaded_by_user_id' => $sales->id, 'storage_path' => 'evidence/test.webp', 'original_name' => 'test.webp', 'mime_type' => 'image/webp', 'width' => 10, 'height' => 10, 'size_bytes' => 3, 'sha256' => hash('sha256', 'test')]);
+        $this->assertTrue($agenda->hasActiveEvidence());
+        DB::table('app_settings')->updateOrInsert(['key' => 'theme_tinta'], ['value' => json_encode(['mode' => 'all', 'branch_ids' => []]), 'group' => 'feature_flags', 'created_at' => now(), 'updated_at' => now()]);
+        app(AppSettingResolver::class)->forget('theme_tinta');
+
+        $this->actingAs($sales)->get(route('sales-agendas.index', ['work_date' => CarbonImmutable::today()->toDateString()]))
+            ->assertOk()->assertSeeText('Selesai')->assertSee('name="activity_result"', false)->assertDontSeeText('Unggah foto bukti');
+    }
+
+    public function test_tinta_ruler_has_unique_two_hour_labels_for_default_range(): void
+    {
+        [$sales] = $this->salesContext();
+        DB::table('app_settings')->updateOrInsert(['key' => 'theme_tinta'], ['value' => json_encode(['mode' => 'all', 'branch_ids' => []]), 'group' => 'feature_flags', 'created_at' => now(), 'updated_at' => now()]);
+        app(AppSettingResolver::class)->forget('theme_tinta');
+
+        try {
+            $html = $this->actingAs($sales)->get(route('sales-agendas.index', ['work_date' => '2026-10-30']))->assertOk()->getContent();
+            preg_match('/<div class="tema-tinta-ruler-hours">(.*?)<\/div>/s', $html, $matches);
+            $rulerHours = $matches[1] ?? '';
+            $this->assertSame(1, substr_count($rulerHours, 'tema-tinta-ruler-hour-first">08.00<'));
+            $this->assertSame(0, substr_count($rulerHours, 'style="left: 0%">08.00<'));
+            $this->assertSame(1, substr_count($rulerHours, '>10.00<'));
+            $this->assertSame(1, substr_count($rulerHours, '>12.00<'));
+            $this->assertSame(1, substr_count($rulerHours, '>14.00<'));
+            $this->assertSame(1, substr_count($rulerHours, '>16.00<'));
+            $this->assertSame(1, substr_count($rulerHours, '>17.00<'));
+        } finally {
+            DB::table('app_settings')->updateOrInsert(['key' => 'theme_tinta'], ['value' => json_encode(['mode' => 'off', 'branch_ids' => []]), 'group' => 'feature_flags', 'created_at' => now(), 'updated_at' => now()]);
+            app(AppSettingResolver::class)->forget('theme_tinta');
+        }
+    }
+
+    public function test_tinta_ruler_expands_to_late_agenda(): void
+    {
+        [$sales, $project] = $this->salesContext();
+        $this->agendaAt($sales, $project, '2026-10-30', '16:00', '21:00', 'Agenda malam');
+        DB::table('app_settings')->updateOrInsert(
+            ['key' => 'theme_tinta'],
+            ['value' => json_encode(['mode' => 'all', 'branch_ids' => []]), 'group' => 'feature_flags', 'created_at' => now(), 'updated_at' => now()],
+        );
+        app(AppSettingResolver::class)->forget('theme_tinta');
+
+        $this->actingAs($sales)
+            ->get(route('sales-agendas.index', ['work_date' => '2026-10-30']))
+            ->assertOk()
+            ->assertSee('08.00 sampai 21.00')
+            ->assertSee('Agenda malam');
+    }
 
     public function test_receipt_heading_matches_today_tomorrow_and_other_planned_dates(): void
     {
@@ -1134,6 +1319,37 @@ class SalesAgendaWorkspaceRenderTest extends TestCase
             ->assertSee('Simpan agenda tambahan');
     }
 
+    public function test_theme_tinta_leads_can_post_quick_lead_from_same_workspace(): void
+    {
+        [$sales, $project] = $this->salesContext();
+        DB::table('app_settings')->updateOrInsert(['key' => 'theme_tinta'], ['value' => json_encode(['mode' => 'all', 'branch_ids' => []]), 'group' => 'feature_flags', 'created_at' => now(), 'updated_at' => now()]);
+        app(AppSettingResolver::class)->forget('theme_tinta');
+
+        try {
+            $this->actingAs($sales)
+                ->post(route('sales-leads.store'), [
+                    'branch_id' => $project->branch_id,
+                    'project_id' => $project->id,
+                    'sales_user_id' => $sales->id,
+                    'lead_date' => '2026-10-30',
+                    'customer_name' => 'Lead Tema Tinta',
+                    'phone' => '081234567899',
+                    'source' => 'Referral',
+                    'platform' => 'WhatsApp',
+                    'campaign_name' => 'Referral',
+                    'current_status' => 'no_response',
+                    'operation_uuid' => (string) Str::uuid(),
+                ])
+                ->assertRedirect()
+                ->assertSessionHasNoErrors();
+
+            $this->assertDatabaseHas('sales_leads', ['customer_name' => 'Lead Tema Tinta', 'sales_user_id' => $sales->id]);
+        } finally {
+            DB::table('app_settings')->updateOrInsert(['key' => 'theme_tinta'], ['value' => json_encode(['mode' => 'off', 'branch_ids' => []]), 'group' => 'feature_flags', 'created_at' => now(), 'updated_at' => now()]);
+            app(AppSettingResolver::class)->forget('theme_tinta');
+        }
+    }
+
     public function test_lead_saya_renders_counts_cards_and_add_action(): void
     {
         [$sales, $project] = $this->salesContext();
@@ -1160,6 +1376,7 @@ class SalesAgendaWorkspaceRenderTest extends TestCase
         ]);
         $sales->assignedProjects()->attach($project->id, ['is_primary' => true, 'is_active' => true]);
         app(SalesPocketbookOnboardingService::class)->skip($sales);
+        app(AppSettingResolver::class)->forget('theme_tinta');
 
         return [$sales, $project];
     }

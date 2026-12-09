@@ -241,6 +241,80 @@ test('resolves custom duration without requiring a preset select option', () => 
     assert.equal(resolveAgendaDuration('', ''), '');
 });
 
+test('copies every checked yesterday agenda and reports partial failures', async () => {
+    const previousDocument = globalThis.document;
+    const previousWindow = globalThis.window;
+    const previousFetch = globalThis.fetch;
+    const requests = [];
+    const registrations = {};
+    const checked = [{ value: '1' }, { value: '2' }];
+
+    globalThis.document = {
+        querySelector: () => ({ content: 'csrf-token' }),
+    };
+    globalThis.window = { location: { pathname: '/sales-agendas' } };
+    const randomUuid = globalThis.crypto.randomUUID;
+    globalThis.crypto.randomUUID = () => 'operation-uuid';
+    globalThis.fetch = async (_url, options) => {
+        requests.push(options.body);
+        return { ok: requests.length === 1, json: async () => ({ errors: { title: ['Ditolak server.'] } }) };
+    };
+
+    try {
+        registerSalesAgendaWorkspace({ data(name, factory) { registrations[name] = factory; } });
+        const workspace = registrations.salesAgendaWorkspace();
+        workspace.copyYesterdayAgenda({ currentTarget: { dataset: {
+            tintaCopyYesterday: JSON.stringify([
+                { id: 1, category: 'Kunjungan', title: 'Agenda 1', start: '09:00', end: '10:00', duration: 60, location: 'Kota' },
+                { id: 2, category: 'Kunjungan', title: 'Agenda 2', start: '16:00', end: '21:00', duration: 300, location: 'Kota' },
+            ]),
+            copyStoreUrl: '/sales-agendas',
+            copyScheduledDate: '2026-10-30',
+        } } });
+        workspace.$el = { querySelectorAll: () => [] };
+        workspace.$refs = { copyYesterdayPanel: { querySelectorAll: () => checked } };
+        await workspace.copyYesterdaySelected();
+        assert.equal(requests.length, 2);
+        assert.equal(workspace.copyYesterdayResults.copied, 1);
+        assert.deepEqual(workspace.copyYesterdayResults.rejected, ['Agenda 2: Ditolak server.']);
+    } finally {
+        globalThis.document = previousDocument;
+        globalThis.window = previousWindow;
+        globalThis.fetch = previousFetch;
+        globalThis.crypto.randomUUID = randomUuid;
+    }
+});
+
+test('reports a visible message when no yesterday agenda is selected', async () => {
+    const registrations = {};
+
+    registerSalesAgendaWorkspace({ data(name, factory) { registrations[name] = factory; } });
+    const workspace = registrations.salesAgendaWorkspace();
+    workspace.copyYesterdayItems = [{ id: 1, title: 'Agenda', start: '09:00', end: '10:00' }];
+    workspace.$refs = { copyYesterdayPanel: { querySelectorAll: () => [] } };
+
+    await workspace.copyYesterdaySelected();
+
+    assert.deepEqual(workspace.copyYesterdayResults, { copied: 0, rejected: ['Pilih minimal satu agenda.'] });
+});
+
+test('reports missing copy URL instead of failing silently', async () => {
+    const previousDocument = globalThis.document;
+    const registrations = {};
+    globalThis.document = { querySelector: () => ({ content: 'csrf-token' }) };
+
+    try {
+        registerSalesAgendaWorkspace({ data(name, factory) { registrations[name] = factory; } });
+        const workspace = registrations.salesAgendaWorkspace();
+        workspace.copyYesterdayItems = [{ id: 1, title: 'Agenda', start: '09:00', end: '10:00' }];
+        workspace.$refs = { copyYesterdayPanel: { querySelectorAll: () => [{ value: '1' }] } };
+        await workspace.copyYesterdaySelected();
+        assert.match(workspace.copyYesterdayResults.rejected[0], /URL salin agenda tidak tersedia/);
+    } finally {
+        globalThis.document = previousDocument;
+    }
+});
+
 test('opens the agenda sheet without focusing and popping the native category picker', () => {
     const previousDocument = globalThis.document;
     const previousWindow = globalThis.window;

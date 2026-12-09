@@ -15,6 +15,11 @@ export default function registerSalesAgendaWorkspace(Alpine) {
         deletePending: false,
         receiptLockOwner: 'sales-agenda-receipt-preview',
         agendaLockOwner: 'sales-agenda-create-sheet',
+        copyYesterdayOpen: false,
+        copyYesterdayItems: [],
+        copyYesterdayStoreUrl: '',
+        copyYesterdayScheduledDate: '',
+        copyYesterdayResults: null,
 
         init() {
             this.handleChipSelection = (event) => {
@@ -31,10 +36,11 @@ export default function registerSalesAgendaWorkspace(Alpine) {
                     if (select) {
                         select.value = category.dataset.categoryOption;
                         select.dispatchEvent(new Event('change', { bubbles: true }));
+                        this.syncAutoTitle();
                     }
                 }
 
-                 if (duration) {
+                if (duration) {
                      const select = panel.querySelector('[name="duration_minutes"]');
                         const customInput = panel.querySelector('[name="custom_duration_minutes"]');
                         const durationValue = duration.dataset.durationOption;
@@ -51,8 +57,17 @@ export default function registerSalesAgendaWorkspace(Alpine) {
                 }
 
                 this.syncChipState();
+                this.syncAutoTitle();
             };
             this.$el.addEventListener('click', this.handleChipSelection);
+            this.$el.addEventListener('input', (event) => {
+                if (event.target.matches('[name="title"]')) {
+                    event.target.dataset.tintaManual = 'true';
+                }
+                if (event.target.matches('[name="sales_activity_category"], [name="location"]')) {
+                    this.syncAutoTitle();
+                }
+            });
 
             if (this.$el.dataset.resumeReceipt === 'true') {
                 this.$nextTick(() => this.openAgendaPreview(null, true));
@@ -63,6 +78,67 @@ export default function registerSalesAgendaWorkspace(Alpine) {
             this.$el.removeEventListener('click', this.handleChipSelection);
             unlockBodyScroll(this.receiptLockOwner);
             unlockBodyScroll(this.agendaLockOwner);
+        },
+
+        copyYesterdayAgenda(event) {
+            const target = event.currentTarget;
+            this.copyYesterdayItems = JSON.parse(target.dataset.tintaCopyYesterday || '[]');
+            this.copyYesterdayStoreUrl = target.dataset.copyStoreUrl || '';
+            this.copyYesterdayScheduledDate = target.dataset.copyScheduledDate || '';
+            this.copyYesterdayOpen = this.copyYesterdayItems.length > 0;
+            this.copyYesterdayResults = null;
+        },
+
+        closeCopyYesterday() {
+            this.copyYesterdayOpen = false;
+            this.copyYesterdayResults = null;
+        },
+
+        async copyYesterdaySelected() {
+            const selected = [...(this.$refs.copyYesterdayPanel?.querySelectorAll('[data-copy-yesterday-item]:checked') || [])]
+                .map((input) => this.copyYesterdayItems.find((agenda) => String(agenda.id) === String(input.value)))
+                .filter(Boolean);
+            if (selected.length === 0) {
+                this.copyYesterdayResults = { copied: 0, rejected: ['Pilih minimal satu agenda.'] };
+                return;
+            }
+            const storeUrl = this.copyYesterdayStoreUrl;
+            const scheduledDate = this.copyYesterdayScheduledDate;
+            const dataToken = document.querySelector('meta[name="csrf-token"]')?.content;
+            if (!storeUrl || !scheduledDate || !dataToken) {
+                this.copyYesterdayResults = { copied: 0, rejected: ['Form atau URL salin agenda tidak tersedia.'] };
+                return;
+            }
+            const results = { copied: 0, rejected: [] };
+            for (const agenda of selected) {
+                const data = new FormData();
+                data.append('_token', dataToken);
+                data.append('operation_uuid', crypto.randomUUID());
+                data.append('scheduled_date', scheduledDate);
+                data.append('start_time', agenda.start || '');
+                data.append('end_time', agenda.end || '');
+                data.append('sales_activity_category', agenda.category || '');
+                data.append('title', agenda.title || '');
+                data.append('location', agenda.location || '');
+                if (!['30', '60', '90', '120'].includes(String(agenda.duration))) {
+                    data.append('custom_duration_minutes', String(agenda.duration || ''));
+                }
+                try {
+                    const response = await fetch(storeUrl, { method: 'POST', body: data, headers: { Accept: 'application/json' }, credentials: 'same-origin' });
+                    if (!response.ok) {
+                        const payload = await response.json().catch(() => ({}));
+                        throw new Error(Object.values(payload.errors || {}).flat()[0] || 'Ditolak server.');
+                    }
+                    results.copied += 1;
+                } catch (error) {
+                    results.rejected.push(`${agenda.title}: ${error.message}`);
+                }
+            }
+            this.copyYesterdayResults = results;
+            if (results.copied > 0 && results.rejected.length === 0) {
+                this.copyYesterdayOpen = false;
+                window.location.href = `${window.location.pathname}?work_date=${encodeURIComponent(scheduledDate)}`;
+            }
         },
 
         openAgendaSheet(event = null, editingAgenda = null) {
@@ -243,7 +319,20 @@ export default function registerSalesAgendaWorkspace(Alpine) {
             }
         },
 
-         syncDuration(duration) {
+         syncAutoTitle() {
+            if (document.body?.dataset.themeTinta !== 'enabled' && !document.body?.classList.contains('tema-tinta')) {
+                return;
+            }
+            const panel = this.$refs.agendaPanel;
+            const category = panel?.querySelector('[name="sales_activity_category"]')?.value;
+            const location = panel?.querySelector('[name="location"]')?.value;
+            const title = panel?.querySelector('[name="title"]');
+            if (title && !title.dataset.tintaManual && category && location) {
+                title.value = `${category} di ${location}`;
+            }
+        },
+
+        syncDuration(duration) {
             this.syncSlot(duration);
         },
 
@@ -432,6 +521,10 @@ export default function registerSalesAgendaWorkspace(Alpine) {
             }
 
             form.reset();
+            const titleInput = form.querySelector('[name="title"]');
+            if (typeof titleInput?.removeAttribute === 'function') {
+                titleInput.removeAttribute('data-tinta-manual');
+            }
             form.action = form.dataset.createAction;
             form.querySelector('[data-agenda-method]').value = '';
             form.querySelector('[data-agenda-expected-updated-at]').value = '';

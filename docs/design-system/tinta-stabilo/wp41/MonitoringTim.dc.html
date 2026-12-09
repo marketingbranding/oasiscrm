@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Monitoring tim</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@700;800&family=Figtree:wght@400;600;700&display=swap">
+<style>
+body{margin:0;background:#e9ecf2}
+a{color:#1c2b6b}a:hover{color:#121d4d}
+.arsir{background:repeating-linear-gradient(135deg,#c5ccda 0 2px,transparent 2px 7px)}
+</style>
+</helmet>
+<div style="width: 1366px; height: 900px; background: #e9ecf2; font-family: Figtree, system-ui, sans-serif; color: #1c2b6b; display: flex; flex-direction: column; overflow: hidden; font-size: 15px; line-height: 22px">
+  <header style="height: 56px; flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; padding: 0 24px; background: #1c2b6b; color: #ffffff">
+    <span style="font: 800 17px/20px 'Bricolage Grotesque', Figtree, sans-serif">OASIS</span>
+    <span style="font-size: 14px">Supervisor Staging, KC Magelang</span>
+  </header>
+  <div style="flex: 1; display: flex; min-height: 0">
+    <nav aria-label="Menu utama" style="width: 220px; flex-shrink: 0; background: #ffffff; padding: 16px 12px; display: flex; flex-direction: column; gap: 4px">
+      <a href="#" style="min-height: 44px; display: flex; align-items: center; padding: 0 14px; border-radius: 10px; text-decoration: none; color: #1c2b6b">Dashboard</a>
+      <a href="#" style="min-height: 44px; display: flex; align-items: center; padding: 0 14px; border-radius: 10px; text-decoration: none; color: #1c2b6b; background: #fff1b8; font-weight: 600">Monitoring tim</a>
+      <a href="#" style="min-height: 44px; display: flex; align-items: center; padding: 0 14px; border-radius: 10px; text-decoration: none; color: #1c2b6b">Lead tim</a>
+      <a href="#" style="min-height: 44px; display: flex; align-items: center; padding: 0 14px; border-radius: 10px; text-decoration: none; color: #1c2b6b">Antrean lead</a>
+      <a href="#" style="min-height: 44px; display: flex; align-items: center; padding: 0 14px; border-radius: 10px; text-decoration: none; color: #1c2b6b">Laporan</a>
+    </nav>
+
+    <main style="flex: 1; min-width: 0; padding: 24px; display: flex; gap: 20px">
+      <section style="flex: 1; min-width: 0; background: #ffffff; border-radius: 22px; padding: 24px; display: flex; flex-direction: column; gap: 16px; overflow: hidden">
+        <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 16px">
+          <div>
+            <h1 style="margin: 0; font: 700 24px/30px 'Bricolage Grotesque', sans-serif">Monitoring tim</h1>
+            <p style="margin: 8px 0 0; font-size: 17px; line-height: 26px; max-width: 640px"><b style="font: 800 20px/26px 'Bricolage Grotesque', sans-serif">6 dari 8</b> sales sudah kirim rencana hari ini dan <b style="font: 800 20px/26px 'Bricolage Grotesque', sans-serif">4</b> mencapai 480 menit. Dua belum kirim, keduanya di tim Steven.</p>
+          </div>
+          <button style="flex-shrink: 0; min-height: 44px; padding: 0 16px; border-radius: 10px; border: 1.5px solid #8792a8; background: #ffffff; font: 600 15px Figtree, sans-serif; color: #1c2b6b">Ekspor</button>
+        </div>
+
+        <div role="group" aria-label="Saringan" style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center">
+          <button aria-pressed="true" style="min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1.5px solid #ffd23f; background: #ffd23f; font: 600 14px Figtree, sans-serif; color: #1c2b6b">Hari ini</button>
+          <button aria-pressed="false" style="min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1.5px solid #8792a8; background: #ffffff; font: 600 14px Figtree, sans-serif; color: #1c2b6b">Minggu ini</button>
+          <span style="width: 1px; height: 24px; background: #c5ccda; margin: 0 4px"></span>
+          <button aria-pressed="false" style="min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1.5px solid #8792a8; background: #ffffff; font: 600 14px Figtree, sans-serif; color: #1c2b6b">Semua koordinator ▾</button>
+          <button aria-pressed="false" style="min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1.5px solid #8792a8; background: #ffffff; font: 600 14px Figtree, sans-serif; color: #1c2b6b">Belum kirim (2)</button>
+          <button aria-pressed="false" style="min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1.5px solid #8792a8; background: #ffffff; font: 600 14px Figtree, sans-serif; color: #1c2b6b">Kurang dari 480 (3)</button>
+        </div>
+
+        <div style="display: grid; grid-template-columns: 200px minmax(0, 1fr) 96px 110px; gap: 16px; font-size: 13px; color: #5b6478; padding-bottom: 8px; border-bottom: 1px solid #eef0f5">
+          <span>Sales</span>
+          <span style="position: relative; height: 18px"><span style="position: absolute; left: 0">08.00</span><span style="position: absolute; left: 30.8%; transform: translateX(-50%)">12.00</span><span style="position: absolute; left: 61.5%; transform: translateX(-50%)">16.00</span><span style="position: absolute; right: 0">21.00</span></span>
+          <span style="text-align: right">Menit</span>
+          <span>Status</span>
+        </div>
+
+        <sc-for list="{{groups}}" as="g" hint-placeholder-count="3">
+          <div style="display: flex; flex-direction: column">
+            <div style="font: 600 13px/18px Figtree, sans-serif; color: #5b6478; padding: 6px 0">{{g.title}}</div>
+            <sc-for list="{{g.rows}}" as="r" hint-placeholder-count="3">
+              <div style="display: grid; grid-template-columns: 200px minmax(0, 1fr) 96px 110px; gap: 16px; align-items: center; padding: 8px 0; border-bottom: 1px solid #eef0f5">
+                <a href="#" style="font-weight: 600; text-decoration: none; color: #1c2b6b">{{r.name}}</a>
+                <div style="position: relative; height: 26px; border-radius: 8px; border: 1.5px dashed #c5ccda">
+                  <sc-for list="{{r.blocks}}" as="b" hint-placeholder-count="3">
+                    <div style="{{b.style}}"></div>
+                  </sc-for>
+                  <div style="position: absolute; top: -4px; bottom: -4px; left: 25.6%; width: 2px; background: #1c2b6b"></div>
+                </div>
+                <span style="text-align: right; font: 800 17px/22px 'Bricolage Grotesque', sans-serif; font-variant-numeric: tabular-nums; color: {{r.minColor}}">{{r.min}}</span>
+                <span style="justify-self: start; font: 600 13px/18px Figtree, sans-serif; padding: 3px 10px; border-radius: 999px; background: {{r.stBg}}; color: {{r.stFg}}">{{r.status}}</span>
+              </div>
+            </sc-for>
+          </div>
+        </sc-for>
+      </section>
+
+      <aside style="width: 320px; flex-shrink: 0; display: flex; flex-direction: column; gap: 12px">
+        <div style="background: #fdf0d5; border-radius: 16px; padding: 18px">
+          <h2 style="margin: 0 0 10px; font: 700 18px/24px 'Bricolage Grotesque', sans-serif">Perlu perhatian</h2>
+          <ul style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px">
+            <li style="background: #ffffff; border-radius: 10px; padding: 12px"><div style="font-weight: 600">Tegar dan Vindika belum kirim rencana</div><div style="font-size: 13px; line-height: 18px; color: #5b6478">Biasanya terkirim sebelum 08.15</div><a href="#" style="display: inline-block; margin-top: 6px; font-weight: 600; font-size: 14px">Ingatkan</a></li>
+            <li style="background: #ffffff; border-radius: 10px; padding: 12px"><div style="font-weight: 600">12 lead lebih dari 7 hari di Dihubungi</div><div style="font-size: 13px; line-height: 18px; color: #5b6478">Terbanyak: Mahfud (5), Odi (4)</div><a href="#" style="display: inline-block; margin-top: 6px; font-weight: 600; font-size: 14px">Lihat lead</a></li>
+            <li style="background: #ffffff; border-radius: 10px; padding: 12px"><div style="font-weight: 600">3 agenda selesai tanpa foto</div><div style="font-size: 13px; line-height: 18px; color: #5b6478">Cantika, Donni, Ranie</div><a href="#" style="display: inline-block; margin-top: 6px; font-weight: 600; font-size: 14px">Tinjau</a></li>
+          </ul>
+        </div>
+        <p style="margin: 0; font-size: 13px; line-height: 18px; color: #5b6478">Satu komponen untuk koordinator, SPV, BM, dan admin cabang; yang berbeda hanya cakupan datanya.</p>
+      </aside>
+    </main>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1366,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const S = 480, L = 780;
+    const blk = (start, dur, kind) => {
+      const left = ((start - S) / L * 100).toFixed(1);
+      const w = (dur / L * 100 - 0.6).toFixed(1);
+      const bg = kind === 'done' ? '#1c2b6b' : '#ffd23f';
+      return { style: 'position: absolute; top: 3px; bottom: 3px; border-radius: 5px; left: ' + left + '%; width: ' + w + '%; background: ' + bg };
+    };
+    const ok = { stBg: '#e3f3ea', stFg: '#1e7f4f', minColor: '#1c2b6b' };
+    const low = { stBg: '#fdf0d5', stFg: '#8a5a00', minColor: '#8a5a00' };
+    const none = { stBg: '#fde8e6', stFg: '#b42318', minColor: '#b42318' };
+    return {
+      groups: [
+        { title: 'Tim Johanes Ardijuanto', rows: [
+          { name: 'Cantika', min: '570', status: 'Tercapai', ...ok, blocks: [blk(480, 60, 'done'), blk(570, 90, 'done'), blk(660, 60, 'plan'), blk(780, 60, 'plan'), blk(960, 300, 'plan')] },
+          { name: 'Odi Damara', min: '480', status: 'Tercapai', ...ok, blocks: [blk(480, 120, 'done'), blk(600, 60, 'plan'), blk(780, 180, 'plan'), blk(960, 120, 'plan')] },
+          { name: 'Donni Bramasta', min: '420', status: 'Kurang 60', ...low, blocks: [blk(480, 90, 'done'), blk(600, 90, 'plan'), blk(780, 240, 'plan')] }
+        ]},
+        { title: 'Tim Steven Adi Wibowo', rows: [
+          { name: 'Ranie Chandra', min: '510', status: 'Tercapai', ...ok, blocks: [blk(480, 60, 'done'), blk(540, 150, 'plan'), blk(780, 300, 'plan')] },
+          { name: 'Tegar Galih', min: '0', status: 'Belum kirim', ...none, blocks: [] },
+          { name: 'Vindika Putra', min: '0', status: 'Belum kirim', ...none, blocks: [] }
+        ]},
+        { title: 'Langsung di bawah SPV', rows: [
+          { name: 'Siti Nur Khasanah', min: '480', status: 'Tercapai', ...ok, blocks: [blk(480, 240, 'done'), blk(780, 240, 'plan')] },
+          { name: 'Kurniawan Dwi', min: '450', status: 'Kurang 30', ...low, blocks: [blk(510, 210, 'done'), blk(780, 240, 'plan')] }
+        ]}
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

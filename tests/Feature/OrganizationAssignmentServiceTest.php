@@ -60,6 +60,18 @@ class OrganizationAssignmentServiceTest extends TestCase
         $this->assertTrue((bool) $membership->can_manage_members);
     }
 
+    public function test_br_user_edit_primary_admin_cabang_membership_defaults_to_editable(): void
+    {
+        $branch = $this->branch('SLO');
+        $user = $this->user('staff', $branch);
+        $user->update(['staff_type' => 'admin_cabang']);
+
+        app(BranchAssignmentService::class)->assign($user, [$branch->id], $branch->id);
+
+        $membership = $user->fresh()->branches()->whereKey($branch->id)->firstOrFail()->pivot;
+        $this->assertTrue((bool) $membership->can_edit);
+    }
+
     public function test_new_primary_sales_membership_defaults_to_editable(): void
     {
         $branch = $this->branch('SLO');

@@ -29,6 +29,8 @@ use App\Services\NavigationService;
 use App\Services\OrganizationGraphShadowService;
 use App\Services\OrganizationScopeService;
 use App\Services\WorkPlannerReminderService;
+use Illuminate\Auth\Notifications\ResetPassword;
+use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\View;
@@ -46,6 +48,17 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Auth::provider('active-eloquent', fn ($app, array $config) => new ActiveUserProvider($app['hash'], $config['model']));
+
+        ResetPassword::toMailUsing(function (User $user, string $token): MailMessage {
+            return (new MailMessage)
+                ->subject('Atur ulang kata sandi OASIS')
+                ->greeting('Halo '.$user->name.',')
+                ->line('Kami menerima permintaan untuk mengatur ulang kata sandi akun OASIS Anda.')
+                ->action('Atur ulang kata sandi', url(route('password.reset', ['token' => $token, 'email' => $user->getEmailForPasswordReset()], false)))
+                ->line('Tautan reset kata sandi berlaku 60 menit.')
+                ->line('Jika Anda tidak meminta pengaturan ulang ini, abaikan email ini.')
+                ->salutation('Tim OASIS Marison');
+        });
 
         ConsumerApplication::observe(ConsumerApplicationObserver::class);
         ConsumerLegacyIdentity::observe(ConsumerLegacyIdentityObserver::class);

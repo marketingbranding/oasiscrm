@@ -369,14 +369,6 @@ class SalesAgendaController extends Controller
             }
         }
 
-        $effectiveDuration = $this->receiptService->effectiveMinutes($scheduledDate, $data['start_time'], $data['end_time']);
-        if (! $outsideSchedule && ! $this->receiptService->canAddNormal($owner, $scheduledDate, $duration, $effectiveDuration)) {
-            throw ValidationException::withMessages([
-                'end_time' => $summary['requires_target']
-                    ? 'Durasi agenda melebihi sisa waktu kerja '.$summary['target_minutes'].' menit.'
-                    : 'Agenda akhir pekan tidak dapat ditambahkan.',
-            ]);
-        }
         $prepared = $uploads->prepare($request->file('photos', []), 'photos');
         $result = filled($data['activity_result'] ?? null) ? $data['activity_result'] : null;
 

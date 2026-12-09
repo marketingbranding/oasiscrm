@@ -68,26 +68,34 @@ class SalesAgendaReceiptWorkflowTest extends TestCase
         $this->assertSame(1, $summary['late_activity_count']);
     }
 
-    public function test_capacity_allows_remaining_minutes_but_rejects_overflow(): void
+    public function test_br218_agenda_after_working_hours_can_be_created(): void
     {
         [$owner, $branch] = $this->salesContext();
         $date = CarbonImmutable::parse('2026-10-29');
-        $this->agendaAt($owner, $branch, $date, '08:00', '16:00');
+        $service = app(SalesAgendaReceiptService::class);
+
+        $service->assertTimeSlotAvailable($owner, $date, '16:00', '21:00');
+        $agenda = $this->agendaAt($owner, $branch, $date, '16:00', '21:00');
+
+        $this->assertSame(300, $service->effectiveMinutes($date, $agenda->start_time, $agenda->end_time));
+    }
+
+    public function test_br218_agenda_minutes_are_minimal_and_can_exceed_target(): void
+    {
+        [$owner, $branch] = $this->salesContext();
+        $date = CarbonImmutable::parse('2026-10-29');
+        $this->agendaAt($owner, $branch, $date, '08:00', '17:00');
         $service = app(SalesAgendaReceiptService::class);
 
         $this->assertTrue($service->canAddNormal($owner, $date, 60));
-        $this->assertFalse($service->canAddNormal($owner, $date, 61));
-
-        $this->agendaAt($owner, $branch, $date, '16:00', '17:00');
-
-        $this->assertFalse($service->canAddNormal($owner, $date, 1));
+        $this->assertSame(540, $service->summarize($owner, $date)['normal_minutes']);
     }
 
     public function test_exact_target_can_be_submitted_once(): void
     {
         [$owner, $branch] = $this->salesContext();
         $date = CarbonImmutable::parse('2026-10-29');
-        $this->agendaAt($owner, $branch, $date, '08:00', '17:00');
+        $this->agendaAt($owner, $branch, $date, '08:00', '16:00');
         $service = app(SalesAgendaReceiptService::class);
 
         $submission = $service->submit($owner, $date);
@@ -99,15 +107,27 @@ class SalesAgendaReceiptWorkflowTest extends TestCase
         $this->assertFalse($service->canAddNormal($owner, $date, 30));
     }
 
-    public function test_submission_requires_exact_target(): void
+    public function test_br218_submission_requires_minimal_target_with_new_message(): void
     {
         [$owner, $branch] = $this->salesContext();
         $date = CarbonImmutable::parse('2026-10-29');
-        $this->agendaAt($owner, $branch, $date, '08:00', '16:59');
+        $this->agendaAt($owner, $branch, $date, '08:00', '15:50');
 
-        $this->expectExceptionMessage('Agenda harus mencapai 480 menit sebelum dikirim ke Koordinator.');
+        $this->expectExceptionMessage('Rencana baru 470 dari 480 menit. Tambah 10 menit lagi untuk mengirim.');
 
         app(SalesAgendaReceiptService::class)->submit($owner, $date);
+    }
+
+    public function test_br218_total_540_can_be_submitted(): void
+    {
+        [$owner, $branch] = $this->salesContext();
+        $date = CarbonImmutable::parse('2026-10-29');
+        $this->agendaAt($owner, $branch, $date, '08:00', '16:00');
+        $this->agendaAt($owner, $branch, $date, '16:00', '17:00');
+
+        $submission = app(SalesAgendaReceiptService::class)->submit($owner, $date);
+
+        $this->assertSame(540, $submission->normal_minutes_at_submission);
     }
 
     public function test_schedule_metadata_distinguishes_weekdays_friday_and_weekends(): void
@@ -168,8 +188,17 @@ class SalesAgendaReceiptWorkflowTest extends TestCase
         $summary = app(SalesAgendaReceiptService::class)->summarize($owner, $date);
 
         $this->assertSame(480, $summary['target_minutes']);
-        $this->assertSame(450, $summary['normal_minutes']);
-        $this->assertSame(30, $summary['remaining_minutes']);
+        $this->assertSame(510, $summary['normal_minutes']);
+        $this->assertSame(0, $summary['remaining_minutes']);
+    }
+
+    public function test_br218_schedule_rejects_crossing_midnight_slots(): void
+    {
+        [$owner] = $this->salesContext();
+        $date = CarbonImmutable::parse('2026-10-29');
+
+        $this->expectExceptionMessage('Agenda harus berada pada tanggal yang sama, antara pukul 00.00 dan 23.59.');
+        app(SalesAgendaReceiptService::class)->assertTimeSlotAvailable($owner, $date, '23:00', '00:00');
     }
 
     public function test_schedule_rejects_overlapping_slots(): void
@@ -194,7 +223,7 @@ class SalesAgendaReceiptWorkflowTest extends TestCase
         $agenda = $this->agendaAt($owner, $branch, $date, '12:00', '13:00');
 
         $this->assertTrue($service->isBreakAgenda($date, $agenda->start_time, $agenda->end_time));
-        $this->assertSame(0, $service->effectiveMinutes($date, $agenda->start_time, $agenda->end_time));
+        $this->assertSame(60, $service->effectiveMinutes($date, $agenda->start_time, $agenda->end_time));
     }
 
     public function test_effective_minutes_exclude_friday_break_for_crossing_agendas(): void
@@ -206,11 +235,11 @@ class SalesAgendaReceiptWorkflowTest extends TestCase
 
         $service = app(SalesAgendaReceiptService::class);
 
-        $this->assertSame(30, $service->effectiveMinutes($date, $agenda->start_time, $agenda->end_time));
-        $this->assertSame(60, $service->effectiveMinutes($date, $agendaBeforeBreak->start_time, $agendaBeforeBreak->end_time));
+        $this->assertSame(120, $service->effectiveMinutes($date, $agenda->start_time, $agenda->end_time));
+        $this->assertSame(150, $service->effectiveMinutes($date, $agendaBeforeBreak->start_time, $agendaBeforeBreak->end_time));
     }
 
-    public function test_friday_full_schedule_reaches_480_effective_minutes(): void
+    public function test_friday_full_schedule_reaches_minimal_target(): void
     {
         [$owner, $branch] = $this->salesContext();
         $date = CarbonImmutable::parse('2026-10-30');
@@ -218,11 +247,11 @@ class SalesAgendaReceiptWorkflowTest extends TestCase
 
         $summary = app(SalesAgendaReceiptService::class)->summarize($owner, $date);
 
-        $this->assertSame(480, $summary['normal_minutes']);
+        $this->assertSame(570, $summary['normal_minutes']);
         $this->assertSame(0, $summary['remaining_minutes']);
     }
 
-    public function test_friday_schedule_starting_at_0800_is_30_minutes_short(): void
+    public function test_friday_schedule_starting_at_0800_still_exceeds_minimal_target(): void
     {
         [$owner, $branch] = $this->salesContext();
         $date = CarbonImmutable::parse('2026-10-30');
@@ -230,8 +259,8 @@ class SalesAgendaReceiptWorkflowTest extends TestCase
 
         $summary = app(SalesAgendaReceiptService::class)->summarize($owner, $date);
 
-        $this->assertSame(450, $summary['normal_minutes']);
-        $this->assertSame(30, $summary['remaining_minutes']);
+        $this->assertSame(540, $summary['normal_minutes']);
+        $this->assertSame(0, $summary['remaining_minutes']);
     }
 
     public function test_br08_holiday_submission_requires_one_agenda_and_persists_free_day_marker(): void

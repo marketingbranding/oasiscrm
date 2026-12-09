@@ -217,8 +217,8 @@
                                 <span>{{ $plan['summary']['submitted'] ? 'Terkirim' : ($plan['summary']['agenda_count'] ? 'Draft' : 'Belum ada') }}</span>
                                 <p>
                                     {{ $plan['summary']['normal_minutes'] }} / {{ $plan['summary']['requires_target'] ? $plan['summary']['target_minutes'].' menit' : '—' }} {{-- Receipt default: 480 menit --}}
-                                    @if($plan['summary']['remaining_minutes'] > 0)
-                                        · Kurang {{ $plan['summary']['remaining_minutes'] }} menit
+                                    @if($plan['summary']['requires_target'])
+                                        · {{ $plan['summary']['remaining_minutes'] > 0 ? 'Kurang '.$plan['summary']['remaining_minutes'].' menit' : 'Target tercapai' }}
                                     @endif
                                 </p>
                                 @foreach($plan['agenda_items'] as $planAgenda)
@@ -258,7 +258,7 @@
                 </nav>
                 <h3>Kegiatan · {{ $detailDate->locale('id')->translatedFormat('l, j F') }}</h3>
                 @if($salesDetail['receipt_summary']['requires_target'])
-                    <p class="coordinator-detail-agenda-summary">{{ $salesDetail['receipt_summary']['normal_minutes'] }} / {{ $salesDetail['receipt_summary']['target_minutes'] }} menit @if($salesDetail['receipt_summary']['remaining_minutes'] > 0)· Kurang {{ $salesDetail['receipt_summary']['remaining_minutes'] }} menit @endif</p>
+                    <p class="coordinator-detail-agenda-summary">{{ $salesDetail['receipt_summary']['normal_minutes'] }} / {{ $salesDetail['receipt_summary']['target_minutes'] }} menit @if($salesDetail['receipt_summary']['requires_target']) · {{ $salesDetail['receipt_summary']['remaining_minutes'] > 0 ? 'Kurang '.$salesDetail['receipt_summary']['remaining_minutes'].' menit' : 'Target tercapai' }} @endif</p>
                 @else
                     <p class="coordinator-detail-agenda-summary">{{ $salesDetail['receipt_summary']['normal_minutes'] }} menit · {{ $salesDetail['receipt_summary']['is_free_day'] ? 'Tanpa target' : 'Tidak ada target' }}</p>
                 @endif

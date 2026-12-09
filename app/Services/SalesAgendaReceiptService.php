@@ -101,22 +101,14 @@ class SalesAgendaReceiptService
 
     public function assertTimeSlotAvailable(User $owner, CarbonImmutable $date, string $startTime, string $endTime, ?int $ignoreAgendaId = null): void
     {
-        $schedule = $this->schedule($date, $owner->branch_id);
         $startMinute = $this->timeToMinutes($startTime);
         $endMinute = $this->timeToMinutes($endTime);
 
-        if (! $schedule['is_free_day']) {
-            $scheduleStart = $this->timeToMinutes($schedule['start_time']);
-            $scheduleEnd = $this->timeToMinutes($schedule['end_time']);
-
-            if ($startMinute < $scheduleStart || $endMinute > $scheduleEnd) {
-                throw new RuntimeException('Agenda harus berada di dalam jam kerja yang tersedia.');
-            }
-
+        if ($startMinute < 0 || $endMinute > (23 * 60 + 59) || $endMinute <= $startMinute) {
+            throw new RuntimeException('Agenda harus berada pada tanggal yang sama, antara pukul 00.00 dan 23.59.');
         }
 
         $query = $this->agendaQuery($owner, $date)
-            ->where('is_outside_schedule', false)
             ->whereNotIn('status', ['cancelled', 'rescheduled'])
             ->whereNotNull('start_time')
             ->whereNotNull('end_time');
@@ -142,31 +134,20 @@ class SalesAgendaReceiptService
         }
 
         $summary = $this->summarize($owner, $date);
-        $effectiveMinutes ??= $durationMinutes;
 
-        return ! $summary['requires_target'] || $summary['target_minutes'] >= $summary['normal_minutes'] + $effectiveMinutes;
+        return true;
     }
 
     public function updateSubmitted(User $actor, ContentItem $agenda, array $data): ContentItem
     {
         $this->assertSubmittedEditable($actor, $agenda);
         $date = CarbonImmutable::parse($agenda->scheduled_date);
-        $submission = $this->submissionQuery($agenda->owner, $date)->lockForUpdate()->first();
+        $this->submissionQuery($agenda->owner, $date)->lockForUpdate()->first();
         if (! $agenda->is_outside_schedule) {
             $this->assertTimeSlotAvailable($agenda->owner, $date, $data['start_time'], $data['end_time'], $agenda->id);
         }
 
         $duration = $this->durationMinutes($data['start_time'], $data['end_time']);
-        $effectiveMinutes = $this->effectiveMinutes($date, $data['start_time'], $data['end_time'], $agenda->owner->branch_id);
-        $targetMinutes = (int) $submission->target_minutes;
-        $normalMinutes = $this->normalAgendaMinutesLocked($agenda->owner, $date, $agenda->id);
-        if (! $agenda->is_outside_schedule) {
-            $normalMinutes += $effectiveMinutes;
-        }
-        if ($normalMinutes > $targetMinutes) {
-            throw new RuntimeException('Total menit agenda melebihi target '.$targetMinutes.' menit.');
-        }
-
         $before = $this->agendaSnapshot($agenda);
         $agenda->update([
             'sales_activity_category' => $data['sales_activity_category'],
@@ -206,13 +187,6 @@ class SalesAgendaReceiptService
         }
 
         $duration = $this->durationMinutes($data['start_time'], $data['end_time']);
-        $effectiveMinutes = $this->effectiveMinutes($date, $data['start_time'], $data['end_time']);
-        $submission = $this->submission($actor, $date);
-        if (! $this->canUpdateNormal($actor, $date, $agenda->id, $duration, $effectiveMinutes, $submission?->target_minutes)) {
-            $targetMinutes = $submission?->target_minutes ?? $this->schedule($date)['target_minutes'];
-            throw new RuntimeException('Durasi agenda melebihi sisa waktu kerja '.$targetMinutes.' menit.');
-        }
-
         $agenda->update([
             'sales_activity_category' => $data['sales_activity_category'],
             'title' => $data['title'],
@@ -261,15 +235,7 @@ class SalesAgendaReceiptService
             return false;
         }
 
-        $schedule = $this->schedule($date, $owner->branch_id);
-        if (! $schedule['requires_target']) {
-            return true;
-        }
-
-        $normalMinutes = $this->normalAgendaMinutes($owner, $date, $ignoreAgendaId);
-        $targetMinutes ??= $this->submission($owner, $date)?->target_minutes ?? $schedule['target_minutes'];
-
-        return $targetMinutes >= $normalMinutes + $effectiveMinutes;
+        return true;
     }
 
     public function submission(User $owner, CarbonImmutable $date): ?SalesAgendaDaySubmission
@@ -305,8 +271,9 @@ class SalesAgendaReceiptService
                 throw new RuntimeException(($summary['is_weekend'] ? 'Agenda akhir pekan' : 'Agenda hari libur').' harus memiliki minimal satu agenda sebelum dikirim ke Koordinator.');
             }
 
-            if ($summary['requires_target'] && $summary['normal_minutes'] !== $summary['target_minutes']) {
-                throw new RuntimeException('Agenda harus mencapai '.$summary['target_minutes'].' menit sebelum dikirim ke Koordinator.');
+            if ($summary['requires_target'] && $summary['normal_minutes'] < $summary['target_minutes']) {
+                $remaining = $summary['target_minutes'] - $summary['normal_minutes'];
+                throw new RuntimeException('Rencana baru '.$summary['normal_minutes'].' dari '.$summary['target_minutes'].' menit. Tambah '.$remaining.' menit lagi untuk mengirim.');
             }
 
             return SalesAgendaDaySubmission::create([

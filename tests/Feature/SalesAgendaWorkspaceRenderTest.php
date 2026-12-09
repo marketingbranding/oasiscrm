@@ -1091,12 +1091,14 @@ class SalesAgendaWorkspaceRenderTest extends TestCase
             ->assertSee('Terkirim ke Koordinator')
             ->assertSee('Agenda hari ini dapat dikoreksi dengan alasan minimal 10 karakter. Perubahan tercatat dalam riwayat.')
             ->assertSee('Kegiatan tambahan · di luar target')
-            ->assertSee('Rencana kurang 30 menit')
+            ->assertDontSee('Rencana kurang 30 menit')
+            ->assertSee('540 / 480 menit')
+            ->assertSee('Terkirim ke Koordinator')
             ->assertSee('data-agenda-submitted="true"', false)
             ->assertSee($extra->title)
             ->assertDontSee('Sobek &amp; kirim ke Koordinator', false);
 
-        $this->assertSame(1, substr_count($response->getContent(), 'Rencana kurang'));
+        $this->assertSame(0, substr_count($response->getContent(), 'Rencana kurang'));
     }
 
     public function test_submitted_weekend_receipt_keeps_weekend_badge_and_no_target_footer(): void

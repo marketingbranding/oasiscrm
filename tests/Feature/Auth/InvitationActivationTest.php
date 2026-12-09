@@ -33,10 +33,24 @@ class InvitationActivationTest extends TestCase
         $this->assertNotNull($second->sent_at);
         $this->assertNotSame($first->token_hash, $second->token_hash);
         $this->assertSame(64, strlen($second->token_hash));
-        $mail = (new UserInvitationNotification('test-token', $second, $inviter))->toMail($user);
+        Notification::assertSentToTimes($user, UserInvitationNotification::class, 2);
+    }
+
+    public function test_invitation_email_uses_indonesian_subject_and_expiry_text(): void
+    {
+        $inviter = User::factory()->create(['name' => 'Pengundang']);
+        $user = User::factory()->create(['name' => 'Penerima']);
+        $invitation = UserInvitation::create([
+            'user_id' => $user->id,
+            'invited_by' => $inviter->id,
+            'token_hash' => hash('sha256', 'mail-token'),
+            'expires_at' => now()->addHour(),
+        ]);
+
+        $mail = (new UserInvitationNotification('mail-token', $invitation, $inviter))->toMail($user);
+
         $this->assertSame('Aktifkan akun OASIS Anda', $mail->subject);
         $this->assertTrue(collect($mail->introLines)->contains(fn (string $line): bool => str_contains($line, 'berlaku sampai')));
-        Notification::assertSentToTimes($user, UserInvitationNotification::class, 2);
     }
 
     public function test_invitation_can_activate_an_account_once_without_storing_raw_token(): void

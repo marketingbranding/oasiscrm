@@ -949,7 +949,7 @@ class SalesPocketbookTest extends TestCase
         [$branch, $project, $sales] = $this->salesContext();
         $this->lead($sales, $project, 'Siti Nur-Aini');
 
-        $response = $this->actingAs($sales)->get(route('sales-pocketbook.index', ['q' => 'Nur']));
+        $response = $this->actingAs($sales)->get(route('sales-pocketbook.index', ['tab' => 'leads', 'q' => 'Nur']));
 
         $response->assertOk()->assertSee('Siti Nur-Aini');
     }

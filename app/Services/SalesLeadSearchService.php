@@ -24,7 +24,7 @@ class SalesLeadSearchService
         $digits = preg_replace('/\D+/', '', $term) ?? '';
         $escapedTerm = $this->escapeLike($term);
         $namePrefix = $escapedTerm.'%';
-        $nameWord = '% '.$escapedTerm.'%';
+        $nameWord = '%'.$escapedTerm.'%';
         $phone = null;
         $phoneSuffix = null;
 

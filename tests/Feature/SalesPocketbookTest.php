@@ -945,6 +945,16 @@ class SalesPocketbookTest extends TestCase
         $this->assertNotContains('Lead Bukan Tim', $response->viewData('leads')->pluck('customer_name'));
     }
 
+    public function test_br_search_matches_a_word_after_a_hyphen_in_customer_name(): void
+    {
+        [$branch, $project, $sales] = $this->salesContext();
+        $this->lead($sales, $project, 'Siti Nur-Aini');
+
+        $response = $this->actingAs($sales)->get(route('sales-pocketbook.index', ['q' => 'Nur']));
+
+        $response->assertOk()->assertSee('Siti Nur-Aini');
+    }
+
     public function test_brief_target_lead_follows_active_branch_project_and_sales_filters(): void
     {
         [$branch, $project, $sales] = $this->salesContext();

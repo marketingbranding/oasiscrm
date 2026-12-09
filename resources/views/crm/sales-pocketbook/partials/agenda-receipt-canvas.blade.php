@@ -14,7 +14,7 @@
                 <div class="sales-receipt-weekend-header" data-tour-target="work-summary"><strong>{{ $agendaDate->locale('id')->translatedFormat('l') }} · {{ $isWeekend ? 'akhir pekan' : 'hari libur' }}</strong><b>{{ $isWeekend ? 'AKHIR PEKAN' : 'HARI LIBUR' }}</b></div>
             @else
                 <div class="sales-receipt-light-meter" data-tour-target="work-summary">
-                    <div><strong>{{ $receiptSummary['normal_minutes'] }} / {{ $receiptSummary['target_minutes'] }} menit</strong><span>{{ $receiptSummary['remaining_minutes'] > 0 ? 'Isi '.$receiptSummary['remaining_minutes'].' menit lagi' : 'Target terpenuhi' }}</span></div>
+                    <div><strong>{{ $receiptSummary['normal_minutes'] }} / {{ $receiptSummary['target_minutes'] }} menit</strong><span>{{ $receiptSummary['remaining_minutes'] > 0 ? 'Isi '.$receiptSummary['remaining_minutes'].' menit lagi' : 'Target tercapai' }}</span></div>
                     <div class="sales-receipt-light-meter-track" role="progressbar" aria-label="Progress menit agenda" aria-valuemin="0" aria-valuemax="{{ $receiptSummary['target_minutes'] }}" aria-valuenow="{{ $receiptSummary['normal_minutes'] }}"><span style="width: {{ min(100, ($receiptSummary['normal_minutes'] / max(1, $receiptSummary['target_minutes'])) * 100) }}%"></span></div>
                 </div>
             @endif
@@ -66,15 +66,15 @@
                 <div class="sales-reference-bottom-action is-receipt-action" data-tour-target="add-plan-action">
                     <button type="button" class="sales-receipt-add-trigger" data-receipt-preview-add @click="openAgendaSheet($event)" aria-haspopup="dialog" aria-controls="sales-agenda-create-sheet"><span>+ Tambah kegiatan ke rencana</span></button>
                 </div>
-                @if(! $daySubmission && (($isFreeDay && $receiptSummary['agenda_count'] > 0) || (!$isFreeDay && $receiptSummary['normal_minutes'] === $receiptSummary['target_minutes'])))
+                @if(! $daySubmission && (($isFreeDay && $receiptSummary['agenda_count'] > 0) || (!$isFreeDay && $receiptSummary['normal_minutes'] >= $receiptSummary['target_minutes'])))
                     <form method="POST" action="{{ route('sales-agendas.submit') }}" class="sales-receipt-submit-form" data-receipt-submit>
                         @csrf
                         <input type="hidden" name="scheduled_date" value="{{ $agendaDate->toDateString() }}">
-                         <div class="sales-receipt-submit-help">{{ $isFreeDay ? ($isWeekend ? 'Akhir pekan bebas jam dan menit. Koordinator melihat tanda Akhir pekan.' : 'Hari libur bebas jam dan menit. Kegiatan tetap tersimpan untuk catatan.') : 'Total tepat '.$receiptSummary['target_minutes'].' menit. Struk akan disobek dan terkirim ke atas.' }}</div>
+                         <div class="sales-receipt-submit-help">{{ $isFreeDay ? ($isWeekend ? 'Akhir pekan bebas jam dan menit. Koordinator melihat tanda Akhir pekan.' : 'Hari libur bebas jam dan menit. Kegiatan tetap tersimpan untuk catatan.') : 'Minimal '.$receiptSummary['target_minutes'].' menit tercapai. Struk akan disobek dan terkirim ke atas.' }}</div>
                         <button type="submit" class="crm-button crm-button--primary crm-button--lg" data-accent="sales">Sobek &amp; kirim ke Koordinator</button>
                     </form>
                 @elseif(! $daySubmission)
-                    <div class="sales-receipt-submit-disabled">Isi {{ $receiptSummary['remaining_minutes'] }} menit lagi untuk mengirim</div>
+                    <div class="sales-receipt-submit-disabled">Rencana baru {{ $receiptSummary['normal_minutes'] }} dari {{ $receiptSummary['target_minutes'] }} menit. Tambah {{ $receiptSummary['remaining_minutes'] }} menit lagi untuk mengirim.</div>
                 @endif
             </div>
         </div>

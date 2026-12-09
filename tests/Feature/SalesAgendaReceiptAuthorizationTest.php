@@ -221,7 +221,7 @@ class SalesAgendaReceiptAuthorizationTest extends TestCase
         $this->assertDatabaseHas('sales_agenda_day_submissions', [
             'owner_user_id' => $sales->id,
             'target_minutes' => 480,
-            'normal_minutes_at_submission' => 480,
+            'normal_minutes_at_submission' => 540,
         ]);
 
         $this->actingAs($sales)
@@ -549,7 +549,7 @@ class SalesAgendaReceiptAuthorizationTest extends TestCase
         ]);
         app(AppSettingResolver::class)->forget('sales_agenda.target_minutes');
 
-        $this->assertFalse(app(SalesAgendaReceiptService::class)->canUpdateNormal(
+        $this->assertTrue(app(SalesAgendaReceiptService::class)->canUpdateNormal(
             $sales,
             CarbonImmutable::parse($agenda->scheduled_date),
             $agenda->id,

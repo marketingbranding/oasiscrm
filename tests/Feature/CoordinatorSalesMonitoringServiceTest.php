@@ -224,13 +224,13 @@ class CoordinatorSalesMonitoringServiceTest extends TestCase
 
         $workspace = app(CoordinatorSalesMonitoringService::class)->todayWorkspace($this->coordinator);
 
-        $this->assertSame(450, $workspace['cards']->first()['summary']['normal_minutes']);
-        $this->assertSame(30, $workspace['cards']->first()['summary']['remaining_minutes']);
+        $this->assertSame(510, $workspace['cards']->first()['summary']['normal_minutes']);
+        $this->assertSame(0, $workspace['cards']->first()['summary']['remaining_minutes']);
 
         $detail = app(CoordinatorSalesMonitoringService::class)->salesDetail($this->coordinator, $this->sales->id, CarbonImmutable::parse('2026-08-11'));
 
-        $this->assertSame(450, $detail['receipt_summary']['normal_minutes']);
-        $this->assertSame(30, $detail['receipt_summary']['remaining_minutes']);
+        $this->assertSame(510, $detail['receipt_summary']['normal_minutes']);
+        $this->assertSame(0, $detail['receipt_summary']['remaining_minutes']);
     }
 
     public function test_today_workspace_uses_active_team_and_counts_submitted_plans_and_completed_agendas(): void

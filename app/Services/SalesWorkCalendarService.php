@@ -54,11 +54,7 @@ class SalesWorkCalendarService
             return $duration;
         }
 
-        $schedule = $this->schedule($date, $branchId);
-        $breakStart = $this->timeToMinutes($schedule['break_start']);
-        $breakEnd = $this->timeToMinutes($schedule['break_end']);
-
-        return max(0, $duration - max(0, min($end, $breakEnd) - max($start, $breakStart)));
+        return $duration;
     }
 
     public function forgetSettings(): void

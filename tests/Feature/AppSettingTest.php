@@ -180,7 +180,7 @@ class AppSettingTest extends TestCase
 
         $this->actingAs($superadmin)
             ->get(route('admin.app-settings.index'))
-            ->assertSee('Target menit agenda tidak boleh melebihi menit kerja efektif (480 menit).');
+            ->assertDontSee('Target menit agenda tidak boleh melebihi menit kerja efektif (480 menit).');
     }
 
     public function test_branch_scoped_rollout_requires_active_branch_for_branches_mode(): void
@@ -306,13 +306,6 @@ class AppSettingTest extends TestCase
                 'sales_agenda__weekday_end_time' => '12:00',
                 'sales_agenda__target_minutes' => 1,
             ], ['settings.sales_agenda__weekday_break_end', 'settings.sales_agenda__weekday_end_time']],
-            'weekday target within effective minutes' => [[
-                'sales_agenda__weekday_start_time' => '08:00',
-                'sales_agenda__weekday_break_start' => '12:00',
-                'sales_agenda__weekday_break_end' => '13:00',
-                'sales_agenda__weekday_end_time' => '16:00',
-                'sales_agenda__target_minutes' => 421,
-            ], ['settings.sales_agenda__target_minutes']],
             'friday start before break' => [[
                 'sales_agenda__friday_start_time' => '11:30',
                 'sales_agenda__friday_break_start' => '11:30',
@@ -334,13 +327,6 @@ class AppSettingTest extends TestCase
                 'sales_agenda__friday_end_time' => '12:00',
                 'sales_agenda__target_minutes' => 1,
             ], ['settings.sales_agenda__friday_break_end', 'settings.sales_agenda__friday_end_time']],
-            'friday target within effective minutes' => [[
-                'sales_agenda__friday_start_time' => '07:30',
-                'sales_agenda__friday_break_start' => '11:30',
-                'sales_agenda__friday_break_end' => '13:00',
-                'sales_agenda__friday_end_time' => '16:30',
-                'sales_agenda__target_minutes' => 451,
-            ], ['settings.sales_agenda__target_minutes']],
         ];
     }
 
@@ -366,7 +352,6 @@ class AppSettingTest extends TestCase
                 'settings.sales_agenda__weekday_break_start',
                 'settings.sales_agenda__weekday_break_end',
                 'settings.sales_agenda__weekday_end_time',
-                'settings.sales_agenda__target_minutes',
             ]);
         $this->assertDatabaseCount('app_settings', 0);
     }
@@ -393,7 +378,6 @@ class AppSettingTest extends TestCase
                 'settings.sales_agenda__friday_break_start',
                 'settings.sales_agenda__friday_break_end',
                 'settings.sales_agenda__friday_end_time',
-                'settings.sales_agenda__target_minutes',
             ]);
         $this->assertDatabaseCount('app_settings', 0);
     }
@@ -426,8 +410,6 @@ class AppSettingTest extends TestCase
     {
         $superadmin = $this->user('superadmin');
 
-        $this->expectException(ValidationException::class);
-
         app(AppSettingService::class)->update($superadmin, [
             'sales_agenda.target_minutes' => 480,
             'sales_agenda.weekday_start_time' => '08:00',
@@ -435,6 +417,8 @@ class AppSettingTest extends TestCase
             'sales_agenda.weekday_break_end' => '13:00',
             'sales_agenda.weekday_end_time' => '15:00',
         ]);
+
+        $this->assertSame(480, app(AppSettingResolver::class)->int('sales_agenda.target_minutes'));
     }
 
     public function test_each_changed_setting_writes_audited_value_without_contact_fields(): void

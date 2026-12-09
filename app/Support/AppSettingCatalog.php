@@ -186,14 +186,6 @@ class AppSettingCatalog
                 self::addCalendarError($errors, $ruleSet[3], 'Jam pulang harus setelah selesai istirahat.');
             }
 
-            $effectiveMinutes = ($end - $start) - ($breakEnd - $breakStart);
-            if ((int) $values['sales_agenda.target_minutes'] > $effectiveMinutes) {
-                self::addCalendarError(
-                    $errors,
-                    'sales_agenda.target_minutes',
-                    "Target menit agenda tidak boleh melebihi menit kerja efektif ({$effectiveMinutes} menit).",
-                );
-            }
         }
 
         if (isset($values['sales_monitoring.daily_plan_cutoff_time'])) {
@@ -249,7 +241,7 @@ class AppSettingCatalog
             'type' => 'integer',
             'default' => $default,
             'label' => $label,
-            'description' => 'Pengaturan kalender kerja Receipt/Agenda.',
+            'description' => 'Pengaturan kalender kerja Receipt/Agenda; jam masuk, pulang, dan istirahat hanya acuan tampilan/pengingat.',
             'rules' => ['integer', "min:{$min}", "max:{$max}"],
         ];
     }

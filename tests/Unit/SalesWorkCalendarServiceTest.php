@@ -51,12 +51,12 @@ class SalesWorkCalendarServiceTest extends TestCase
         $this->assertSame('07:00', $friday['start_time']);
     }
 
-    public function test_br03_excludes_break_minutes_from_effective_duration(): void
+    public function test_br03_counts_break_minutes_in_full_duration(): void
     {
         $calendar = app(SalesWorkCalendarService::class);
 
-        $this->assertSame(0, $calendar->effectiveMinutes(CarbonImmutable::parse('2026-11-19'), '12:00', '13:00'));
-        $this->assertSame(30, $calendar->effectiveMinutes(CarbonImmutable::parse('2026-11-20'), '11:30', '13:30'));
+        $this->assertSame(60, $calendar->effectiveMinutes(CarbonImmutable::parse('2026-11-19'), '12:00', '13:00'));
+        $this->assertSame(120, $calendar->effectiveMinutes(CarbonImmutable::parse('2026-11-20'), '11:30', '13:30'));
     }
 
     public function test_br08_weekend_has_no_target(): void

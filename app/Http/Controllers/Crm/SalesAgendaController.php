@@ -141,7 +141,7 @@ class SalesAgendaController extends Controller
             ->whereNotIn('status', ['cancelled', 'rescheduled'])
             ->orderBy('start_time')
             ->latest('id')
-            ->get(['sales_activity_category', 'title', 'start_time', 'end_time', 'duration_minutes', 'location']);
+            ->get(['id', 'sales_activity_category', 'title', 'start_time', 'end_time', 'duration_minutes', 'location']);
         $agendaBaseQuery = ContentItem::query()
             ->with(['branch', 'salesProject', 'evidence', 'revisions.actor:id,name'])
             ->where('item_type', 'agenda')
@@ -207,7 +207,7 @@ class SalesAgendaController extends Controller
             ->when($leadDateFrom, fn (Builder $query) => $query->whereDate('lead_date', '>=', $leadDateFrom))
             ->when($leadDateTo, fn (Builder $query) => $query->whereDate('lead_date', '<=', $leadDateTo)));
         $this->leadSearch->apply($leadQuery, $request->query('q'));
-        $leadQuery->with(['branch:id,name', 'project:id,project_name']);
+        $leadQuery->with(['branch:id,name', 'project:id,project_name', 'stageHistories:id,sales_lead_id,to_stage,changed_at']);
         $openLeadCount = (clone $leadQuery)->whereNull('completed_at')->count();
         $completedLeadCount = (clone $leadQuery)->whereNotNull('completed_at')->count();
         $leads = $leadQuery

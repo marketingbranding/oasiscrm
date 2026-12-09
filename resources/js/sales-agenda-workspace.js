@@ -15,6 +15,9 @@ export default function registerSalesAgendaWorkspace(Alpine) {
         deletePending: false,
         receiptLockOwner: 'sales-agenda-receipt-preview',
         agendaLockOwner: 'sales-agenda-create-sheet',
+        copyYesterdayOpen: false,
+        copyYesterdayItems: [],
+        copyYesterdayResults: null,
 
         init() {
             this.handleChipSelection = (event) => {
@@ -76,25 +79,55 @@ export default function registerSalesAgendaWorkspace(Alpine) {
         },
 
         copyYesterdayAgenda(event) {
-            const source = event.currentTarget.dataset.tintaCopyYesterday;
-            const agendas = JSON.parse(source || '[]');
-            const agenda = agendas[0];
-            if (!agenda) {
-                return;
+            this.copyYesterdayItems = JSON.parse(event.currentTarget.dataset.tintaCopyYesterday || '[]');
+            this.copyYesterdayOpen = this.copyYesterdayItems.length > 0;
+            this.copyYesterdayResults = null;
+        },
+
+        closeCopyYesterday() {
+            this.copyYesterdayOpen = false;
+            this.copyYesterdayResults = null;
+        },
+
+        async copyYesterdaySelected() {
+            const selected = [...this.$el.querySelectorAll('[data-copy-yesterday-item]:checked')]
+                .map((input) => this.copyYesterdayItems.find((agenda) => String(agenda.id) === String(input.value)))
+                .filter(Boolean);
+            if (selected.length === 0) return;
+            this.openAgendaSheet(null);
+            await this.$nextTick();
+            const form = this.$refs.agendaPanel?.querySelector('[data-agenda-slot-form]');
+            if (!form) return;
+
+            const dataToken = form.querySelector('[name="_token"]')?.value || '';
+            const scheduledDate = form.querySelector('[name="scheduled_date"]')?.value || '';
+            const results = { copied: 0, rejected: [] };
+            for (const agenda of selected) {
+                const data = new FormData();
+                data.append('_token', dataToken);
+                data.append('operation_uuid', crypto.randomUUID());
+                data.append('scheduled_date', scheduledDate);
+                data.append('start_time', agenda.start || '');
+                data.append('end_time', agenda.end || '');
+                data.append('sales_activity_category', agenda.category || '');
+                data.append('title', agenda.title || '');
+                data.append('location', agenda.location || '');
+                if (!['30', '60', '90', '120'].includes(String(agenda.duration))) {
+                    data.append('custom_duration_minutes', String(agenda.duration || ''));
+                }
+                try {
+                    const response = await fetch(form.dataset.createAction, { method: 'POST', body: data, headers: { Accept: 'application/json' }, credentials: 'same-origin' });
+                    if (!response.ok) {
+                        const payload = await response.json().catch(() => ({}));
+                        throw new Error(Object.values(payload.errors || {}).flat()[0] || 'Ditolak server.');
+                    }
+                    results.copied += 1;
+                } catch (error) {
+                    results.rejected.push(`${agenda.title}: ${error.message}`);
+                }
             }
-            this.openAgendaSheet(event);
-            this.$nextTick(() => {
-                const form = this.$refs.agendaPanel?.querySelector('[data-agenda-slot-form]');
-                if (!form) return;
-                form.querySelector('[name="sales_activity_category"]').value = agenda.category || '';
-                form.querySelector('[name="title"]').value = agenda.title || '';
-                form.querySelector('[name="start_time"]').value = agenda.start || '';
-                form.querySelector('[name="end_time"]').value = agenda.end || '';
-                form.querySelector('[name="location"]').value = agenda.location || '';
-                const duration = form.querySelector('[name="duration_minutes"]');
-                duration.value = ['30', '60', '90', '120'].includes(String(agenda.duration)) ? String(agenda.duration) : '';
-                this.syncChipState();
-            });
+            this.copyYesterdayResults = results;
+            if (results.rejected.length === 0) this.copyYesterdayOpen = false;
         },
 
         openAgendaSheet(event = null, editingAgenda = null) {
@@ -276,6 +309,9 @@ export default function registerSalesAgendaWorkspace(Alpine) {
         },
 
          syncAutoTitle() {
+            if (document.body?.dataset.themeTinta !== 'enabled' && !document.body?.classList.contains('tema-tinta')) {
+                return;
+            }
             const panel = this.$refs.agendaPanel;
             const category = panel?.querySelector('[name="sales_activity_category"]')?.value;
             const location = panel?.querySelector('[name="location"]')?.value;

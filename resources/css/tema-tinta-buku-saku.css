@@ -9,18 +9,33 @@
 }
 
 .tema-tinta .tema-tinta-intro { margin-bottom: var(--jarak-6); }
-.tema-tinta .tema-tinta-kicker { margin: 0 0 var(--jarak-1); color: var(--teks-sekunder); font-size: .8rem; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; }
+.tema-tinta .tema-tinta-kicker { margin: 0 0 var(--jarak-1); color: var(--teks-sekunder); font-size: .8rem; font-weight: 800; }
 .tema-tinta .tema-tinta-intro h1 { margin: 0; font-family: var(--font-judul); font-size: clamp(2rem, 6vw, 3.5rem); line-height: 1; }
 .tema-tinta .tema-tinta-intro p:last-child { margin: var(--jarak-3) 0 0; font-size: 1.1rem; }
 .tema-tinta .tema-tinta-highlight { background: linear-gradient(transparent 55%, var(--tt-highlight) 55%); font-weight: 800; }
 .tema-tinta .tema-tinta-ruler { padding: var(--jarak-4); border-radius: var(--sudut-kartu); background: var(--kertas); box-shadow: var(--bayang-kertas); }
 .tema-tinta .tema-tinta-ruler-scale { display: flex; justify-content: space-between; margin-bottom: var(--jarak-2); font-size: .8rem; font-weight: 800; }
-.tema-tinta .tema-tinta-ruler-track { position: relative; height: 52px; border-bottom: 2px solid var(--garis-kontrol); background: repeating-linear-gradient(90deg, transparent 0, transparent calc(10% - 1px), var(--garis-halus) 10%); }
+.tema-tinta .tema-tinta-ruler-track { position: relative; height: 76px; border: 2px dashed var(--garis); background: transparent; }
+.tema-tinta .tema-tinta-ruler-hours { position: relative; height: 18px; margin-top: 6px; font-size: .75rem; color: var(--teks-sekunder); }
+.tema-tinta .tema-tinta-ruler-hours span { position: absolute; transform: translateX(-50%); }
+.tema-tinta .tema-tinta-ruler-legend { display: flex; flex-wrap: wrap; gap: var(--jarak-3); margin-top: var(--jarak-2); font-size: .75rem; color: var(--teks-sekunder); }
+.tema-tinta .tema-tinta-ruler-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.tema-tinta .tema-tinta-ruler-legend i { width: 12px; height: 12px; border-radius: 3px; background: var(--tt-highlight); }
+.tema-tinta .tema-tinta-ruler-legend .done { background: var(--tt-ink); }
+.tema-tinta .tema-tinta-ruler-legend .running { border: 2px solid var(--tt-ink); background: var(--tt-highlight); }
+.tema-tinta .tema-tinta-ruler-legend .empty { border: 2px dashed var(--garis); background: transparent; }
 .tema-tinta .tema-tinta-ruler-block { position: absolute; top: 8px; min-width: 4px; height: 32px; border-radius: var(--sudut-kecil); transition: width 200ms ease, left 200ms ease, transform 200ms ease; }
 .tema-tinta .tema-tinta-ruler-block.is-done { background: var(--tt-ink); }
 .tema-tinta .tema-tinta-ruler-block.is-planned { background: var(--tt-highlight); }
 .tema-tinta .tema-tinta-ruler-block.is-running { border: 3px solid var(--tt-ink); transform: translateY(-2px); }
-.tema-tinta .tema-tinta-now-line { position: absolute; top: -8px; bottom: 0; border-left: 2px dashed var(--bahaya); }
+.tema-tinta .tema-tinta-now-line { position: absolute; top: -8px; bottom: 0; border-left: 2px solid var(--tt-ink); }
+.tema-tinta .tema-tinta-now-label { position: absolute; top: -26px; transform: translateX(-50%); font-size: .7rem; font-weight: 800; }
+.tema-tinta .tema-tinta-agenda-card.is-done { border-left: 0; background: var(--selesai-muda); }
+.tema-tinta .tema-tinta-error { color: var(--bahaya); font-size: .75rem; font-weight: 700; }
+.tema-tinta .tema-tinta-copy-sheet { position: fixed; inset: 0; z-index: 50; display: grid; place-items: end center; background: rgb(0 0 0 / .35); }
+.tema-tinta .tema-tinta-copy-panel { width: min(100%, 560px); padding: var(--jarak-5); background: var(--kertas); box-shadow: var(--bayang-kertas); }
+.tema-tinta .tema-tinta-copy-item { display: flex; gap: var(--jarak-2); padding: var(--jarak-2) 0; }
+.tema-tinta .tema-tinta-copy-actions { display: flex; gap: var(--jarak-2); margin-top: var(--jarak-4); }
 .tema-tinta .tema-tinta-agenda-list { display: grid; gap: var(--jarak-3); margin-top: var(--jarak-6); }
 .tema-tinta .tema-tinta-agenda-card, .tema-tinta .tema-tinta-lead-card { display: flex; justify-content: space-between; gap: var(--jarak-4); padding: var(--jarak-4); border-radius: var(--sudut-kartu); background: var(--kertas); box-shadow: var(--bayang-kertas); }
 .tema-tinta .tema-tinta-agenda-card.is-running { outline: 3px solid var(--tt-ink); background: var(--stabilo-muda); }

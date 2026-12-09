@@ -7,12 +7,14 @@ use App\Models\ContentItem;
 use App\Models\LeadMaster;
 use App\Models\Role;
 use App\Models\SalesAgendaDaySubmission;
+use App\Models\SalesAgendaEvidence;
 use App\Models\User;
 use App\Services\AppSettingResolver;
 use App\Services\SalesPocketbookOnboardingService;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Tests\Concerns\FreezesSalesAgendaTime;
 use Tests\TestCase;
 
@@ -53,6 +55,53 @@ class SalesAgendaWorkspaceRenderTest extends TestCase
             ->assertOk()
             ->assertSee('sales-reference-summary-heading', false)
             ->assertDontSee('data-tinta-screen="main"', false);
+    }
+
+    public function test_tinta_running_agenda_without_photo_shows_upload_action_not_completion(): void
+    {
+        [$sales, $project] = $this->salesContext();
+        $agenda = $this->agendaAt($sales, $project, CarbonImmutable::today()->toDateString(), '00:00', '23:59', 'Agenda tanpa foto');
+        DB::table('app_settings')->updateOrInsert(['key' => 'theme_tinta'], ['value' => json_encode(['mode' => 'all', 'branch_ids' => []]), 'group' => 'feature_flags', 'created_at' => now(), 'updated_at' => now()]);
+        app(AppSettingResolver::class)->forget('theme_tinta');
+
+        $this->actingAs($sales)->get(route('sales-agendas.index', ['work_date' => CarbonImmutable::today()->toDateString()]))
+            ->assertOk()->assertSeeText('Unggah foto bukti')->assertDontSee('name="activity_result"', false);
+    }
+
+    public function test_copying_two_yesterday_agendas_preserves_their_times_and_long_duration(): void
+    {
+        [$sales, $project] = $this->salesContext();
+        $yesterday = CarbonImmutable::today()->subDay()->toDateString();
+        $today = CarbonImmutable::today()->toDateString();
+        $this->agendaAt($sales, $project, $yesterday, '09:00', '10:00', 'Pagi kemarin');
+        $this->agendaAt($sales, $project, $yesterday, '16:00', '21:00', 'Malam kemarin');
+
+        foreach ([['09:00', '10:00', 'Pagi kemarin'], ['16:00', '21:00', 'Malam kemarin']] as [$start, $end, $title]) {
+            $this->actingAs($sales)->post(route('sales-agendas.store'), [
+                'operation_uuid' => (string) Str::uuid(),
+                'scheduled_date' => $today,
+                'start_time' => $start,
+                'end_time' => $end,
+                'sales_activity_category' => ContentItem::SALES_ACTIVITY_CATEGORIES[0],
+                'title' => $title,
+            ])->assertRedirect();
+        }
+
+        $this->assertDatabaseHas('content_items', ['owner_user_id' => $sales->id, 'scheduled_date' => $today.' 00:00:00', 'title' => 'Malam kemarin', 'duration_minutes' => 300]);
+        $this->assertSame(2, ContentItem::query()->where('owner_user_id', $sales->id)->whereDate('scheduled_date', $today)->count());
+    }
+
+    public function test_tinta_running_agenda_with_photo_shows_completion_form(): void
+    {
+        [$sales, $project] = $this->salesContext();
+        $agenda = $this->agendaAt($sales, $project, CarbonImmutable::today()->toDateString(), '00:00', '23:59', 'Agenda dengan foto');
+        SalesAgendaEvidence::create(['content_item_id' => $agenda->id, 'uploaded_by_user_id' => $sales->id, 'storage_path' => 'evidence/test.webp', 'original_name' => 'test.webp', 'mime_type' => 'image/webp', 'width' => 10, 'height' => 10, 'size_bytes' => 3, 'sha256' => hash('sha256', 'test')]);
+        $this->assertTrue($agenda->hasActiveEvidence());
+        DB::table('app_settings')->updateOrInsert(['key' => 'theme_tinta'], ['value' => json_encode(['mode' => 'all', 'branch_ids' => []]), 'group' => 'feature_flags', 'created_at' => now(), 'updated_at' => now()]);
+        app(AppSettingResolver::class)->forget('theme_tinta');
+
+        $this->actingAs($sales)->get(route('sales-agendas.index', ['work_date' => CarbonImmutable::today()->toDateString()]))
+            ->assertOk()->assertSeeText('Selesai')->assertSee('name="activity_result"', false)->assertDontSeeText('Unggah foto bukti');
     }
 
     public function test_tinta_ruler_expands_to_late_agenda(): void

@@ -11,9 +11,10 @@
             @php
                 $phone = preg_replace('/\D+/', '', (string) $lead->phone) ?: '';
                 $waPhone = str_starts_with($phone, '0') ? '62'.substr($phone, 1) : $phone;
-                $days = max(0, (int) $lead->lead_date?->diffInDays(today()));
+                $latestStageChange = $lead->stageHistories->sortByDesc('changed_at')->first();
+                $days = max(0, (int) ($latestStageChange?->changed_at ?? $lead->lead_date)?->diffInDays(today()));
             @endphp
-            <article class="tema-tinta-lead-card"><div><h2>{{ $lead->customer_name }}</h2><span class="tema-tinta-status is-planned">{{ $stageLabel($lead) }}</span><p>{{ $lead->project?->project_name ?: 'Proyek belum tersedia' }} · {{ $lead->platform ?: $lead->source ?: 'Kanal belum diisi' }}</p><small>{{ $lead->needs_attention ? $days.' hari di '.$stageLabel($lead) : 'Terakhir diperbarui '.$lead->lead_date?->format('d/m/Y') }}</small></div><div class="tema-tinta-lead-actions">@if($phone)<a class="tema-tinta-button tema-tinta-button--ink" href="tel:{{ $phone }}">Telepon</a><a class="tema-tinta-button tema-tinta-button--highlight" href="https://wa.me/{{ $waPhone }}">WA</a>@endif</div></article>
+            <article class="tema-tinta-lead-card"><div><h2>{{ $lead->customer_name }}</h2><span class="tema-tinta-status is-planned">{{ $stageLabel($lead) }}</span><p>{{ $lead->project?->project_name ?: 'Proyek belum tersedia' }} · {{ $lead->platform ?: $lead->source ?: 'Kanal belum diisi' }}</p><small>{{ $lead->needs_attention ? ($latestStageChange ? $days.' hari di '.$stageLabel($lead) : 'Masuk '.$days.' hari lalu') : 'Terakhir diperbarui '.$lead->lead_date?->format('d/m/Y') }}</small></div><div class="tema-tinta-lead-actions">@if($phone)<a class="tema-tinta-button tema-tinta-button--ink" href="tel:{{ $phone }}">Telepon</a><a class="tema-tinta-button tema-tinta-button--highlight" href="https://wa.me/{{ $waPhone }}">WA</a>@endif</div></article>
         @empty
             <p class="tema-tinta-empty">Belum ada lead yang cocok.</p>
         @endforelse

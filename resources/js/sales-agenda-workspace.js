@@ -31,10 +31,11 @@ export default function registerSalesAgendaWorkspace(Alpine) {
                     if (select) {
                         select.value = category.dataset.categoryOption;
                         select.dispatchEvent(new Event('change', { bubbles: true }));
+                        this.syncAutoTitle();
                     }
                 }
 
-                 if (duration) {
+                if (duration) {
                      const select = panel.querySelector('[name="duration_minutes"]');
                         const customInput = panel.querySelector('[name="custom_duration_minutes"]');
                         const durationValue = duration.dataset.durationOption;
@@ -51,8 +52,17 @@ export default function registerSalesAgendaWorkspace(Alpine) {
                 }
 
                 this.syncChipState();
+                this.syncAutoTitle();
             };
             this.$el.addEventListener('click', this.handleChipSelection);
+            this.$el.addEventListener('input', (event) => {
+                if (event.target.matches('[name="title"]')) {
+                    event.target.dataset.tintaManual = 'true';
+                }
+                if (event.target.matches('[name="sales_activity_category"], [name="location"]')) {
+                    this.syncAutoTitle();
+                }
+            });
 
             if (this.$el.dataset.resumeReceipt === 'true') {
                 this.$nextTick(() => this.openAgendaPreview(null, true));
@@ -63,6 +73,28 @@ export default function registerSalesAgendaWorkspace(Alpine) {
             this.$el.removeEventListener('click', this.handleChipSelection);
             unlockBodyScroll(this.receiptLockOwner);
             unlockBodyScroll(this.agendaLockOwner);
+        },
+
+        copyYesterdayAgenda(event) {
+            const source = event.currentTarget.dataset.tintaCopyYesterday;
+            const agendas = JSON.parse(source || '[]');
+            const agenda = agendas[0];
+            if (!agenda) {
+                return;
+            }
+            this.openAgendaSheet(event);
+            this.$nextTick(() => {
+                const form = this.$refs.agendaPanel?.querySelector('[data-agenda-slot-form]');
+                if (!form) return;
+                form.querySelector('[name="sales_activity_category"]').value = agenda.category || '';
+                form.querySelector('[name="title"]').value = agenda.title || '';
+                form.querySelector('[name="start_time"]').value = agenda.start || '';
+                form.querySelector('[name="end_time"]').value = agenda.end || '';
+                form.querySelector('[name="location"]').value = agenda.location || '';
+                const duration = form.querySelector('[name="duration_minutes"]');
+                duration.value = ['30', '60', '90', '120'].includes(String(agenda.duration)) ? String(agenda.duration) : '';
+                this.syncChipState();
+            });
         },
 
         openAgendaSheet(event = null, editingAgenda = null) {
@@ -243,7 +275,17 @@ export default function registerSalesAgendaWorkspace(Alpine) {
             }
         },
 
-         syncDuration(duration) {
+         syncAutoTitle() {
+            const panel = this.$refs.agendaPanel;
+            const category = panel?.querySelector('[name="sales_activity_category"]')?.value;
+            const location = panel?.querySelector('[name="location"]')?.value;
+            const title = panel?.querySelector('[name="title"]');
+            if (title && !title.dataset.tintaManual && category && location) {
+                title.value = `${category} di ${location}`;
+            }
+        },
+
+        syncDuration(duration) {
             this.syncSlot(duration);
         },
 
@@ -432,6 +474,7 @@ export default function registerSalesAgendaWorkspace(Alpine) {
             }
 
             form.reset();
+            form.querySelector('[name="title"]')?.removeAttribute('data-tinta-manual');
             form.action = form.dataset.createAction;
             form.querySelector('[data-agenda-method]').value = '';
             form.querySelector('[data-agenda-expected-updated-at]').value = '';

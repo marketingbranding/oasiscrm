@@ -8,6 +8,7 @@ use App\Models\LeadMaster;
 use App\Models\Role;
 use App\Models\SalesAgendaDaySubmission;
 use App\Models\User;
+use App\Services\AppSettingResolver;
 use App\Services\SalesPocketbookOnboardingService;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -18,6 +19,58 @@ use Tests\TestCase;
 class SalesAgendaWorkspaceRenderTest extends TestCase
 {
     use FreezesSalesAgendaTime, RefreshDatabase;
+
+    public function test_theme_tinta_flag_renders_new_sales_pocketbook_partials(): void
+    {
+        [$sales] = $this->salesContext();
+        DB::table('app_settings')->updateOrInsert(
+            ['key' => 'theme_tinta'],
+            ['value' => json_encode(['mode' => 'all', 'branch_ids' => []]), 'group' => 'feature_flags', 'created_at' => now(), 'updated_at' => now()],
+        );
+        app(AppSettingResolver::class)->forget('theme_tinta');
+
+        $this->actingAs($sales)
+            ->get(route('sales-agendas.index', ['work_date' => '2026-10-30']))
+            ->assertOk()
+            ->assertSee('tema-tinta-buku-saku', false)
+            ->assertSee('Rencanamu 0 dari 480 menit')
+            ->assertSee('data-tinta-screen="main"', false)
+            ->assertDontSee('sales-reference-summary-heading', false);
+
+        $this->actingAs($sales)
+            ->get(route('sales-agendas.index', ['tab' => 'leads', 'work_date' => '2026-10-30']))
+            ->assertOk()
+            ->assertSee('tema-tinta-lead-saya', false)
+            ->assertSee('Minggu ini');
+    }
+
+    public function test_theme_tinta_off_keeps_legacy_sales_pocketbook_markup(): void
+    {
+        [$sales] = $this->salesContext();
+
+        $this->actingAs($sales)
+            ->get(route('sales-agendas.index', ['work_date' => '2026-10-30']))
+            ->assertOk()
+            ->assertSee('sales-reference-summary-heading', false)
+            ->assertDontSee('data-tinta-screen="main"', false);
+    }
+
+    public function test_tinta_ruler_expands_to_late_agenda(): void
+    {
+        [$sales, $project] = $this->salesContext();
+        $this->agendaAt($sales, $project, '2026-10-30', '16:00', '21:00', 'Agenda malam');
+        DB::table('app_settings')->updateOrInsert(
+            ['key' => 'theme_tinta'],
+            ['value' => json_encode(['mode' => 'all', 'branch_ids' => []]), 'group' => 'feature_flags', 'created_at' => now(), 'updated_at' => now()],
+        );
+        app(AppSettingResolver::class)->forget('theme_tinta');
+
+        $this->actingAs($sales)
+            ->get(route('sales-agendas.index', ['work_date' => '2026-10-30']))
+            ->assertOk()
+            ->assertSee('08.00 sampai 21.00')
+            ->assertSee('Agenda malam');
+    }
 
     public function test_receipt_heading_matches_today_tomorrow_and_other_planned_dates(): void
     {

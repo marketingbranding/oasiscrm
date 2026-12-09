@@ -133,6 +133,15 @@ class SalesAgendaController extends Controller
             ->latest('id')
             ->limit(5)
             ->get();
+        $yesterdayAgendas = ContentItem::query()
+            ->where('item_type', 'agenda')
+            ->where('agenda_type', ContentItem::SALES_AGENDA_TYPE)
+            ->where('owner_user_id', $request->user()->id)
+            ->whereDate('scheduled_date', $agendaDate->subDay()->toDateString())
+            ->whereNotIn('status', ['cancelled', 'rescheduled'])
+            ->orderBy('start_time')
+            ->latest('id')
+            ->get(['sales_activity_category', 'title', 'start_time', 'end_time', 'duration_minutes', 'location']);
         $agendaBaseQuery = ContentItem::query()
             ->with(['branch', 'salesProject', 'evidence', 'revisions.actor:id,name'])
             ->where('item_type', 'agenda')
@@ -240,7 +249,7 @@ class SalesAgendaController extends Controller
 
         $leadPeriodLabel = $this->leadPeriodLabel($leadPeriod, $leadDateFrom, $leadDateTo);
 
-        return view('crm.sales-pocketbook.sales-agenda', compact('project', 'agendas', 'allAgendas', 'agendaView', 'incompleteAgendaCount', 'agendaGroups', 'leads', 'followUpLeads', 'leadStatus', 'leadPeriod', 'leadDateFrom', 'leadDateTo', 'leadPeriodLabel', 'openLeadCount', 'completedLeadCount', 'tab', 'projects', 'defaultProjectId', 'cascadeProjects', 'leadOptionsEndpoint', 'leadDate', 'promos', 'dailyReminder', 'canExport', 'agendaDate', 'agendaWeek', 'receiptSummary', 'daySubmission', 'submittedRemainingMinutes', 'incompletePreviousAgendas', 'showSalesTour', 'resumeReceipt', 'submissionAttention'));
+        return view('crm.sales-pocketbook.sales-agenda', compact('project', 'agendas', 'allAgendas', 'agendaView', 'incompleteAgendaCount', 'agendaGroups', 'leads', 'followUpLeads', 'leadStatus', 'leadPeriod', 'leadDateFrom', 'leadDateTo', 'leadPeriodLabel', 'openLeadCount', 'completedLeadCount', 'tab', 'projects', 'defaultProjectId', 'cascadeProjects', 'leadOptionsEndpoint', 'leadDate', 'promos', 'dailyReminder', 'canExport', 'agendaDate', 'agendaWeek', 'receiptSummary', 'daySubmission', 'submittedRemainingMinutes', 'incompletePreviousAgendas', 'yesterdayAgendas', 'showSalesTour', 'resumeReceipt', 'submissionAttention'));
     }
 
     /**

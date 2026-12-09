@@ -37,10 +37,10 @@ class SalesLeadTargetService
         return $query->orderBy('name')->get();
     }
 
-    public function summary(User $actor, int|CarbonImmutable $yearOrMonth, ?int $month = null, ?int $salesUserId = null): Collection|array
+    public function summary(User $actor, int|CarbonImmutable $yearOrMonth, ?int $month = null, ?int $salesUserId = null, ?int $branchId = null, ?int $projectId = null): Collection|array
     {
         if ($yearOrMonth instanceof CarbonImmutable) {
-            return $this->summaryForSales($actor, $yearOrMonth);
+            return $this->summaryForSales($actor, $yearOrMonth, $branchId, $projectId);
         }
 
         $sales = $this->visibleSales($actor);
@@ -105,7 +105,7 @@ class SalesLeadTargetService
         return $target->refresh();
     }
 
-    private function summaryForSales(User $sales, CarbonImmutable $month): array
+    private function summaryForSales(User $sales, CarbonImmutable $month, ?int $branchId = null, ?int $projectId = null): array
     {
         $monthStart = $month->startOfMonth();
         $monthEnd = $monthStart->endOfMonth();
@@ -121,6 +121,8 @@ class SalesLeadTargetService
         $targetValue = $target?->target_leads ?? $target?->lead_target;
         $actual = SalesLead::query()->activeForLeadViews()
             ->where('sales_user_id', $sales->id)
+            ->when($branchId, fn (Builder $query) => $query->where('branch_id', $branchId))
+            ->when($projectId, fn (Builder $query) => $query->where('project_id', $projectId))
             ->whereDate('lead_date', '>=', $monthStart->toDateString())
             ->whereDate('lead_date', '<=', $monthEnd->toDateString())
             ->count();

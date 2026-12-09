@@ -189,7 +189,7 @@
     @endif
 
     <div data-agenda-delete-modal="sales-agenda-delete-confirm">
-        <x-crm.modal name="sales-agenda-delete-confirm" title="Hapus rencana agenda" description="Rencana yang dihapus tidak dapat dipulihkan." size="sm">
+        <x-crm.modal name="sales-agenda-delete-confirm" title="Batalkan agenda" description="Agenda yang dibatalkan tetap tercatat dalam riwayat." size="sm">
             <form method="POST" action="#" x-bind:action="deleteAgendaUrl" @submit="deletePending = true">
                 @csrf
                 @method('DELETE')

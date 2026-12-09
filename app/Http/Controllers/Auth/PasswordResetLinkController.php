@@ -58,6 +58,15 @@ class PasswordResetLinkController extends Controller
         return $status == Password::RESET_LINK_SENT
                     ? back()->with('status', 'Jika email terdaftar dan aktif, tautan reset telah dikirim.')
                     : back()->withInput($request->only('email'))
-                        ->withErrors(['email' => __($status)]);
+                        ->withErrors(['email' => $this->passwordResetError($status)]);
+    }
+
+    private function passwordResetError(string $status): string
+    {
+        return match ($status) {
+            Password::INVALID_USER => 'Email tidak ditemukan atau akun belum aktif.',
+            Password::RESET_THROTTLED => 'Permintaan reset terlalu sering. Coba lagi beberapa saat.',
+            default => 'Tautan reset belum dapat dikirim. Coba lagi.',
+        };
     }
 }

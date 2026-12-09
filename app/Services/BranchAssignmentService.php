@@ -128,7 +128,7 @@ class BranchAssignmentService
             'membership_role' => null,
             'is_current' => true,
             'can_view' => true,
-            'can_edit' => $user->isSales() && $branchId === $primaryBranchId,
+            'can_edit' => ($user->isSales() || $user->isAdminCabang()) && $branchId === $primaryBranchId,
             'can_sync' => false,
             'can_manage_members' => false,
         ];

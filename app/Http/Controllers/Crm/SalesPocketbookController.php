@@ -130,17 +130,22 @@ class SalesPocketbookController extends Controller
             ->whereHas('role', fn (Builder $query) => $query->where('slug', 'sales'))
             ->when($this->requiresCurrentBranchScope($user), function (Builder $query) use ($user) {
                 $branchIds = $this->workspaceAccess->accessibleBranchIds($user);
-                $query->whereHas('assignedProjects', fn (Builder $projects) => $projects->whereIn('branch_id', $branchIds));
+                $query->whereHas('assignedProjects', fn (Builder $projects) => $projects->whereIn('lead_master.branch_id', $branchIds));
             })
+            ->when($selectedBranchId, fn (Builder $query) => $query->whereHas('assignedProjects', fn (Builder $projects) => $projects->where('lead_master.branch_id', $selectedBranchId)->where('project_user.is_active', true)))
+            ->when($selectedProjectId, fn (Builder $query) => $query->whereHas('assignedProjects', fn (Builder $projects) => $projects->whereKey($selectedProjectId)->where('project_user.is_active', true)))
             ->when($user->isSales(), fn (Builder $query) => $query->whereKey($user->id))
             ->with(['assignedProjects.branch'])->orderBy('name')->get(['id', 'name', 'branch_id']);
         if ($monitoring && $request->filled('sales_user_id') && ! $salesUsers->contains('id', $request->integer('sales_user_id'))) {
             abort(403);
         }
         $selectedSalesId = $monitoring && $request->filled('sales_user_id') ? $request->integer('sales_user_id') : ($user->isSales() ? $user->id : null);
+        $targetSalesUsers = $selectedSalesId !== null
+            ? $salesUsers->where('id', $selectedSalesId)->values()
+            : $salesUsers;
         $targetMonthValue = $request->query('target_month', now(config('app.timezone'))->format('Y-m'));
         $targetMonth = CarbonImmutable::createFromFormat('Y-m-d', $targetMonthValue.'-01', config('app.timezone'));
-        $targetSummaries = $salesUsers->mapWithKeys(fn (User $sales) => [$sales->id => $this->leadTargets->summary($sales, $targetMonth)]);
+        $targetSummaries = $targetSalesUsers->mapWithKeys(fn (User $sales) => [$sales->id => $this->leadTargets->summary($sales, $targetMonth, null, null, $selectedBranchId, $selectedProjectId)]);
         $this->validateFilterScope($selectedBranchId, $selectedProjectId, $selectedSalesId, $projects, $salesUsers);
         $leadSourceFilter = $this->leadSourceFilter($request);
 
@@ -414,7 +419,7 @@ class SalesPocketbookController extends Controller
             ->whereHas('role', fn (Builder $query) => $query->where('slug', 'sales'))
             ->when($this->requiresCurrentBranchScope($user), function (Builder $query) use ($user) {
                 $branchIds = $this->workspaceAccess->accessibleBranchIds($user);
-                $query->whereHas('assignedProjects', fn (Builder $projects) => $projects->whereIn('branch_id', $branchIds));
+                $query->whereHas('assignedProjects', fn (Builder $projects) => $projects->whereIn('lead_master.branch_id', $branchIds));
             })
             ->when($user->isSales(), fn (Builder $query) => $query->whereKey($user->id))
             ->with(['assignedProjects.branch'])

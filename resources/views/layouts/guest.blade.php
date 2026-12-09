@@ -6,7 +6,7 @@
         <meta name="csrf-token" content="{{ csrf_token() }}">
         @include('partials.pwa-head')
 
-        <title>{{ config('app.name', 'Laravel') }}</title>
+        <title>OASIS Marison</title>
         <link rel="icon" type="image/svg+xml" href="{{ asset('favicon.svg') }}">
 
         <!-- Fonts -->
@@ -18,13 +18,12 @@
     </head>
     <body class="font-sans text-gray-900 antialiased">
         <div class="min-h-screen flex flex-col sm:justify-center items-center pt-6 sm:pt-0 bg-gray-100">
-            <div>
-                <a href="/">
-                    <x-application-logo class="w-20 h-20 fill-current text-gray-500" />
-                </a>
+            <div class="mb-2 text-center">
+                <a href="/" class="font-[Helvetica] text-4xl font-black tracking-[-0.08em] text-black">OASIS</a>
+                <p class="mt-1 font-[Helvetica] text-xs font-bold uppercase tracking-[0.18em]">Marison CRM</p>
             </div>
 
-            <div class="w-full sm:max-w-md mt-6 px-6 py-4 bg-white shadow-md overflow-hidden sm:rounded-lg">
+            <div class="w-full sm:max-w-md mt-4 border-2 border-black bg-[#f4d28b] px-6 py-5 shadow-[5px_5px_0_0_#000]">
                 {{ $slot }}
             </div>
         </div>

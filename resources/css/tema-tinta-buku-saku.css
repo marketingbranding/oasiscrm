@@ -8,7 +8,16 @@
     font-family: var(--font-isi);
 }
 
+body.sales-personal-page.tema-tinta, body.sales-personal-page.tema-tinta #crm-main { background: var(--latar); }
 .tema-tinta .tema-tinta-intro { margin-bottom: var(--jarak-6); }
+.tema-tinta .tema-tinta-date-navigation { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--jarak-2); margin-bottom: var(--jarak-4); }
+.tema-tinta .tema-tinta-date-navigation a, .tema-tinta .tema-tinta-date-navigation strong { min-height: var(--tinggi-sentuh); display: inline-flex; align-items: center; padding: 0 var(--jarak-2); color: var(--tt-ink); font-weight: 800; text-decoration: none; }
+.tema-tinta .tema-tinta-date-navigation a:last-child { background: var(--tt-highlight); border-radius: var(--sudut-kecil); }
+.tema-tinta .tema-tinta-submission-status { color: var(--selesai); font-weight: 800; }
+.tema-tinta .tema-tinta-pagination { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--jarak-2); margin-top: var(--jarak-4); }
+.tema-tinta .tema-tinta-pagination a, .tema-tinta .tema-tinta-pagination span { padding: var(--jarak-2) var(--jarak-3); color: var(--tt-ink); font-weight: 800; text-decoration: none; }
+.tema-tinta .tema-tinta-pagination a { background: var(--tt-highlight); }
+.tema-tinta .tema-tinta-pagination .is-disabled { color: var(--teks-sekunder); opacity: .6; }
 .tema-tinta .tema-tinta-kicker { margin: 0 0 var(--jarak-1); color: var(--teks-sekunder); font-size: .8rem; font-weight: 800; }
 .tema-tinta .tema-tinta-intro h1 { margin: 0; font-family: var(--font-judul); font-size: clamp(2rem, 6vw, 3.5rem); line-height: 1; }
 .tema-tinta .tema-tinta-intro p:last-child { margin: var(--jarak-3) 0 0; font-size: 1.1rem; }
@@ -18,6 +27,8 @@
 .tema-tinta .tema-tinta-ruler-track { position: relative; height: 76px; border: 2px dashed var(--garis); background: transparent; }
 .tema-tinta .tema-tinta-ruler-hours { position: relative; height: 18px; margin-top: 6px; font-size: .75rem; color: var(--teks-sekunder); }
 .tema-tinta .tema-tinta-ruler-hours span { position: absolute; transform: translateX(-50%); }
+.tema-tinta .tema-tinta-ruler-hours .tema-tinta-ruler-hour-first { left: 0; transform: none; }
+.tema-tinta .tema-tinta-ruler-hours .tema-tinta-ruler-hour-last { right: 0; left: auto; transform: none; }
 .tema-tinta .tema-tinta-ruler-legend { display: flex; flex-wrap: wrap; gap: var(--jarak-3); margin-top: var(--jarak-2); font-size: .75rem; color: var(--teks-sekunder); }
 .tema-tinta .tema-tinta-ruler-legend span { display: inline-flex; align-items: center; gap: 5px; }
 .tema-tinta .tema-tinta-ruler-legend i { width: 12px; height: 12px; border-radius: 3px; background: var(--tt-highlight); }

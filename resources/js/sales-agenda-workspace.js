@@ -93,14 +93,14 @@ export default function registerSalesAgendaWorkspace(Alpine) {
             const selected = [...this.$el.querySelectorAll('[data-copy-yesterday-item]:checked')]
                 .map((input) => this.copyYesterdayItems.find((agenda) => String(agenda.id) === String(input.value)))
                 .filter(Boolean);
-            if (selected.length === 0) return;
-            this.openAgendaSheet(null);
-            await this.$nextTick();
-            const form = this.$refs.agendaPanel?.querySelector('[data-agenda-slot-form]');
-            if (!form) return;
-
-            const dataToken = form.querySelector('[name="_token"]')?.value || '';
-            const scheduledDate = form.querySelector('[name="scheduled_date"]')?.value || '';
+            const button = this.$el.querySelector('[data-tinta-copy-yesterday]');
+            const storeUrl = button?.dataset.copyStoreUrl;
+            const scheduledDate = button?.dataset.copyScheduledDate;
+            const dataToken = document.querySelector('meta[name="csrf-token"]')?.content;
+            if (!storeUrl || !scheduledDate || !dataToken) {
+                this.copyYesterdayResults = { copied: 0, rejected: ['Form atau URL salin agenda tidak tersedia.'] };
+                return;
+            }
             const results = { copied: 0, rejected: [] };
             for (const agenda of selected) {
                 const data = new FormData();
@@ -116,7 +116,7 @@ export default function registerSalesAgendaWorkspace(Alpine) {
                     data.append('custom_duration_minutes', String(agenda.duration || ''));
                 }
                 try {
-                    const response = await fetch(form.dataset.createAction, { method: 'POST', body: data, headers: { Accept: 'application/json' }, credentials: 'same-origin' });
+                    const response = await fetch(storeUrl, { method: 'POST', body: data, headers: { Accept: 'application/json' }, credentials: 'same-origin' });
                     if (!response.ok) {
                         const payload = await response.json().catch(() => ({}));
                         throw new Error(Object.values(payload.errors || {}).flat()[0] || 'Ditolak server.');
@@ -127,7 +127,10 @@ export default function registerSalesAgendaWorkspace(Alpine) {
                 }
             }
             this.copyYesterdayResults = results;
-            if (results.rejected.length === 0) this.copyYesterdayOpen = false;
+            if (results.copied > 0 && results.rejected.length === 0) {
+                this.copyYesterdayOpen = false;
+                window.location.href = `${window.location.pathname}?work_date=${encodeURIComponent(scheduledDate)}`;
+            }
         },
 
         openAgendaSheet(event = null, editingAgenda = null) {

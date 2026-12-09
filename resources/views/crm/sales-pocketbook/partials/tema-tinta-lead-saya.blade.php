@@ -3,7 +3,7 @@
     $stageLabel = static fn ($lead): string => \App\Support\FeatureFlag::enabledForBranch('lead_stages_v3', $lead->branch_id) ? $lead->stageV3Label() : ($lead->current_status?->label() ?? 'Belum ada tahap');
 @endphp
 <section class="tema-tinta-buku-saku tema-tinta-lead-saya" data-tinta-screen="leads" aria-labelledby="tema-tinta-lead-title">
-    <header class="tema-tinta-intro"><p class="tema-tinta-kicker">Ruang kerja lead</p><h1 id="tema-tinta-lead-title">Lead Saya</h1><p>{{ $openLeadCount }} lead perlu ditindaklanjuti dari {{ $openLeadCount + $completedLeadCount }} lead.</p></header>
+    <header class="tema-tinta-intro"><p class="tema-tinta-kicker">Ruang kerja lead</p><h1 id="tema-tinta-lead-title">Lead Saya</h1><p>{{ $needsAttentionLeadCount }} lead perlu dihubungi dari {{ $openLeadCount + $completedLeadCount }} lead.</p></header>
     <form method="GET" action="{{ route('sales-agendas.index') }}" class="tema-tinta-lead-search" x-data="{ timer: null }" @input="clearTimeout(timer); timer = setTimeout(() => $el.submit(), 300)"><input type="hidden" name="tab" value="leads"><label for="tema-tinta-lead-q">Cari lead</label><input id="tema-tinta-lead-q" type="search" name="q" value="{{ request('q') }}" placeholder="Nama atau nomor HP" autocomplete="off"></form>
     <nav class="tema-tinta-filter-chips" aria-label="Saringan Lead Saya"><a class="{{ request('needs_attention') ? 'is-active' : '' }}" href="{{ $leadQueryUrl(['needs_attention' => 1, 'stage' => null, 'lead_period' => null]) }}">Perlu dihubungi</a><a class="{{ ! request('needs_attention') && ! request('stage') && ! request('lead_period') ? 'is-active' : '' }}" href="{{ $leadQueryUrl(['needs_attention' => null, 'stage' => null, 'lead_period' => null]) }}">Semua tahap</a><a class="{{ request('lead_period') === 'this_week' ? 'is-active' : '' }}" href="{{ $leadQueryUrl(['needs_attention' => null, 'lead_period' => 'this_week']) }}">Minggu ini</a></nav>
     <div class="tema-tinta-lead-list">
@@ -19,6 +19,12 @@
             <p class="tema-tinta-empty">Belum ada lead yang cocok.</p>
         @endforelse
     </div>
-    <a class="tema-tinta-floating-lead tema-tinta-button tema-tinta-button--highlight" href="#quick-lead-input">+ Lead</a>
-    @if($leads->hasPages())<div class="mt-4">{{ $leads->links() }}</div>@endif
+    <a class="tema-tinta-floating-lead tema-tinta-button tema-tinta-button--highlight" href="{{ route('sales-pocketbook.index', ['tab' => 'leads']) }}#quick-lead-input">+ Lead</a>
+    @if($leads->hasPages())
+        <nav class="tema-tinta-pagination" aria-label="Pagination Lead Saya">
+            @if($leads->onFirstPage())<span class="is-disabled">Sebelumnya</span>@else<a href="{{ $leads->previousPageUrl() }}">Sebelumnya</a>@endif
+            <span>Halaman {{ $leads->currentPage() }}</span>
+            @if($leads->hasMorePages())<a href="{{ $leads->nextPageUrl() }}">Berikutnya</a>@else<span class="is-disabled">Berikutnya</span>@endif
+        </nav>
+    @endif
 </section>

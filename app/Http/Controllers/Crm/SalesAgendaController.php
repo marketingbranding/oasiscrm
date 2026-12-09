@@ -210,6 +210,7 @@ class SalesAgendaController extends Controller
         $leadQuery->with(['branch:id,name', 'project:id,project_name', 'stageHistories:id,sales_lead_id,to_stage,changed_at']);
         $openLeadCount = (clone $leadQuery)->whereNull('completed_at')->count();
         $completedLeadCount = (clone $leadQuery)->whereNotNull('completed_at')->count();
+        $needsAttentionLeadCount = $this->leadAttention->whereNeedsAttention(clone $leadQuery)->count();
         $leads = $leadQuery
             ->when($leadStatus === 'completed', fn ($query) => $query->whereNotNull('completed_at'), fn ($query) => $query->whereNull('completed_at'))
             ->latest('lead_date')
@@ -249,7 +250,7 @@ class SalesAgendaController extends Controller
 
         $leadPeriodLabel = $this->leadPeriodLabel($leadPeriod, $leadDateFrom, $leadDateTo);
 
-        return view('crm.sales-pocketbook.sales-agenda', compact('project', 'agendas', 'allAgendas', 'agendaView', 'incompleteAgendaCount', 'agendaGroups', 'leads', 'followUpLeads', 'leadStatus', 'leadPeriod', 'leadDateFrom', 'leadDateTo', 'leadPeriodLabel', 'openLeadCount', 'completedLeadCount', 'tab', 'projects', 'defaultProjectId', 'cascadeProjects', 'leadOptionsEndpoint', 'leadDate', 'promos', 'dailyReminder', 'canExport', 'agendaDate', 'agendaWeek', 'receiptSummary', 'daySubmission', 'submittedRemainingMinutes', 'incompletePreviousAgendas', 'yesterdayAgendas', 'showSalesTour', 'resumeReceipt', 'submissionAttention'));
+        return view('crm.sales-pocketbook.sales-agenda', compact('project', 'agendas', 'allAgendas', 'agendaView', 'incompleteAgendaCount', 'agendaGroups', 'leads', 'followUpLeads', 'leadStatus', 'leadPeriod', 'leadDateFrom', 'leadDateTo', 'leadPeriodLabel', 'openLeadCount', 'completedLeadCount', 'needsAttentionLeadCount', 'tab', 'projects', 'defaultProjectId', 'cascadeProjects', 'leadOptionsEndpoint', 'leadDate', 'promos', 'dailyReminder', 'canExport', 'agendaDate', 'agendaWeek', 'receiptSummary', 'daySubmission', 'submittedRemainingMinutes', 'incompletePreviousAgendas', 'yesterdayAgendas', 'showSalesTour', 'resumeReceipt', 'submissionAttention'));
     }
 
     /**

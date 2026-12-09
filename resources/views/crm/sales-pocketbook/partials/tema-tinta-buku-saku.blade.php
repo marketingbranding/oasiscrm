@@ -22,9 +22,14 @@
     $formatTime = static fn (int $minutes): string => sprintf('%02d.%02d', intdiv($minutes, 60), $minutes % 60);
     $currentMinute = now(config('app.timezone'))->hour * 60 + now(config('app.timezone'))->minute;
     $currentPosition = max(0, min(100, (($currentMinute - $rangeStart) / $rangeLength) * 100));
+    $isToday = $agendaDate->isToday();
+    $yesterday = $agendaDate->subDay();
+    $tomorrow = $agendaDate->addDay();
     $summaryText = $receiptSummary['requires_target']
         ? 'Rencanamu '.$normalMinutes.' dari '.$targetMinutes.' menit, '.($remainingMinutes > 0 ? 'kurang '.$remainingMinutes.' menit' : 'target tercapai').'.'
         : 'Rencanamu '.$normalMinutes.' menit, tanpa target hari kerja.';
+    $dateLabel = $agendaDate->locale('id')->translatedFormat('l, d M');
+    $copyStoreUrl = route('sales-agendas.store');
     $yesterdayAgendaJson = $yesterdayAgendas->map(fn ($agenda): array => [
         'id' => $agenda->id,
         'category' => $agenda->sales_activity_category,
@@ -38,13 +43,20 @@
 
 <section class="tema-tinta-buku-saku" data-tinta-screen="main" aria-labelledby="tema-tinta-buku-saku-title">
     <header class="tema-tinta-intro">
-        <p class="tema-tinta-kicker">Buku Saku hari ini</p>
+        <p class="tema-tinta-kicker">Buku Saku {{ $isToday ? 'hari ini' : $dateLabel }}</p>
         <h1 id="tema-tinta-buku-saku-title">Halo, {{ Auth::user()->name }}</h1>
         <p>{{ $summaryText }}@if($missingPhotoCount > 0) <span class="tema-tinta-highlight">{{ $missingPhotoCount }} agenda belum ada foto.</span>@endif</p>
+        @if($daySubmission)<p class="tema-tinta-submission-status">Sudah dikirim ke koordinator {{ $daySubmission->submitted_at?->format('H:i') }}@if($daySubmission->approval_status ?? false) · {{ $daySubmission->approval_status }}@endif</p>@endif
     </header>
 
+    <nav class="tema-tinta-date-navigation" aria-label="Navigasi tanggal">
+        <a href="{{ route('sales-agendas.index', ['work_date' => $yesterday->toDateString()]) }}">‹ Kemarin</a>
+        <strong>{{ $dateLabel }}</strong>
+        <a href="{{ route('sales-agendas.index', ['work_date' => $tomorrow->toDateString()]) }}">Besok ›</a>
+        @if(! $isToday)<a href="{{ route('sales-agendas.index', ['work_date' => today(config('app.timezone'))->toDateString()]) }}">Hari ini</a>@endif
+    </nav>
+
     <div class="tema-tinta-ruler" role="img" aria-label="Penggaris hari {{ $agendaDate->locale('id')->translatedFormat('l') }}, rentang {{ $formatTime($rangeStart) }} sampai {{ $formatTime($rangeEnd) }}, {{ $normalMinutes }} menit terencana">
-        <div class="tema-tinta-ruler-scale"><span>{{ $formatTime($rangeStart) }}</span><span>{{ $formatTime($rangeEnd) }}</span></div>
         <div class="tema-tinta-ruler-track">
             @foreach($activeAgendas as $agenda)
                 @if(filled($agenda->start_time) && filled($agenda->end_time))
@@ -61,9 +73,11 @@
             @if($agendaDate->isToday())<span class="tema-tinta-now-line" style="left: {{ $currentPosition }}%" aria-hidden="true"></span><span class="tema-tinta-now-label" style="left: {{ $currentPosition }}%">{{ $formatTime($currentMinute) }}</span>@endif
         </div>
         <div class="tema-tinta-ruler-hours">
+            <span class="tema-tinta-ruler-hour-first">{{ $formatTime($rangeStart) }}</span>
             @for($hour = ceil($rangeStart / 120) * 120; $hour < $rangeEnd; $hour += 120)
                 <span style="left: {{ (($hour - $rangeStart) / $rangeLength) * 100 }}%">{{ $formatTime($hour) }}</span>
             @endfor
+            <span class="tema-tinta-ruler-hour-last">{{ $formatTime($rangeEnd) }}</span>
         </div>
         <div class="tema-tinta-ruler-legend" aria-label="Legenda penggaris"><span><i class="done"></i>Selesai</span><span><i class="running"></i>Berjalan</span><span><i></i>Rencana</span><span><i class="empty"></i>Kosong</span></div>
     </div>
@@ -89,13 +103,13 @@
                 @endif</div>
             </article>
         @empty
-            <p class="tema-tinta-empty">Belum ada agenda hari ini.</p>
+            <p class="tema-tinta-empty">Belum ada agenda di tanggal ini.</p>
         @endforelse
     </div>
 
     <div class="tema-tinta-add-actions">
         @if($yesterdayAgendaJson->isNotEmpty() && ! $daySubmission)
-            <button type="button" class="tema-tinta-button tema-tinta-button--ink" data-tinta-copy-yesterday='@json($yesterdayAgendaJson)' @click="copyYesterdayAgenda($event)">Salin agenda kemarin</button>
+            <button type="button" class="tema-tinta-button tema-tinta-button--ink" data-tinta-copy-yesterday='@json($yesterdayAgendaJson)' data-copy-store-url="{{ $copyStoreUrl }}" data-copy-scheduled-date="{{ $agendaDate->toDateString() }}" @click="copyYesterdayAgenda($event)">Salin agenda kemarin</button>
         @endif
         <a class="tema-tinta-button tema-tinta-button--highlight tema-tinta-add-button" href="#agenda-input" data-tinta-add-agenda @click.prevent="openAgendaSheet($event)">+ Tambah agenda</a>
     </div>
@@ -118,4 +132,5 @@
             <p x-show="copyYesterdayResults" x-text="copyYesterdayResults ? `${copyYesterdayResults.copied} tersalin, ${copyYesterdayResults.rejected.length} ditolak: ${copyYesterdayResults.rejected.join('; ')}` : ''" role="status"></p>
         </div>
     </div>
+    @include('crm.sales-pocketbook.partials.agenda-create-sheet')
 </section>

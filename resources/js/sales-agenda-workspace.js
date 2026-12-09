@@ -474,7 +474,10 @@ export default function registerSalesAgendaWorkspace(Alpine) {
             }
 
             form.reset();
-            form.querySelector('[name="title"]')?.removeAttribute('data-tinta-manual');
+            const titleInput = form.querySelector('[name="title"]');
+            if (typeof titleInput?.removeAttribute === 'function') {
+                titleInput.removeAttribute('data-tinta-manual');
+            }
             form.action = form.dataset.createAction;
             form.querySelector('[data-agenda-method]').value = '';
             form.querySelector('[data-agenda-expected-updated-at]').value = '';

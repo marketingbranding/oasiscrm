@@ -156,6 +156,43 @@
 .tema-tinta :is(.crm-data-table th, .crm-data-table td) { border-color: var(--garis-halus); font-family: var(--font-isi); }
 .tema-tinta :is(.crm-button, .crm-icon-button, .crm-filter-chip, .crm-status-badge) { text-transform: none; letter-spacing: normal; }
 
+.tema-tinta .dashboard-kpi {
+    border: 1px solid var(--garis);
+    border-radius: var(--sudut-kartu);
+    box-shadow: var(--bayang-kertas);
+}
+
+.tema-tinta .dashboard-kpi::before {
+    display: none;
+}
+
+.tema-tinta .dashboard-kpi-label {
+    color: var(--teks-sekunder);
+    font-family: var(--font-isi);
+    font-size: 13px;
+    font-weight: 400;
+    letter-spacing: normal;
+    text-transform: none;
+}
+
+.tema-tinta .dashboard-kpi-value {
+    color: var(--tinta);
+    font-family: var(--font-judul);
+    font-weight: 800;
+}
+
+.tema-tinta main :is(input, select, textarea) {
+    border: 1.5px solid var(--garis-kontrol);
+    border-radius: var(--sudut-kecil);
+    background: var(--kertas);
+    color: var(--tinta);
+    font-family: var(--font-isi);
+}
+
+.tema-tinta main :is(input, select, textarea):focus {
+    border-color: var(--tinta);
+}
+
 @media (prefers-reduced-motion: reduce) {
     .tema-tinta :is(.crm-button, .crm-icon-button, .crm-filter-chip) { transition: none; }
 }

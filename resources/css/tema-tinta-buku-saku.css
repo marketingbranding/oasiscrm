@@ -74,5 +74,13 @@ body.sales-personal-page.tema-tinta, body.sales-personal-page.tema-tinta #crm-ma
 .tema-tinta .tema-tinta-filter-chips a.is-active { background: var(--tt-highlight); }
 .tema-tinta .tema-tinta-lead-list { display: grid; gap: var(--jarak-3); }
 .tema-tinta .tema-tinta-floating-lead { position: fixed; right: var(--jarak-4); bottom: var(--jarak-4); z-index: 20; }
+.tema-tinta .sales-bottom-sheet, .tema-tinta .sales-bottom-sheet * { font-family: var(--font-body), Figtree, sans-serif; color: var(--tt-ink); }
+.tema-tinta .sales-bottom-sheet { border-radius: var(--sudut-kartu) var(--sudut-kartu) 0 0; }
+.tema-tinta .sales-bottom-sheet h2, .tema-tinta .sales-bottom-sheet legend { font-family: var(--font-judul), Bricolage Grotesque, sans-serif; text-transform: none; }
+.tema-tinta .sales-bottom-sheet .sales-lead-label, .tema-tinta .sales-bottom-sheet .crm-field-label { text-transform: none; }
+.tema-tinta .sales-bottom-sheet .sales-category-chip, .tema-tinta .sales-bottom-sheet .sales-duration-chip { border-radius: 999px; color: var(--tt-ink); }
+.tema-tinta .sales-bottom-sheet .sales-category-chip.is-active, .tema-tinta .sales-bottom-sheet .sales-duration-chip.is-active { border-color: var(--tt-highlight); background: var(--tt-highlight); color: var(--tt-ink); }
+.tema-tinta .sales-bottom-sheet .sales-receipt-form-actions .crm-button--primary { background: var(--tt-highlight); color: var(--tt-ink); }
+.tema-tinta .sales-bottom-sheet .sales-receipt-form-actions .crm-button--secondary { color: var(--tt-ink); }
 @media (max-width: 640px) { .tema-tinta .tema-tinta-agenda-card, .tema-tinta .tema-tinta-lead-card { flex-direction: column; } .tema-tinta .tema-tinta-agenda-actions, .tema-tinta .tema-tinta-lead-actions { justify-content: flex-start; } }
 @media (prefers-reduced-motion: reduce) { .tema-tinta .tema-tinta-ruler-block { transition: none; } }

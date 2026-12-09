@@ -57,7 +57,11 @@ class SalesAgendaWorkspaceRenderTest extends TestCase
                 ->get(route('sales-agendas.index', ['tab' => 'leads', 'work_date' => '2026-10-30']))
                 ->assertOk()
                 ->assertSee('tema-tinta-lead-saya', false)
-                ->assertSee('Minggu ini');
+                ->assertSee('Minggu ini')
+                ->assertSee('id="quick-lead-input"', false)
+                ->assertSee('action="'.route('sales-leads.store').'"', false)
+                ->assertSee('salesLeadSubmit()', false)
+                ->assertSee('salesDuplicatePhone', false);
         } finally {
             DB::table('app_settings')->updateOrInsert(
                 ['key' => 'theme_tinta'],
@@ -158,6 +162,29 @@ class SalesAgendaWorkspaceRenderTest extends TestCase
 
         $this->actingAs($sales)->get(route('sales-agendas.index', ['work_date' => CarbonImmutable::today()->toDateString()]))
             ->assertOk()->assertSeeText('Selesai')->assertSee('name="activity_result"', false)->assertDontSeeText('Unggah foto bukti');
+    }
+
+    public function test_tinta_ruler_has_unique_two_hour_labels_for_default_range(): void
+    {
+        [$sales] = $this->salesContext();
+        DB::table('app_settings')->updateOrInsert(['key' => 'theme_tinta'], ['value' => json_encode(['mode' => 'all', 'branch_ids' => []]), 'group' => 'feature_flags', 'created_at' => now(), 'updated_at' => now()]);
+        app(AppSettingResolver::class)->forget('theme_tinta');
+
+        try {
+            $html = $this->actingAs($sales)->get(route('sales-agendas.index', ['work_date' => '2026-10-30']))->assertOk()->getContent();
+            preg_match('/<div class="tema-tinta-ruler-hours">(.*?)<\/div>/s', $html, $matches);
+            $rulerHours = $matches[1] ?? '';
+            $this->assertSame(1, substr_count($rulerHours, 'tema-tinta-ruler-hour-first">08.00<'));
+            $this->assertSame(0, substr_count($rulerHours, 'style="left: 0%">08.00<'));
+            $this->assertSame(1, substr_count($rulerHours, '>10.00<'));
+            $this->assertSame(1, substr_count($rulerHours, '>12.00<'));
+            $this->assertSame(1, substr_count($rulerHours, '>14.00<'));
+            $this->assertSame(1, substr_count($rulerHours, '>16.00<'));
+            $this->assertSame(1, substr_count($rulerHours, '>17.00<'));
+        } finally {
+            DB::table('app_settings')->updateOrInsert(['key' => 'theme_tinta'], ['value' => json_encode(['mode' => 'off', 'branch_ids' => []]), 'group' => 'feature_flags', 'created_at' => now(), 'updated_at' => now()]);
+            app(AppSettingResolver::class)->forget('theme_tinta');
+        }
     }
 
     public function test_tinta_ruler_expands_to_late_agenda(): void
@@ -1290,6 +1317,37 @@ class SalesAgendaWorkspaceRenderTest extends TestCase
             ->assertDontSee('data-agenda-receipt-preview', false)
             ->assertDontSee('sales-receipt-submit-form', false)
             ->assertSee('Simpan agenda tambahan');
+    }
+
+    public function test_theme_tinta_leads_can_post_quick_lead_from_same_workspace(): void
+    {
+        [$sales, $project] = $this->salesContext();
+        DB::table('app_settings')->updateOrInsert(['key' => 'theme_tinta'], ['value' => json_encode(['mode' => 'all', 'branch_ids' => []]), 'group' => 'feature_flags', 'created_at' => now(), 'updated_at' => now()]);
+        app(AppSettingResolver::class)->forget('theme_tinta');
+
+        try {
+            $this->actingAs($sales)
+                ->post(route('sales-leads.store'), [
+                    'branch_id' => $project->branch_id,
+                    'project_id' => $project->id,
+                    'sales_user_id' => $sales->id,
+                    'lead_date' => '2026-10-30',
+                    'customer_name' => 'Lead Tema Tinta',
+                    'phone' => '081234567899',
+                    'source' => 'Referral',
+                    'platform' => 'WhatsApp',
+                    'campaign_name' => 'Referral',
+                    'current_status' => 'no_response',
+                    'operation_uuid' => (string) Str::uuid(),
+                ])
+                ->assertRedirect()
+                ->assertSessionHasNoErrors();
+
+            $this->assertDatabaseHas('sales_leads', ['customer_name' => 'Lead Tema Tinta', 'sales_user_id' => $sales->id]);
+        } finally {
+            DB::table('app_settings')->updateOrInsert(['key' => 'theme_tinta'], ['value' => json_encode(['mode' => 'off', 'branch_ids' => []]), 'group' => 'feature_flags', 'created_at' => now(), 'updated_at' => now()]);
+            app(AppSettingResolver::class)->forget('theme_tinta');
+        }
     }
 
     public function test_lead_saya_renders_counts_cards_and_add_action(): void

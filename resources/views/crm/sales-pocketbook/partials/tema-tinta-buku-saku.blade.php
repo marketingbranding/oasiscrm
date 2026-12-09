@@ -19,6 +19,10 @@
     $rangeStart = min($rangeStart, 8 * 60);
     $rangeEnd = max($rangeEnd, 17 * 60);
     $rangeLength = max(1, $rangeEnd - $rangeStart);
+    $firstIntermediateHour = (int) ceil($rangeStart / 120) * 120;
+    if ($firstIntermediateHour <= $rangeStart) {
+        $firstIntermediateHour += 120;
+    }
     $formatTime = static fn (int $minutes): string => sprintf('%02d.%02d', intdiv($minutes, 60), $minutes % 60);
     $currentMinute = now(config('app.timezone'))->hour * 60 + now(config('app.timezone'))->minute;
     $currentPosition = max(0, min(100, (($currentMinute - $rangeStart) / $rangeLength) * 100));
@@ -74,7 +78,7 @@
         </div>
         <div class="tema-tinta-ruler-hours">
             <span class="tema-tinta-ruler-hour-first">{{ $formatTime($rangeStart) }}</span>
-            @for($hour = ceil($rangeStart / 120) * 120; $hour < $rangeEnd; $hour += 120)
+            @for($hour = $firstIntermediateHour; $hour < $rangeEnd; $hour += 120)
                 <span style="left: {{ (($hour - $rangeStart) / $rangeLength) * 100 }}%">{{ $formatTime($hour) }}</span>
             @endfor
             <span class="tema-tinta-ruler-hour-last">{{ $formatTime($rangeEnd) }}</span>
@@ -122,7 +126,7 @@
     @endif
 
     <div x-show="copyYesterdayOpen" x-cloak class="tema-tinta-copy-sheet" role="dialog" aria-modal="true" aria-labelledby="tema-tinta-copy-title">
-        <div class="tema-tinta-copy-panel">
+        <div class="tema-tinta-copy-panel" x-ref="copyYesterdayPanel">
             <h2 id="tema-tinta-copy-title">Salin agenda kemarin</h2>
             <p>Pilih agenda yang ingin disalin ke hari ini.</p>
             <template x-for="agenda in copyYesterdayItems" :key="agenda.id">

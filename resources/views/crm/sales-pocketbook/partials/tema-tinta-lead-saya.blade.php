@@ -19,7 +19,10 @@
             <p class="tema-tinta-empty">Belum ada lead yang cocok.</p>
         @endforelse
     </div>
-    <a class="tema-tinta-floating-lead tema-tinta-button tema-tinta-button--highlight" href="{{ route('sales-pocketbook.index', ['tab' => 'leads']) }}#quick-lead-input">+ Lead</a>
+    <div id="quick-lead-input" class="tema-tinta-quick-lead">
+        @include('crm.sales-pocketbook.partials.lead-quick-input')
+    </div>
+    <a class="tema-tinta-floating-lead tema-tinta-button tema-tinta-button--highlight" href="#quick-lead-input" @click.prevent="const panel = document.querySelector('#quick-lead-input details'); if (panel) { panel.open = true; panel.scrollIntoView({ behavior: 'smooth', block: 'start' }); panel.querySelector('input:not([type=hidden])')?.focus(); }">+ Lead</a>
     @if($leads->hasPages())
         <nav class="tema-tinta-pagination" aria-label="Pagination Lead Saya">
             @if($leads->onFirstPage())<span class="is-disabled">Sebelumnya</span>@else<a href="{{ $leads->previousPageUrl() }}">Sebelumnya</a>@endif

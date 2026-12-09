@@ -263,14 +263,16 @@ test('copies every checked yesterday agenda and reports partial failures', async
     try {
         registerSalesAgendaWorkspace({ data(name, factory) { registrations[name] = factory; } });
         const workspace = registrations.salesAgendaWorkspace();
-        workspace.copyYesterdayItems = [
-            { id: 1, category: 'Kunjungan', title: 'Agenda 1', start: '09:00', end: '10:00', duration: 60, location: 'Kota' },
-            { id: 2, category: 'Kunjungan', title: 'Agenda 2', start: '16:00', end: '21:00', duration: 300, location: 'Kota' },
-        ];
-        workspace.$el = {
-            querySelectorAll: () => checked,
-            querySelector: () => ({ dataset: { copyStoreUrl: '/sales-agendas', copyScheduledDate: '2026-10-30' } }),
-        };
+        workspace.copyYesterdayAgenda({ currentTarget: { dataset: {
+            tintaCopyYesterday: JSON.stringify([
+                { id: 1, category: 'Kunjungan', title: 'Agenda 1', start: '09:00', end: '10:00', duration: 60, location: 'Kota' },
+                { id: 2, category: 'Kunjungan', title: 'Agenda 2', start: '16:00', end: '21:00', duration: 300, location: 'Kota' },
+            ]),
+            copyStoreUrl: '/sales-agendas',
+            copyScheduledDate: '2026-10-30',
+        } } });
+        workspace.$el = { querySelectorAll: () => [] };
+        workspace.$refs = { copyYesterdayPanel: { querySelectorAll: () => checked } };
         await workspace.copyYesterdaySelected();
         assert.equal(requests.length, 2);
         assert.equal(workspace.copyYesterdayResults.copied, 1);
@@ -283,6 +285,19 @@ test('copies every checked yesterday agenda and reports partial failures', async
     }
 });
 
+test('reports a visible message when no yesterday agenda is selected', async () => {
+    const registrations = {};
+
+    registerSalesAgendaWorkspace({ data(name, factory) { registrations[name] = factory; } });
+    const workspace = registrations.salesAgendaWorkspace();
+    workspace.copyYesterdayItems = [{ id: 1, title: 'Agenda', start: '09:00', end: '10:00' }];
+    workspace.$refs = { copyYesterdayPanel: { querySelectorAll: () => [] } };
+
+    await workspace.copyYesterdaySelected();
+
+    assert.deepEqual(workspace.copyYesterdayResults, { copied: 0, rejected: ['Pilih minimal satu agenda.'] });
+});
+
 test('reports missing copy URL instead of failing silently', async () => {
     const previousDocument = globalThis.document;
     const registrations = {};
@@ -292,10 +307,7 @@ test('reports missing copy URL instead of failing silently', async () => {
         registerSalesAgendaWorkspace({ data(name, factory) { registrations[name] = factory; } });
         const workspace = registrations.salesAgendaWorkspace();
         workspace.copyYesterdayItems = [{ id: 1, title: 'Agenda', start: '09:00', end: '10:00' }];
-        workspace.$el = {
-            querySelectorAll: () => [{ value: '1' }],
-            querySelector: () => ({ dataset: {} }),
-        };
+        workspace.$refs = { copyYesterdayPanel: { querySelectorAll: () => [{ value: '1' }] } };
         await workspace.copyYesterdaySelected();
         assert.match(workspace.copyYesterdayResults.rejected[0], /URL salin agenda tidak tersedia/);
     } finally {

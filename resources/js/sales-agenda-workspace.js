@@ -17,6 +17,8 @@ export default function registerSalesAgendaWorkspace(Alpine) {
         agendaLockOwner: 'sales-agenda-create-sheet',
         copyYesterdayOpen: false,
         copyYesterdayItems: [],
+        copyYesterdayStoreUrl: '',
+        copyYesterdayScheduledDate: '',
         copyYesterdayResults: null,
 
         init() {
@@ -79,7 +81,10 @@ export default function registerSalesAgendaWorkspace(Alpine) {
         },
 
         copyYesterdayAgenda(event) {
-            this.copyYesterdayItems = JSON.parse(event.currentTarget.dataset.tintaCopyYesterday || '[]');
+            const target = event.currentTarget;
+            this.copyYesterdayItems = JSON.parse(target.dataset.tintaCopyYesterday || '[]');
+            this.copyYesterdayStoreUrl = target.dataset.copyStoreUrl || '';
+            this.copyYesterdayScheduledDate = target.dataset.copyScheduledDate || '';
             this.copyYesterdayOpen = this.copyYesterdayItems.length > 0;
             this.copyYesterdayResults = null;
         },
@@ -90,12 +95,15 @@ export default function registerSalesAgendaWorkspace(Alpine) {
         },
 
         async copyYesterdaySelected() {
-            const selected = [...this.$el.querySelectorAll('[data-copy-yesterday-item]:checked')]
+            const selected = [...(this.$refs.copyYesterdayPanel?.querySelectorAll('[data-copy-yesterday-item]:checked') || [])]
                 .map((input) => this.copyYesterdayItems.find((agenda) => String(agenda.id) === String(input.value)))
                 .filter(Boolean);
-            const button = this.$el.querySelector('[data-tinta-copy-yesterday]');
-            const storeUrl = button?.dataset.copyStoreUrl;
-            const scheduledDate = button?.dataset.copyScheduledDate;
+            if (selected.length === 0) {
+                this.copyYesterdayResults = { copied: 0, rejected: ['Pilih minimal satu agenda.'] };
+                return;
+            }
+            const storeUrl = this.copyYesterdayStoreUrl;
+            const scheduledDate = this.copyYesterdayScheduledDate;
             const dataToken = document.querySelector('meta[name="csrf-token"]')?.content;
             if (!storeUrl || !scheduledDate || !dataToken) {
                 this.copyYesterdayResults = { copied: 0, rejected: ['Form atau URL salin agenda tidak tersedia.'] };

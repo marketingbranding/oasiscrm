@@ -11,7 +11,9 @@ use App\Models\Permission;
 use App\Models\Role;
 use App\Models\SalesCoordinatorSales;
 use App\Models\SalesLead;
+use App\Models\SalesLeadTarget;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use App\Services\OptimisticLockService;
 use App\Services\SalesPocketbookOnboardingService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -941,6 +943,43 @@ class SalesPocketbookTest extends TestCase
         ]))->assertOk();
         $this->assertContains($visible->id, $response->viewData('leads')->pluck('id'));
         $this->assertNotContains('Lead Bukan Tim', $response->viewData('leads')->pluck('customer_name'));
+    }
+
+    public function test_brief_target_lead_follows_active_branch_project_and_sales_filters(): void
+    {
+        [$branch, $project, $sales] = $this->salesContext();
+        $otherProject = LeadMaster::create(['branch_id' => $branch->id, 'project_name' => 'Other Project', 'is_active' => true]);
+        $otherSales = $this->sales($branch, $otherProject, 'Other Sales');
+        SalesLeadTarget::create([
+            'sales_user_id' => $sales->id,
+            'target_month' => '2026-07-01',
+            'period_year' => 2026,
+            'period_month' => 7,
+            'target_leads' => 3,
+            'lead_target' => 3,
+        ]);
+        SalesLeadTarget::create([
+            'sales_user_id' => $otherSales->id,
+            'target_month' => '2026-07-01',
+            'period_year' => 2026,
+            'period_month' => 7,
+            'target_leads' => 9,
+            'lead_target' => 9,
+        ]);
+        $this->lead($sales, $project, 'Lead Filtered');
+        $this->lead($otherSales, $otherProject, 'Lead Outside Filter');
+        $manager = $this->user('manager', $branch, 'Manager');
+
+        $response = $this->actingAs($manager)->get(route('sales-pocketbook.index', [
+            'target_month' => '2026-07',
+            'branch_id' => $branch->id,
+            'project_id' => $project->id,
+            'sales_user_id' => $sales->id,
+        ]))->assertOk();
+
+        $summaries = $response->viewData('targetSummaries');
+        $this->assertSame([3], $summaries->pluck('target')->all());
+        $this->assertSame([1], $summaries->pluck('actual')->all());
     }
 
     public function test_manager_keeps_branch_monitoring_and_outside_branch_is_denied(): void

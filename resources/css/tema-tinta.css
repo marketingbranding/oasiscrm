@@ -181,7 +181,7 @@
     font-weight: 800;
 }
 
-.tema-tinta main :is(input, select, textarea) {
+.tema-tinta main :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=hidden]):not([type=color]), select, textarea) {
     border: 1.5px solid var(--garis-kontrol);
     border-radius: var(--sudut-kecil);
     background: var(--kertas);
@@ -189,7 +189,7 @@
     font-family: var(--font-isi);
 }
 
-.tema-tinta main :is(input, select, textarea):focus {
+.tema-tinta main :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=hidden]):not([type=color]), select, textarea):focus {
     border-color: var(--tinta);
 }
 

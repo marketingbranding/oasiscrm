@@ -954,6 +954,19 @@ class SalesPocketbookTest extends TestCase
         $response->assertOk()->assertSee('Siti Nur-Aini');
     }
 
+    public function test_br_search_does_not_match_inside_a_name_or_treat_percent_as_a_wildcard(): void
+    {
+        [$branch, $project, $sales] = $this->salesContext();
+        $this->lead($sales, $project, 'Nurul');
+        $this->lead($sales, $project, 'Siti Nur-Aini');
+
+        $insideName = $this->actingAs($sales)->get(route('sales-pocketbook.index', ['tab' => 'leads', 'q' => 'ur']));
+        $insideName->assertOk()->assertDontSee('Nurul')->assertDontSee('Siti Nur-Aini');
+
+        $wildcard = $this->actingAs($sales)->get(route('sales-pocketbook.index', ['tab' => 'leads', 'q' => '%']));
+        $wildcard->assertOk()->assertDontSee('Nurul')->assertDontSee('Siti Nur-Aini');
+    }
+
     public function test_brief_target_lead_follows_active_branch_project_and_sales_filters(): void
     {
         [$branch, $project, $sales] = $this->salesContext();

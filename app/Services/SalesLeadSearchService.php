@@ -21,14 +21,11 @@ class SalesLeadSearchService
             return $query;
         }
 
-        if ($term === '%') {
-            return $query->whereRaw('1 = 0');
-        }
-
         $digits = preg_replace('/\D+/', '', $term) ?? '';
         $escapedTerm = $this->escapeLike($term);
         $namePrefix = $escapedTerm.'%';
-        $nameWord = '%'.$escapedTerm.'%';
+        $nameWord = '% '.$escapedTerm.'%';
+        $nameHyphenWord = '%-'.$escapedTerm.'%';
         $phone = null;
         $phoneSuffix = null;
 
@@ -44,9 +41,10 @@ class SalesLeadSearchService
             }
         }
 
-        return $query->where(function (Builder $search) use ($namePrefix, $nameWord, $phone, $phoneSuffix): void {
+        return $query->where(function (Builder $search) use ($namePrefix, $nameWord, $nameHyphenWord, $phone, $phoneSuffix): void {
             $search->whereRaw("customer_name LIKE ? ESCAPE '!'", [$namePrefix])
-                ->orWhereRaw("customer_name LIKE ? ESCAPE '!'", [$nameWord]);
+                ->orWhereRaw("customer_name LIKE ? ESCAPE '!'", [$nameWord])
+                ->orWhereRaw("customer_name LIKE ? ESCAPE '!'", [$nameHyphenWord]);
 
             if ($phone !== null) {
                 $search->orWhereRaw("normalized_phone LIKE ? ESCAPE '!'", [$phone]);

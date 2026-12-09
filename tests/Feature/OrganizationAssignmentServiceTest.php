@@ -63,8 +63,7 @@ class OrganizationAssignmentServiceTest extends TestCase
     public function test_br_user_edit_primary_non_admin_membership_is_not_editable(): void
     {
         $branch = $this->branch('SLO');
-        $user = $this->user('manager', null);
-        $user->update(['branch_id' => $branch->id]);
+        $user = $this->user('manager', $branch);
 
         $membership = $user->fresh()->branches()->whereKey($branch->id)->firstOrFail()->pivot;
         $this->assertFalse((bool) $membership->can_edit);
@@ -73,8 +72,11 @@ class OrganizationAssignmentServiceTest extends TestCase
     public function test_br_user_edit_primary_admin_cabang_membership_defaults_to_editable(): void
     {
         $branch = $this->branch('SLO');
-        $user = $this->user('staff', $branch);
-        $user->update(['staff_type' => 'admin_cabang']);
+        $user = User::factory()->create([
+            'role_id' => Role::where('slug', 'staff')->firstOrFail()->id,
+            'staff_type' => 'admin_cabang',
+            'branch_id' => $branch->id,
+        ]);
 
         app(BranchAssignmentService::class)->assign($user, [$branch->id], $branch->id);
 

@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Services\AppSettingResolver;
 use App\Services\AppSettingService;
 use App\Support\AppSettingCatalog;
+use App\Support\ThemeResolver;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Validation\ValidationException;
@@ -71,6 +72,35 @@ class AppSettingTest extends TestCase
 
         $this->assertSame(['mode' => 'branches', 'branch_ids' => [$branch->id]], app(AppSettingResolver::class)->value('lead_stages_v3'));
         $this->assertDatabaseHas('activity_log', ['event' => 'app_setting_updated']);
+    }
+
+    public function test_theme_tinta_scoped_rollout_saves_from_settings_form_and_resolves_for_magelang(): void
+    {
+        $superadmin = $this->user('superadmin');
+        $magelang = Branch::query()->create([
+            'code' => 'MGL',
+            'name' => 'KC MAGELANG',
+            'is_active' => true,
+        ]);
+        $user = User::factory()->create([
+            'role_id' => Role::query()->where('slug', 'superadmin')->value('id'),
+            'branch_id' => $magelang->id,
+            'password_changed_at' => now(),
+            'account_status' => 'active',
+        ]);
+
+        $this->actingAs($superadmin)->put(route('admin.app-settings.update'), [
+            'settings' => [
+                'theme_tinta__mode' => 'branches',
+                'theme_tinta__branch_ids' => [$magelang->id],
+            ],
+        ])->assertRedirect(route('admin.app-settings.index'));
+
+        $this->assertSame(
+            ['mode' => 'branches', 'branch_ids' => [$magelang->id]],
+            app(AppSettingResolver::class)->value('theme_tinta'),
+        );
+        $this->assertTrue(ThemeResolver::tintaEnabledFor($user));
     }
 
     public function test_br01_to_br04_default_calendar_allows_full_form_save_when_app_settings_is_empty(): void

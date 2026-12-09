@@ -18,12 +18,14 @@ final class FeatureFlag
             return $value;
         }
 
-        if (! is_array($value) || $branchId === null) {
+        if (! is_array($value)) {
             return false;
         }
 
         return $value['mode'] === 'all'
-            || ($value['mode'] === 'branches' && in_array($branchId, $value['branch_ids'], true));
+            || ($branchId !== null
+                && $value['mode'] === 'branches'
+                && in_array($branchId, $value['branch_ids'], true));
     }
 
     public static function enabled(string $key): bool

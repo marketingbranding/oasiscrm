@@ -14,6 +14,35 @@
             Halaman ini memakai data sintetis dan tidak mengubah data operasional. Primitive yang belum ditampilkan tetap berstatus legacy atau future target.
         </x-crm.alert>
 
+        <section id="tinta-stabilo-preview" class="tema-tinta rounded-[var(--sudut-besar)] bg-[var(--latar)] p-[var(--jarak-6)]" data-testid="tinta-stabilo-preview">
+            <div class="mb-[var(--jarak-4)]">
+                <p class="text-sm font-semibold text-[var(--teks-sekunder)]">Pilot tema</p>
+                <h2 class="font-[var(--font-judul)] text-2xl font-bold text-[var(--tinta)]">Tinta &amp; Stabilo</h2>
+                <p class="mt-1 text-[var(--teks-sekunder)]">Preview ini selalu tampil tanpa mengaktifkan feature flag.</p>
+            </div>
+            <div class="grid gap-[var(--jarak-4)] lg:grid-cols-2">
+                <div class="rounded-[var(--sudut-kartu)] bg-[var(--kertas)] p-[var(--jarak-4)] shadow-[var(--bayang-kertas)]">
+                    <h3 class="font-[var(--font-judul)] text-lg font-bold">Aksi dan pilihan</h3>
+                    <div class="mt-3 flex flex-wrap gap-2">
+                        <button type="button" class="crm-button crm-button--primary">Simpan rencana</button>
+                        <button type="button" class="crm-button crm-button--secondary">Batal</button>
+                        <button type="button" class="crm-filter-chip" aria-pressed="true">Cabang terpilih</button>
+                    </div>
+                </div>
+                <div class="rounded-[var(--sudut-kartu)] bg-[var(--kertas)] p-[var(--jarak-4)] shadow-[var(--bayang-kertas)]">
+                    <h3 class="font-[var(--font-judul)] text-lg font-bold">Status dan isian</h3>
+                    <div class="mt-3 flex flex-wrap gap-2">
+                        <span class="crm-status-badge crm-status-badge--success">Selesai</span>
+                        <span class="crm-status-badge crm-status-badge--warning">Perlu perhatian</span>
+                        <span class="crm-status-badge crm-status-badge--danger">Error</span>
+                    </div>
+                    <label class="mt-4 grid gap-1 font-semibold" for="tinta-demo-field">Nama proyek
+                        <input id="tinta-demo-field" class="crm-control" value="Proyek Contoh">
+                    </label>
+                </div>
+            </div>
+        </section>
+
         <x-crm.section id="design-principles" eyebrow="01 / Arah" title="Prinsip Desain" description="Modern operational workspace dengan identitas retro workstation yang terkendali.">
             <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
                 @foreach([

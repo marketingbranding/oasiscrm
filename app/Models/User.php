@@ -92,7 +92,7 @@ class User extends Authenticatable implements MustVerifyEmail
                 'user_id' => $user->id,
                 'branch_id' => $user->branch_id,
                 'can_view' => true,
-                'can_edit' => true,
+                'can_edit' => $user->isSales() || $user->isAdminCabang(),
                 'can_sync' => true,
                 'can_manage_members' => false,
                 'created_at' => now(),

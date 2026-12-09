@@ -15,7 +15,7 @@
             @else
                 <div class="sales-receipt-light-meter" data-tour-target="work-summary">
                     <div><strong>{{ $receiptSummary['normal_minutes'] }} / {{ $receiptSummary['target_minutes'] }} menit</strong><span>{{ $receiptSummary['remaining_minutes'] > 0 ? 'Isi '.$receiptSummary['remaining_minutes'].' menit lagi' : 'Target tercapai' }}</span></div>
-                    <div class="sales-receipt-light-meter-track" role="progressbar" aria-label="Progress menit agenda" aria-valuemin="0" aria-valuemax="{{ $receiptSummary['target_minutes'] }}" aria-valuenow="{{ $receiptSummary['normal_minutes'] }}"><span style="width: {{ ($receiptSummary['normal_minutes'] / max(1, $receiptSummary['target_minutes'])) * 100 }}%"></span></div>
+                    <div class="sales-receipt-light-meter-track" role="progressbar" aria-label="Progress menit agenda" aria-valuemin="0" aria-valuemax="{{ $receiptSummary['target_minutes'] }}" aria-valuenow="{{ $receiptSummary['normal_minutes'] }}"><span style="width: {{ min(100, ($receiptSummary['normal_minutes'] / max(1, $receiptSummary['target_minutes'])) * 100) }}%"></span></div>
                 </div>
             @endif
 

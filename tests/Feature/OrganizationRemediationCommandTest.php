@@ -84,6 +84,46 @@ class OrganizationRemediationCommandTest extends TestCase
         $this->assertDatabaseMissing('organization_assignments', ['user_id' => $child->id]);
     }
 
+    public function test_br33_unhandled_sales_detail_is_reported_as_skipped(): void
+    {
+        [$sales, $coordinator] = $this->salesMapping();
+        $service = $this->createMock(OrganizationBackfillService::class);
+        $service->method('run')->with(true)->willReturn([
+            'proposals' => [],
+            'details' => [[
+                'user_id' => $sales->id,
+                'parent_user_id' => $coordinator->id,
+                'relationship_type' => OrganizationAssignment::SALES_TEAM_MEMBER_OF,
+                'reason' => 'Anomali lain.',
+            ]],
+        ]);
+        $this->app->instance(OrganizationBackfillService::class, $service);
+
+        $this->artisan('organization:remediate', ['--reason' => 'Fixture remediation'])
+            ->assertExitCode(0)
+            ->expectsOutputToContain('detail Anomali lain. / sales_team_member_of tidak ditangani');
+    }
+
+    public function test_br33_reporting_inactive_detail_is_reported_as_skipped(): void
+    {
+        [$sales, $supervisor] = $this->salesMapping();
+        $service = $this->createMock(OrganizationBackfillService::class);
+        $service->method('run')->with(true)->willReturn([
+            'proposals' => [],
+            'details' => [[
+                'user_id' => $sales->id,
+                'parent_user_id' => $supervisor->id,
+                'relationship_type' => OrganizationAssignment::REPORTS_TO,
+                'reason' => 'Pengguna yang dipindahkan harus aktif.',
+            ]],
+        ]);
+        $this->app->instance(OrganizationBackfillService::class, $service);
+
+        $this->artisan('organization:remediate', ['--reason' => 'Fixture remediation'])
+            ->assertExitCode(0)
+            ->expectsOutputToContain('detail Pengguna yang dipindahkan harus aktif. / reports_to tidak ditangani');
+    }
+
     public function test_br33_inactive_sales_mapping_requires_close_inactive(): void
     {
         [$sales, $coordinator] = $this->salesMapping(false);

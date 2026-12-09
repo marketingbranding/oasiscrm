@@ -144,11 +144,15 @@ class OrganizationRemediate extends Command
     /** @param array<string, mixed> $detail @param array<string, array<int, int|string>> $result */
     private function processInactiveDetail(array $detail, bool $apply, bool $closeInactive, string $reason, SalesCoordinatorAssignmentService $salesAssignments, array &$result): void
     {
-        if (($detail['reason'] ?? '') !== 'Pengguna yang dipindahkan harus aktif.' || ($detail['relationship_type'] ?? null) !== OrganizationAssignment::SALES_TEAM_MEMBER_OF) {
-            return;
-        }
+        $detailReason = (string) ($detail['reason'] ?? 'tanpa alasan');
+        $relationshipType = (string) ($detail['relationship_type'] ?? 'tanpa tipe relasi');
         $userId = (int) ($detail['user_id'] ?? 0);
         $parentId = (int) ($detail['parent_user_id'] ?? 0);
+        if ($detailReason !== 'Pengguna yang dipindahkan harus aktif.' || $relationshipType !== OrganizationAssignment::SALES_TEAM_MEMBER_OF) {
+            $this->skip($result, $userId, "detail {$detailReason} / {$relationshipType} tidak ditangani");
+
+            return;
+        }
         if (! $closeInactive) {
             $this->skip($result, $userId, 'gunakan --close-inactive');
 

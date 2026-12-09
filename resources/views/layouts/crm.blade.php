@@ -41,8 +41,8 @@
         }
     </style>
 </head>
-<body class="flex min-h-screen flex-col bg-[var(--oasis-page-bg)] font-['Times_New_Roman'] antialiased @if(auth()->check() && \App\Support\FeatureFlag::enabledForBranch('theme_tinta', auth()->user()->branch_id)) tema-tinta @endif @yield('body-class')"
-      @if(auth()->check() && \App\Support\FeatureFlag::enabledForBranch('theme_tinta', auth()->user()->branch_id)) data-theme-tinta="enabled" @endif
+<body class="flex min-h-screen flex-col bg-[var(--oasis-page-bg)] font-['Times_New_Roman'] antialiased @if(\App\Support\ThemeResolver::tintaEnabledFor(auth()->user())) tema-tinta @endif @yield('body-class')"
+      @if(\App\Support\ThemeResolver::tintaEnabledFor(auth()->user())) data-theme-tinta="enabled" @endif
       x-data="crmShell(@js(['activeGroups' => collect($navigation)->where('active', true)->pluck('key')->values()]))">
     @if(request()->boolean('reminder_dismiss_failed'))
         <script>history.replaceState(null, '', new URL(location.href).pathname + new URL(location.href).search.replace(/([?&])reminder_dismiss_failed=1(&|$)/, '$1').replace(/[?&]$/, '') + location.hash)</script>

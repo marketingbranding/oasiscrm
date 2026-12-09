@@ -6,6 +6,8 @@ use App\Models\Branch;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\AppSettingResolver;
+use App\Support\FeatureFlag;
+use App\Support\ThemeResolver;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
@@ -33,6 +35,8 @@ class ThemeTintaFlagTest extends TestCase
 
         $bodyWithTheme = 'data-theme-tinta="enabled"';
 
+        $this->assertTrue(ThemeResolver::tintaEnabledFor($user));
+        $this->assertFalse(ThemeResolver::tintaEnabledFor($other));
         $this->actingAs($user)->get(route('admin.design-system'))->assertSee($bodyWithTheme, false);
         $this->actingAs($other)->get(route('admin.design-system'))->assertDontSee($bodyWithTheme, false);
     }
@@ -41,9 +45,13 @@ class ThemeTintaFlagTest extends TestCase
     {
         $this->setFlag(['mode' => 'all', 'branch_ids' => []]);
 
-        $this->actingAs($this->user(['branch_id' => null]))->get(route('admin.design-system'))
+        $this->assertFalse(FeatureFlag::enabledForBranch('theme_tinta', null));
+        $user = $this->user(['branch_id' => null]);
+
+        $this->assertTrue(ThemeResolver::tintaEnabledFor($user));
+        $this->actingAs($user)->get(route('admin.design-system'))
             ->assertOk()
-            ->assertSee('data-theme-tinta="enabled"', false);
+            ->assertSee('tema-tinta', false);
     }
 
     public function test_guest_pages_do_not_receive_theme_class(): void

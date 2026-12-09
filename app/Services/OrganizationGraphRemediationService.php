@@ -22,7 +22,8 @@ final class OrganizationGraphRemediationService
      *     expected_legacy_parent_user_id:int|null,
      *     expected_graph_parent_user_id:int|null,
      *     reason:string,
-     *     relationship_type?:string
+     *     relationship_type?:string,
+     *     source?:string
      * } $approval
      */
     public function applyApproved(array $approval): ?OrganizationAssignment
@@ -73,9 +74,13 @@ final class OrganizationGraphRemediationService
                 throw ValidationException::withMessages(['organization' => 'Mapping Sales Coordinator legacy tidak sesuai dengan approval.']);
             }
 
+            $source = $approval['source'] ?? ($relationshipType === OrganizationAssignment::SALES_TEAM_MEMBER_OF
+                ? 'phase_2_6_remediation'
+                : 'phase_2_5_remediation');
+
             return $relationshipType === OrganizationAssignment::SALES_TEAM_MEMBER_OF
-                ? $this->graph->assignSalesTeamMember($user, $parent, source: 'phase_2_6_remediation', reason: $approval['reason'])
-                : $this->graph->assign($user, $parent, source: 'phase_2_5_remediation', reason: $approval['reason']);
+                ? $this->graph->assignSalesTeamMember($user, $parent, source: $source, reason: $approval['reason'])
+                : $this->graph->assign($user, $parent, source: $source, reason: $approval['reason']);
         }, attempts: 3);
     }
 

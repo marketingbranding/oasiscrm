@@ -48,7 +48,19 @@ class SalesCoordinatorAssignmentService
         });
     }
 
-    public function syncSalesCoordinator(User $sales, ?User $coordinator, ?User $actor = null): void
+    public function closeSalesCoordinator(User $sales, User $coordinator, ?User $actor = null, ?string $reason = null): void
+    {
+        SalesCoordinatorSales::query()
+            ->where('sales_user_id', $sales->id)
+            ->where('coordinator_user_id', $coordinator->id)
+            ->current()
+            ->with(['coordinator', 'sales'])
+            ->lockForUpdate()
+            ->get()
+            ->each(fn (SalesCoordinatorSales $assignment) => $this->end($assignment, $actor, $reason));
+    }
+
+    public function syncSalesCoordinator(User $sales, ?User $coordinator, ?User $actor = null, ?string $reason = null): void
     {
         if ($coordinator !== null) {
             $this->assign($sales, $coordinator);
@@ -61,7 +73,7 @@ class SalesCoordinatorAssignmentService
             ->current()
             ->with(['coordinator', 'sales'])
             ->get()
-            ->each(fn (SalesCoordinatorSales $assignment) => $this->end($assignment, $actor));
+            ->each(fn (SalesCoordinatorSales $assignment) => $this->end($assignment, $actor, $reason));
     }
 
     public function assign(User $sales, User $coordinator): SalesCoordinatorSales
@@ -106,10 +118,10 @@ class SalesCoordinatorAssignmentService
         });
     }
 
-    private function end(SalesCoordinatorSales $assignment, ?User $actor = null): void
+    private function end(SalesCoordinatorSales $assignment, ?User $actor = null, ?string $reason = null): void
     {
         $assignment->loadMissing(['coordinator', 'sales']);
-        $this->graph->closeSalesTeamMember($assignment->sales, $assignment->coordinator, 'Sales Coordinator mapping berakhir.', $actor);
+        $this->graph->closeSalesTeamMember($assignment->sales, $assignment->coordinator, $reason ?? 'Sales Coordinator mapping berakhir.', $actor);
         $assignment->update(['is_active' => false, 'ended_at' => today()]);
     }
 }

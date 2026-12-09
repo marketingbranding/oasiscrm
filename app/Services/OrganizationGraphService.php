@@ -264,19 +264,19 @@ class OrganizationGraphService
                 ->lockForUpdate()
                 ->first();
 
-            if ($assignment === null) {
-                return;
+            if ($assignment !== null) {
+                $assignment->forceFill([
+                    'is_active' => false,
+                    'ended_at' => today()->toDateString(),
+                    'changed_by' => $actor?->id,
+                    'lock_version' => $assignment->lock_version + 1,
+                    'reason' => $reason ?? $assignment->reason,
+                ])->save();
             }
 
-            $assignment->forceFill([
-                'is_active' => false,
-                'ended_at' => today()->toDateString(),
-                'changed_by' => $actor?->id,
-                'lock_version' => $assignment->lock_version + 1,
-                'reason' => $reason ?? $assignment->reason,
-            ])->save();
             $this->audit->log('organization_sales_team_assignment_closed', $sales, $actor, [
                 'coordinator_id' => $coordinator->id,
+                'canonical_assignment_id' => $assignment?->id,
             ], [
                 'coordinator_id' => $coordinator->id,
                 'reason' => $reason,

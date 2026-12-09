@@ -171,7 +171,7 @@ class SupervisorSalesMonitoringService
             'coordinators' => $team['coordinators'],
             'salesUsers' => $coordinatorId ? $team['sales']->whereIn('id', $team['sales_ids_by_coordinator'][$coordinatorId] ?? [])->values() : ($directFilter ? $team['sales']->whereIn('id', $team['direct_sales_ids'])->values() : $team['sales']),
             'kpi' => [
-                'coordinator_count' => $coordinatorRows->count(),
+                'coordinator_count' => $directFilter ? 0 : $coordinatorRows->count(),
                 'sales_count' => $salesRows->count(),
                 'agenda_count' => $salesRows->sum('agenda_count'),
                 'agenda_done' => $salesRows->sum('agenda_done'),

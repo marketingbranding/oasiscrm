@@ -141,7 +141,7 @@ class SupervisorSalesPocketbookTest extends TestCase
 
         $screen = $this->actingAs($this->supervisor)->get(route('sales-pocketbook.index', ['period' => 'today', 'coordinator_id' => 'direct']));
         $screen->assertOk()->assertSee('Langsung di bawah SPV')->assertSee($directSales->name)->assertDontSee($this->sales1->name);
-        $this->assertSame(1, $this->resolve(['period' => 'today', 'coordinator_id' => 'direct'])['kpi']['coordinator_count']);
+        $this->assertSame(0, $this->resolve(['period' => 'today', 'coordinator_id' => 'direct'])['kpi']['coordinator_count']);
 
         foreach ([
             'sales-pocketbook.supervisor-monitoring.lead-export' => $lead->customer_name,

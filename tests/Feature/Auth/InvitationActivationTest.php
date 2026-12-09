@@ -36,7 +36,6 @@ class InvitationActivationTest extends TestCase
         $mail = (new UserInvitationNotification('test-token', $second, $inviter))->toMail($user);
         $this->assertSame('Aktifkan akun OASIS Anda', $mail->subject);
         $this->assertTrue(collect($mail->introLines)->contains(fn (string $line): bool => str_contains($line, 'berlaku sampai')));
-        Notification::assertSentTo($user, UserInvitationNotification::class);
         Notification::assertSentToTimes($user, UserInvitationNotification::class, 2);
     }
 

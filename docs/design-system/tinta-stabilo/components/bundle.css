@@ -1,0 +1,63 @@
+/* OASIS Tinta & Stabilo — kelas komponen (awalan ts-). Butuh tokens.css. */
+.ts-root{font-family:var(--font-isi);color:var(--tinta);font-size:15px;line-height:22px;-webkit-font-smoothing:antialiased}
+.ts-root *{box-sizing:border-box}
+.ts-angka{font-variant-numeric:tabular-nums}
+
+/* Tombol */
+.ts-tombol{display:inline-flex;align-items:center;justify-content:center;gap:var(--jarak-2);min-height:var(--tinggi-sentuh);padding:0 18px;border-radius:var(--sudut-kecil);border:1.5px solid transparent;font:600 15px/20px var(--font-isi);cursor:pointer;transition:background-color .15s ease-out,transform .1s ease-out}
+.ts-tombol:focus-visible{outline:var(--lebar-fokus) solid var(--tinta);outline-offset:2px}
+.ts-tombol:active{transform:translateY(1px)}
+.ts-tombol--utama{background:var(--tinta);color:var(--kertas)}
+.ts-tombol--utama:hover{background:var(--tinta-tekan)}
+.ts-tombol--aksen{background:var(--stabilo);color:var(--tinta)}
+.ts-tombol--sekunder{background:var(--kertas);color:var(--tinta);border-color:var(--garis-kontrol)}
+.ts-tombol--sekunder:hover{background:var(--latar)}
+.ts-tombol--teks{background:transparent;color:var(--tinta);padding:0 10px;text-decoration:underline;text-underline-offset:3px}
+.ts-tombol--bahaya{background:var(--kertas);color:var(--bahaya);border-color:var(--bahaya)}
+.ts-tombol[disabled]{opacity:.45;cursor:not-allowed}
+
+/* Chip */
+.ts-chip{display:inline-flex;align-items:center;gap:6px;min-height:var(--tinggi-sentuh);padding:0 16px;border-radius:var(--sudut-pil);border:1.5px solid var(--garis-kontrol);background:var(--kertas);color:var(--tinta);font:600 15px/20px var(--font-isi);cursor:pointer}
+.ts-chip[aria-pressed="true"]{background:var(--stabilo);border-color:var(--stabilo)}
+.ts-chip:focus-visible{outline:var(--lebar-fokus) solid var(--tinta);outline-offset:2px}
+.ts-chip-baris{display:flex;flex-wrap:wrap;gap:var(--jarak-2)}
+
+/* Kertas */
+.ts-latar{background:var(--latar);padding:var(--jarak-6)}
+.ts-kertas{background:var(--kertas);border-radius:var(--sudut-kartu);box-shadow:var(--bayang-kertas);padding:var(--jarak-4)}
+.ts-kertas--halaman{border-radius:var(--sudut-besar);padding:var(--jarak-6)}
+.ts-kertas__judul{font:700 18px/24px var(--font-judul);margin:0 0 var(--jarak-1)}
+.ts-kertas__ket{font-size:13px;line-height:18px;color:var(--teks-sekunder);margin:0}
+.ts-ringkasan{font:400 17px/26px var(--font-isi);margin:0}
+.ts-ringkasan b{font:800 22px/26px var(--font-judul);font-variant-numeric:tabular-nums}
+.ts-sapuan{background:linear-gradient(transparent 55%,var(--stabilo) 55%,var(--stabilo) 90%,transparent 90%);padding:0 2px}
+
+/* Isian */
+.ts-isian{display:flex;flex-direction:column;gap:6px}
+.ts-isian label{font-weight:600;font-size:15px}
+.ts-isian input,.ts-isian select,.ts-isian textarea{min-height:var(--tinggi-sentuh);border:1.5px solid var(--garis-kontrol);border-radius:var(--sudut-kecil);padding:0 14px;font:400 15px/22px var(--font-isi);color:var(--tinta);background:var(--kertas)}
+.ts-isian input:focus{outline:var(--lebar-fokus) solid var(--tinta);outline-offset:1px;border-color:var(--tinta)}
+.ts-isian__ket{font-size:13px;line-height:18px;color:var(--teks-sekunder)}
+.ts-isian--error input{border-color:var(--bahaya)}
+.ts-isian--error .ts-isian__ket{color:var(--bahaya)}
+
+/* Status */
+.ts-status{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:var(--sudut-pil);font:600 13px/18px var(--font-isi)}
+.ts-status::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
+.ts-status--rencana{background:var(--stabilo);color:var(--tinta)}
+.ts-status--selesai{background:var(--selesai-muda);color:var(--selesai)}
+.ts-status--peringatan{background:var(--peringatan-muda);color:var(--peringatan)}
+.ts-status--error{background:var(--bahaya-muda);color:var(--bahaya)}
+
+/* Penggaris hari */
+.ts-penggaris{position:relative}
+.ts-penggaris__jalur{position:relative;height:36px;border-radius:var(--sudut-kecil);background:var(--kertas);border:1.5px dashed var(--garis);overflow:hidden}
+.ts-penggaris__blok{position:absolute;top:3px;bottom:3px;border-radius:7px}
+.ts-penggaris__blok--rencana{background:var(--stabilo)}
+.ts-penggaris__blok--selesai{background:var(--tinta)}
+.ts-penggaris__blok--istirahat{background:repeating-linear-gradient(135deg,var(--garis) 0 2px,transparent 2px 7px)}
+.ts-penggaris__kini{position:absolute;top:-6px;bottom:-6px;width:2px;background:var(--tinta)}
+.ts-penggaris__kini::after{content:"";position:absolute;top:-4px;left:-3px;width:8px;height:8px;border-radius:50%;background:var(--tinta)}
+.ts-penggaris__jam{display:flex;justify-content:space-between;margin-top:6px;font-size:12px;color:var(--teks-sekunder);font-variant-numeric:tabular-nums}
+
+@media (prefers-reduced-motion:reduce){.ts-tombol{transition:none}.ts-tombol:active{transform:none}}

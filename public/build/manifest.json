@@ -1,11 +1,20 @@
 {
   "resources/css/app.css": {
-    "file": "assets/app-gS2YJi-_.css",
+    "file": "assets/app-CkJVTiNx.css",
     "name": "app",
     "names": [
       "app.css"
     ],
     "src": "resources/css/app.css",
+    "isEntry": true
+  },
+  "resources/css/tema-tinta.css": {
+    "file": "assets/tema-tinta-CwX2W9I_.css",
+    "name": "tema-tinta",
+    "names": [
+      "tema-tinta.css"
+    ],
+    "src": "resources/css/tema-tinta.css",
     "isEntry": true
   },
   "resources/css/workspace-v2.css": {

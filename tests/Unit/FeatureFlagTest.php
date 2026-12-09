@@ -21,6 +21,7 @@ class FeatureFlagTest extends TestCase
             'lead_stages_v3' => false,
             'transaction_events_v3' => false,
             'dana_talangan_primary_source' => false,
+            'theme_tinta' => false,
         ], $flags);
     }
 

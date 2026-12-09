@@ -21,7 +21,7 @@
     @endif
     <link rel="icon" type="image/svg+xml" href="{{ asset('favicon.svg') }}">
     @if(is_file(public_path('build/manifest.json')))
-        @vite(['resources/css/app.css', 'resources/js/app.js'])
+        @vite(['resources/css/app.css', 'resources/css/tema-tinta.css', 'resources/js/app.js'])
     @else
         <style>body{font-family:Arial,sans-serif;margin:0}.asset-warning{padding:8px;background:#fcc20f;border:2px solid #000}</style>
     @endif
@@ -41,7 +41,8 @@
         }
     </style>
 </head>
-<body class="flex min-h-screen flex-col bg-[var(--oasis-page-bg)] font-['Times_New_Roman'] antialiased @yield('body-class')"
+<body class="flex min-h-screen flex-col bg-[var(--oasis-page-bg)] font-['Times_New_Roman'] antialiased @if(\App\Support\ThemeResolver::tintaEnabledFor(auth()->user())) tema-tinta @endif @yield('body-class')"
+      @if(\App\Support\ThemeResolver::tintaEnabledFor(auth()->user())) data-theme-tinta="enabled" @endif
       x-data="crmShell(@js(['activeGroups' => collect($navigation)->where('active', true)->pluck('key')->values()]))">
     @if(request()->boolean('reminder_dismiss_failed'))
         <script>history.replaceState(null, '', new URL(location.href).pathname + new URL(location.href).search.replace(/([?&])reminder_dismiss_failed=1(&|$)/, '$1').replace(/[?&]$/, '') + location.hash)</script>

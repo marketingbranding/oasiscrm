@@ -202,6 +202,7 @@ test('opens the shared delete dialog from an agenda action', () => {
 
 test('keeps a stable submit-label target in the agenda Blade view', () => {
     assert.match(agendaReceiptView, /data-agenda-submit-label\s+x-show="!submitting"/);
+    assert.doesNotMatch(agendaReceiptView, /name="activity_result"/);
 });
 
 test('opens add modal without Alpine refs and updates both add labels', () => {

@@ -6,7 +6,7 @@
     $freeDayLabel = $isWeekendDay ? 'akhir pekan' : 'hari libur';
     $freeDayTitle = $isWeekendDay ? 'Akhir pekan' : 'Hari libur';
     $isAllAgendas = ($agendaView ?? 'day') === 'all';
-    $hasDraftAgendas = ! $isAllAgendas && ! $daySubmission && ! $isFreeDay && $agendas->isNotEmpty();
+    $hasDraftAgendas = ! $isAllAgendas && ! $daySubmission && ! $isFreeDay && $agendas->contains(fn ($agenda): bool => $agenda->status === 'planned');
     $agendaService = app(\App\Services\SalesAgendaReceiptService::class);
     $isToday = $agendaDate->isSameDay($today);
     $tomorrow = $today->addDay();

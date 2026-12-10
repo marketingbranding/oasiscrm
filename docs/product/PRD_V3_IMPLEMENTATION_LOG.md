@@ -665,6 +665,13 @@ Aturan penting: tidak ada tebakan nama saja, tidak ada approval berlapis, flag t
 - [x] No production cutover command executed.
 - [x] No product code changed by WP-0.
 
+## WP-2.19.2 — Hotfix hasil awal agenda
+
+- Status: selesai di branch `prd-v3/wp-2.19.2-hotfix-hasil-awal`.
+- Form tambah/ubah agenda tidak lagi menampilkan atau mereset `activity_result`; server store/request tetap tidak diubah.
+- Kartu draft hanya aktif bila ada agenda `planned`, menampilkan ringkasan Selesai/Terjadwal dan aksi kirim yang sudah ada.
+- Changelog idempoten: `2026_12_10_160000_add_wp2192_hotfix_changelog.php`.
+
 ## Langkah berikutnya
 
 1. Review log ini terhadap keputusan produk dan batas migrasi.

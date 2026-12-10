@@ -267,7 +267,7 @@ class TeamDayMonitoringPresenter
             ->push($end)
             ->unique()
             ->sort()
-            ->filter(fn (int $label): bool => $label === $end || $end - $label >= 60)
+            ->filter(fn (int $label): bool => $label === $end || $end - $label > 60)
             ->values()
             ->all();
 

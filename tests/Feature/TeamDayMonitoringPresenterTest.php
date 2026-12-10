@@ -277,6 +277,26 @@ class TeamDayMonitoringPresenterTest extends TestCase
         $this->assertSame('Sales Perhatian 7', $result['attention']['without_agenda']->last()['name']);
     }
 
+    public function test_br_wp41b_monitoring_presenter_drops_ruler_label_exactly_sixty_minutes_before_end(): void
+    {
+        $branch = Branch::create(['name' => 'Cabang Label', 'code' => 'LBL', 'is_active' => true]);
+        $sales = User::factory()->create(['name' => 'Sales Label', 'branch_id' => $branch->id]);
+        $date = CarbonImmutable::parse('2026-08-11', config('app.timezone'));
+        DB::table('app_settings')->updateOrInsert(['key' => 'sales_agenda.weekday_start_time'], ['value' => json_encode('08:00'), 'group' => 'sales_agenda', 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('app_settings')->updateOrInsert(['key' => 'sales_agenda.weekday_end_time'], ['value' => json_encode('21:00'), 'group' => 'sales_agenda', 'created_at' => now(), 'updated_at' => now()]);
+        app(AppSettingResolver::class)->forget('sales_agenda.weekday_start_time');
+        app(AppSettingResolver::class)->forget('sales_agenda.weekday_end_time');
+
+        $result = app(TeamDayMonitoringPresenter::class)->present(
+            User::factory()->create(['branch_id' => $branch->id]),
+            [['title' => 'Tim Label', 'coordinator_id' => null, 'sales' => collect([$sales])]],
+            $date,
+        );
+
+        $this->assertSame([480, 720, 960, 1260], $result['ruler']['labels']);
+        $this->assertNotContains(1200, $result['ruler']['labels']);
+    }
+
     public function test_br_wp41b_monitoring_presenter_exposes_team_target_label_for_status_chip(): void
     {
         $branch = Branch::create(['name' => 'Cabang Target', 'code' => 'TRG', 'is_active' => true]);

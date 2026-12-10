@@ -76,7 +76,7 @@
                                 <a href="{{ route('sales-agendas.show', [$agenda, 'return_work_date' => $monitorDate->toDateString()]) }}" class="tema-tinta-monitoring-block {{ $agenda->status === 'done' ? 'is-done' : 'is-planned' }}" style="left: {{ $left }}%; width: {{ $width }}%" title="{{ $agenda->title }} · {{ $formatTime($agenda->start_time) }}–{{ $formatTime($agenda->end_time) }}"><span class="sr-only">{{ $agenda->title }}</span></a>
                             @endforeach
                         </div>
-                        <strong class="tema-tinta-monitoring-minutes">{{ $row['total_label'] }}</strong>
+                        <strong class="tema-tinta-monitoring-minutes" data-counts="{{ $row['agenda_count'] }} kegiatan · {{ $row['completed_count'] }} selesai">{{ $row['total_label'] }}</strong>
                         <span class="tema-tinta-status {{ $row['status'] === 'Tercapai' ? 'is-done' : ($row['status'] === 'Belum kirim' ? 'is-missing' : ($row['status'] === 'Hari bebas' ? 'is-neutral' : 'is-planned')) }}">{{ $row['status'] }}</span>
                     </article>
                 @endforeach

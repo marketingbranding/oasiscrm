@@ -640,6 +640,30 @@ class CoordinatorSalesMonitoringServiceTest extends TestCase
         $this->assertSame(['Lead lama'], $custom['actionableLeads']->pluck('customer_name')->all());
     }
 
+    public function test_wp41b_monitoring_header_hides_ruler_label_sixty_minutes_before_workday_end(): void
+    {
+        DB::table('app_settings')->updateOrInsert(['key' => 'theme_tinta'], [
+            'value' => json_encode(['mode' => 'all', 'branch_ids' => []], JSON_THROW_ON_ERROR),
+            'group' => 'feature_flags',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        DB::table('app_settings')->updateOrInsert(['key' => 'sales_agenda.weekday_start_time'], ['value' => json_encode('08:00'), 'group' => 'sales_agenda', 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('app_settings')->updateOrInsert(['key' => 'sales_agenda.weekday_end_time'], ['value' => json_encode('21:00'), 'group' => 'sales_agenda', 'created_at' => now(), 'updated_at' => now()]);
+        foreach (['theme_tinta', 'sales_agenda.weekday_start_time', 'sales_agenda.weekday_end_time'] as $key) {
+            app(AppSettingResolver::class)->forget($key);
+        }
+
+        $this->actingAs($this->coordinator)->get(route('sales-pocketbook.index', ['tab' => 'today', 'monitor_date' => '2026-08-11']))
+            ->assertOk()
+            ->assertSee('data-tinta-screen="monitoring-tim"', false)
+            ->assertSee('08.00')
+            ->assertSee('12.00')
+            ->assertSee('16.00')
+            ->assertSee('21.00')
+            ->assertDontSee('20.00');
+    }
+
     public function test_wp41b_monitoring_theme_is_gated_for_coordinator(): void
     {
         DB::table('app_settings')->updateOrInsert(['key' => 'theme_tinta'], [

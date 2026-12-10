@@ -57,7 +57,7 @@ export function calculateAgendaRange({
     }
 
     if (end <= start) {
-        return invalidResult('Agenda paling malam sampai jam 23.59. Kalau kegiatannya lanjut lewat tengah malam, buat agenda baru untuk besok mulai jam 00.00.');
+        return invalidResult('Agenda paling malam sampai jam 23.55. Kalau kegiatannya lanjut lewat tengah malam, buat agenda baru untuk besok mulai jam 00.00.');
     }
 
     return calculateAgendaSlot({
@@ -65,7 +65,7 @@ export function calculateAgendaRange({
         agendas,
         requestedStart: startTime,
         durationMinutes,
-        schedule: { ...schedule, endTime: '23:59' },
+        schedule: { ...schedule, endTime: '23:55' },
         allowOutsideSchedule,
     });
 }
@@ -127,7 +127,7 @@ export function calculateAgendaSlot({
         }
 
     } else if (start + duration >= 24 * 60) {
-        return invalidResult('Agenda paling malam sampai jam 23.59. Kalau kegiatannya lanjut lewat tengah malam, buat agenda baru untuk besok mulai jam 00.00.');
+        return invalidResult('Agenda paling malam sampai jam 23.55. Kalau kegiatannya lanjut lewat tengah malam, buat agenda baru untuk besok mulai jam 00.00.');
     }
 
     const end = start + duration;

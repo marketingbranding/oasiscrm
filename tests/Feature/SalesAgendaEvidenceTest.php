@@ -310,7 +310,7 @@ class SalesAgendaEvidenceTest extends TestCase
         app(SalesPocketbookOnboardingService::class)->skip($sales);
 
         $this->actingAs($sales)->get(route('sales-agendas.index'))->assertOk()
-            ->assertSee('+ Tambah rencana')
+            ->assertSee('+ Tambah agenda')
             ->assertSee('action="'.route('sales-agendas.store').'"', false)
             ->assertSee('name="operation_uuid"', false)
             ->assertSee('Menyimpan...', false)

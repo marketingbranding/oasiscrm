@@ -742,7 +742,7 @@ class SalesAgendaReceiptAuthorizationTest extends TestCase
         $messages = $request->messages();
 
         $this->assertSame('Kategori kegiatan wajib dipilih.', $messages['sales_activity_category.required']);
-        $this->assertSame('Waktu selesai harus setelah waktu mulai.', $messages['end_time.after']);
+        $this->assertSame('Agenda paling malam sampai jam 23.55. Kalau kegiatannya lanjut lewat tengah malam, buat agenda baru untuk besok mulai jam 00.00.', $messages['end_time.after']);
         $this->assertSame('Token pembaruan agenda tidak valid.', $messages['expected_updated_at.max']);
     }
 

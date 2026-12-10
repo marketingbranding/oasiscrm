@@ -46,7 +46,7 @@ class UpdateSubmittedSalesAgendaRequest extends FormRequest
             'start_time.date_format' => 'Format waktu mulai harus HH:MM.',
             'end_time.required' => 'Waktu selesai wajib diisi.',
             'end_time.date_format' => 'Format waktu selesai harus HH:MM.',
-            'end_time.after' => 'Waktu selesai harus setelah waktu mulai.',
+            'end_time.after' => 'Agenda paling malam sampai jam 23.55. Kalau kegiatannya lanjut lewat tengah malam, buat agenda baru untuk besok mulai jam 00.00.',
             'location.string' => 'Lokasi harus berupa teks.',
             'location.max' => 'Lokasi maksimal 255 karakter.',
             'reason.required' => 'Alasan perubahan wajib diisi.',

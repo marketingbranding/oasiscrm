@@ -96,7 +96,7 @@ class SalesAgendaReceiptWorkflowTest extends TestCase
     {
         [$owner] = $this->salesContext();
 
-        $this->expectExceptionMessage('Agenda paling malam sampai jam 23.59. Kalau kegiatannya lanjut lewat tengah malam, buat agenda baru untuk besok mulai jam 00.00.');
+        $this->expectExceptionMessage('Agenda paling malam sampai jam 23.55. Kalau kegiatannya lanjut lewat tengah malam, buat agenda baru untuk besok mulai jam 00.00.');
         app(SalesAgendaReceiptService::class)->assertTimeSlotAvailable($owner, CarbonImmutable::parse('2026-10-29'), '17:00', '00:00');
     }
 
@@ -227,7 +227,7 @@ class SalesAgendaReceiptWorkflowTest extends TestCase
         [$owner] = $this->salesContext();
         $date = CarbonImmutable::parse('2026-10-29');
 
-        $this->expectExceptionMessage('Agenda paling malam sampai jam 23.59. Kalau kegiatannya lanjut lewat tengah malam, buat agenda baru untuk besok mulai jam 00.00.');
+        $this->expectExceptionMessage('Agenda paling malam sampai jam 23.55. Kalau kegiatannya lanjut lewat tengah malam, buat agenda baru untuk besok mulai jam 00.00.');
         app(SalesAgendaReceiptService::class)->assertTimeSlotAvailable($owner, $date, '23:00', '00:00');
     }
 

@@ -1,11 +1,39 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { calculateAgendaRange, calculateAgendaSlot, formatAgendaTime, resolveAgendaDuration, scheduleForDate } from '../../resources/js/sales-agenda-slot.js';
 import registerSalesAgendaWorkspace from '../../resources/js/sales-agenda-workspace.js';
+
+test('does not hide the agenda end-time field in source or built CSS', () => {
+    const css = fs.readFileSync(new URL('../../resources/css/app.css', import.meta.url), 'utf8');
+
+    assert.doesNotMatch(css, /:has\(#sales-agenda-end-time\)[^{]*\{[^}]*display:\s*none/);
+});
 
 test('formats agenda minutes as HH:MM', () => {
     assert.equal(formatAgendaTime(0), '00:00');
     assert.equal(formatAgendaTime(510), '08:30');
+});
+
+test('accepts 23.55 and rejects 23.59 as end times under five-minute rules', () => {
+    const accepted = calculateAgendaRange({
+        date: '2026-10-26',
+        startTime: '17:00',
+        endTime: '23:55',
+        allowOutsideSchedule: true,
+    });
+    const rejected = calculateAgendaRange({
+        date: '2026-10-26',
+        startTime: '17:00',
+        endTime: '23:59',
+        allowOutsideSchedule: true,
+    });
+
+    assert.equal(accepted.ok, true);
+    assert.equal(accepted.durationMinutes, 415);
+    assert.equal(rejected.ok, false);
+    assert.match(rejected.message, /kelipatan 5 menit/);
+    assert.equal(calculateAgendaRange({ date: '2026-10-26', startTime: '20:00', endTime: '00:00', allowOutsideSchedule: true }).message, 'Agenda paling malam sampai jam 23.55. Kalau kegiatannya lanjut lewat tengah malam, buat agenda baru untuk besok mulai jam 00.00.');
 });
 
 test('calculates a selected 17.00–21.00 range as 240 minutes', () => {
@@ -30,7 +58,7 @@ test('rejects a range that crosses midnight with the agenda-specific message', (
     });
 
     assert.equal(result.ok, false);
-    assert.match(result.message, /Agenda paling malam sampai jam 23\.59/);
+    assert.match(result.message, /Agenda paling malam sampai jam 23\.55/);
 });
 
 test('starts an empty Monday at 08:00 and computes remaining weekday minutes', () => {

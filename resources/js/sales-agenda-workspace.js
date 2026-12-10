@@ -324,9 +324,6 @@ export default function registerSalesAgendaWorkspace(Alpine) {
         },
 
          syncAutoTitle() {
-            if (document.body?.dataset.themeTinta !== 'enabled' && !document.body?.classList.contains('tema-tinta')) {
-                return;
-            }
             const panel = this.$refs.agendaPanel;
             const category = panel?.querySelector('[name="sales_activity_category"]')?.value;
             const location = panel?.querySelector('[name="location"]')?.value;
@@ -361,6 +358,7 @@ export default function registerSalesAgendaWorkspace(Alpine) {
             const startInput = panel?.querySelector('[name="start_time"]');
             const endInput = panel?.querySelector('[name="end_time"]');
             const preview = panel?.querySelector('[data-end-preview]');
+            const totalPreview = panel?.querySelector('[data-total-preview]');
             const error = panel?.querySelector('[data-slot-error]');
             if (!form || !startInput || !endInput) {
                 return;
@@ -378,6 +376,7 @@ export default function registerSalesAgendaWorkspace(Alpine) {
             if (!result.ok) {
                 if (error) error.textContent = result.message;
                 if (preview) preview.textContent = result.message;
+                if (totalPreview) totalPreview.textContent = result.message;
                 this.syncChipState();
                 return result;
             }
@@ -389,6 +388,9 @@ export default function registerSalesAgendaWorkspace(Alpine) {
             if (error) error.textContent = '';
             if (preview) {
                 preview.textContent = `Durasi ${Math.floor(result.durationMinutes / 60)} jam${result.durationMinutes % 60 ? ` ${result.durationMinutes % 60} menit` : ''}${result.remainingMinutes === null ? '' : ` · sisa ${result.remainingMinutes} menit`}`;
+            }
+            if (totalPreview) {
+                totalPreview.textContent = `Total ${Math.floor(result.durationMinutes / 60)} jam${result.durationMinutes % 60 ? ` ${result.durationMinutes % 60} menit` : ''} · selesai jam ${result.endTime.replace(':', '.')}`;
             }
             this.syncChipState();
 
@@ -514,7 +516,7 @@ export default function registerSalesAgendaWorkspace(Alpine) {
         },
 
         formatTime(minutes) {
-            const safeMinutes = Math.min(23 * 60 + 59, Math.max(0, Number(minutes) || 0));
+            const safeMinutes = Math.min(23 * 60 + 55, Math.max(0, Number(minutes) || 0));
 
             return `${String(Math.floor(safeMinutes / 60)).padStart(2, '0')}:${String(safeMinutes % 60).padStart(2, '0')}`;
         },

@@ -105,7 +105,7 @@ class SalesAgendaReceiptService
         $endMinute = $this->timeToMinutes($endTime);
 
         if ($startMinute < 0 || $endMinute > (23 * 60 + 59) || $endMinute <= $startMinute) {
-            throw new RuntimeException('Agenda paling malam sampai jam 23.59. Kalau kegiatannya lanjut lewat tengah malam, buat agenda baru untuk besok mulai jam 00.00.');
+            throw new RuntimeException('Agenda paling malam sampai jam 23.55. Kalau kegiatannya lanjut lewat tengah malam, buat agenda baru untuk besok mulai jam 00.00.');
         }
 
         $query = $this->agendaQuery($owner, $date)

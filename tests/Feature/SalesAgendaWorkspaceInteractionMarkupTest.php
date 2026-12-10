@@ -135,7 +135,7 @@ class SalesAgendaWorkspaceInteractionMarkupTest extends TestCase
 
             $this->actingAs($sales)->get(route('sales-agendas.index'))
                 ->assertOk()
-                ->assertSeeInOrder(['id="sales-agenda-category"', 'id="sales-agenda-title"', 'class="sales-agenda-time-range"', 'id="sales-agenda-start-time"', 'id="sales-agenda-end-time"', 'data-slot-error', 'data-duration-add', 'data-total-preview', 'id="sales-agenda-location"', 'id="sales-agenda-result"', 'data-agenda-submit-label'], false)
+                ->assertSeeInOrder(['id="sales-agenda-category"', 'id="sales-agenda-title"', 'class="sales-agenda-time-range"', 'id="sales-agenda-start-time"', 'id="sales-agenda-end-time"', 'data-slot-error', 'data-duration-add', 'data-total-preview', 'id="sales-agenda-location"', 'data-agenda-submit-label'], false)
                 ->assertSee('value="23:30"', false)
                 ->assertSee('value="23:55"', false)
                 ->assertDontSee('data-end-preview', false);

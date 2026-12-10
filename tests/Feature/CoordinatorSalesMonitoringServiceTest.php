@@ -650,10 +650,13 @@ class CoordinatorSalesMonitoringServiceTest extends TestCase
         ]);
         app(AppSettingResolver::class)->forget('theme_tinta');
 
-        $this->actingAs($this->coordinator)->get(route('sales-pocketbook.index', ['tab' => 'today']))
+        $this->actingAs($this->coordinator)->get(route('sales-pocketbook.index', ['tab' => 'today', 'monitor_date' => '2026-08-11']))
             ->assertOk()
             ->assertSee('data-tinta-screen="monitoring-tim"', false)
-            ->assertSee('Monitoring tim');
+            ->assertSee('Monitoring tim')
+            ->assertSee('view=detail', false)
+            ->assertSee('sales_id='.$this->sales->id, false)
+            ->assertSee('detail_date=2026-08-11', false);
 
         DB::table('app_settings')->where('key', 'theme_tinta')->delete();
         app(AppSettingResolver::class)->forget('theme_tinta');

@@ -164,7 +164,8 @@ class AdminBranchSalesMonitoringTest extends TestCase
             ->assertOk()
             ->assertSee('data-tinta-screen="monitoring-tim"', false)
             ->assertSee('Monitoring tim')
-            ->assertSee('sales_user_id='.$this->sales->id, false);
+            ->assertSee('sales_user_id='.$this->sales->id, false)
+            ->assertSee('Hanya lihat');
 
         DB::table('app_settings')->where('key', 'theme_tinta')->delete();
         app(AppSettingResolver::class)->forget('theme_tinta');

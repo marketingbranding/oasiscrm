@@ -330,7 +330,9 @@ test('copies every checked yesterday agenda and reports partial failures', async
         assert.equal(requests.length, 2);
         assert.equal(workspace.copyYesterdayResults.copied, 1);
         assert.deepEqual(workspace.copyYesterdayResults.rejected, ['Agenda 2: Ditolak server.']);
-        assert.equal(workspace.copyYesterdayOpen, false);
+        assert.equal(workspace.copyYesterdayOpen, true);
+        assert.equal(globalThis.window.location.href, undefined);
+        workspace.closeCopyYesterday();
         assert.equal(globalThis.window.location.href, '/sales-agendas?work_date=2026-10-30');
     } finally {
         globalThis.document = previousDocument;
@@ -351,6 +353,35 @@ test('reports a visible message when no yesterday agenda is selected', async () 
     await workspace.copyYesterdaySelected();
 
     assert.deepEqual(workspace.copyYesterdayResults, { copied: 0, rejected: ['Pilih minimal satu agenda.'] });
+});
+
+test('reloads immediately only when every copied agenda succeeds', async () => {
+    const previousDocument = globalThis.document;
+    const previousWindow = globalThis.window;
+    const previousFetch = globalThis.fetch;
+    const registrations = {};
+
+    globalThis.document = { querySelector: () => ({ content: 'csrf-token' }) };
+    globalThis.window = { location: { pathname: '/sales-agendas' } };
+    globalThis.fetch = async () => ({ ok: true, json: async () => ({}) });
+
+    try {
+        registerSalesAgendaWorkspace({ data(name, factory) { registrations[name] = factory; } });
+        const workspace = registrations.salesAgendaWorkspace();
+        workspace.copyYesterdayAgenda({ currentTarget: { dataset: {
+            tintaCopyYesterday: JSON.stringify([{ id: 1, title: 'Agenda', start: '09:00', end: '10:00', duration: 60 }]),
+            copyStoreUrl: '/sales-agendas',
+            copyScheduledDate: '2026-10-30',
+        } } });
+        workspace.$refs = { copyYesterdayPanel: { querySelectorAll: () => [{ value: '1' }] } };
+        await workspace.copyYesterdaySelected();
+        assert.equal(workspace.copyYesterdayOpen, false);
+        assert.equal(globalThis.window.location.href, '/sales-agendas?work_date=2026-10-30');
+    } finally {
+        globalThis.document = previousDocument;
+        globalThis.window = previousWindow;
+        globalThis.fetch = previousFetch;
+    }
 });
 
 test('reports missing copy URL instead of failing silently', async () => {

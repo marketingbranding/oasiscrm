@@ -107,7 +107,8 @@ class SupervisorSalesPocketbookTest extends TestCase
         $this->actingAs($this->supervisor)->get(route('sales-pocketbook.index', ['monitor_date' => '2026-08-10']))
             ->assertOk()
             ->assertSee('data-tinta-screen="monitoring-tim"', false)
-            ->assertSee('Monitoring tim');
+            ->assertSee('Monitoring tim')
+            ->assertSee('sales_id='.$this->sales1->id, false);
 
         $this->setThemeFlag(null);
 

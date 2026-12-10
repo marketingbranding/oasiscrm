@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Branch;
 use App\Models\ContentItem;
+use App\Models\Holiday;
 use App\Models\LeadMaster;
 use App\Models\SalesAgendaDaySubmission;
 use App\Models\User;
@@ -128,6 +129,117 @@ class TeamDayMonitoringPresenterTest extends TestCase
 
         $this->assertSame('07:30', $result['ruler']['start']);
         $this->assertSame('18:30', $result['ruler']['end']);
+    }
+
+    public function test_br_wp41b_free_day_counts_outside_schedule_agendas_and_uses_neutral_status(): void
+    {
+        $branch = Branch::create(['name' => 'Cabang Libur', 'code' => 'LIB', 'is_active' => true]);
+        $sales = User::factory()->create(['name' => 'Sales Libur', 'branch_id' => $branch->id]);
+        $date = CarbonImmutable::parse('2026-08-12', config('app.timezone'));
+        Holiday::create(['date' => $date->toDateString(), 'name' => 'Libur Cabang', 'branch_id' => $branch->id]);
+        ContentItem::create([
+            'branch_id' => $branch->id,
+            'item_type' => 'agenda',
+            'agenda_type' => ContentItem::SALES_AGENDA_TYPE,
+            'visibility' => 'team',
+            'title' => 'Agenda Hari Libur',
+            'scheduled_date' => $date,
+            'start_time' => '06:00',
+            'end_time' => '07:00',
+            'duration_minutes' => 60,
+            'is_outside_schedule' => true,
+            'status' => 'planned',
+            'owner_user_id' => $sales->id,
+            'created_by' => $sales->id,
+        ]);
+
+        $result = app(TeamDayMonitoringPresenter::class)->present(
+            User::factory()->create(['branch_id' => $branch->id]),
+            [['title' => 'Tim Libur', 'coordinator_id' => null, 'sales' => collect([$sales])]],
+            $date,
+        );
+
+        $row = $result['groups']->first()['rows']->first();
+        $this->assertSame('Hari bebas', $row['status']);
+        $this->assertSame(1, $row['agenda_count']);
+        $this->assertSame('Hari bebas, tanpa target.', $result['summary']);
+        $this->assertSame(0, $result['status_counts']['belum_kirim']);
+        $this->assertSame('06:00', $result['ruler']['start']);
+        $this->assertSame('17:00', $result['ruler']['end']);
+    }
+
+    public function test_br_wp41b_monitoring_presenter_expands_ruler_to_early_agenda(): void
+    {
+        $branch = Branch::create(['name' => 'Cabang Pagi', 'code' => 'PAG', 'is_active' => true]);
+        $project = LeadMaster::create(['branch_id' => $branch->id, 'project_name' => 'Proyek Pagi', 'is_active' => true]);
+        $sales = User::factory()->create(['name' => 'Sales Pagi', 'branch_id' => $branch->id]);
+        $date = CarbonImmutable::parse('2026-08-11', config('app.timezone'));
+        ContentItem::create([
+            'branch_id' => $branch->id,
+            'sales_project_id' => $project->id,
+            'item_type' => 'agenda',
+            'agenda_type' => ContentItem::SALES_AGENDA_TYPE,
+            'visibility' => 'team',
+            'title' => 'Agenda Pagi',
+            'scheduled_date' => $date,
+            'start_time' => '06:00',
+            'end_time' => '07:00',
+            'duration_minutes' => 60,
+            'status' => 'planned',
+            'owner_user_id' => $sales->id,
+            'created_by' => $sales->id,
+        ]);
+
+        $result = app(TeamDayMonitoringPresenter::class)->present(
+            User::factory()->create(['branch_id' => $branch->id]),
+            [['title' => 'Tim Pagi', 'coordinator_id' => null, 'sales' => collect([$sales])]],
+            $date,
+        );
+
+        $this->assertSame('06:00', $result['ruler']['start']);
+        $this->assertSame('17:00', $result['ruler']['end']);
+    }
+
+    public function test_br_wp41b_monitoring_presenter_applies_sales_filter_and_formats_total_status_counts(): void
+    {
+        $branch = Branch::create(['name' => 'Cabang Total', 'code' => 'TOT', 'is_active' => true]);
+        $first = User::factory()->create(['name' => 'Sales Total', 'branch_id' => $branch->id]);
+        $second = User::factory()->create(['name' => 'Sales Lain', 'branch_id' => $branch->id]);
+        $date = CarbonImmutable::parse('2026-08-11', config('app.timezone'));
+        SalesAgendaDaySubmission::create([
+            'owner_user_id' => $first->id,
+            'scheduled_date' => $date,
+            'target_minutes' => 480,
+            'normal_minutes_at_submission' => 60,
+            'submitted_at' => now(),
+        ]);
+        ContentItem::create([
+            'branch_id' => $branch->id,
+            'item_type' => 'agenda',
+            'agenda_type' => ContentItem::SALES_AGENDA_TYPE,
+            'visibility' => 'team',
+            'title' => 'Agenda Total',
+            'scheduled_date' => $date,
+            'start_time' => '09:00',
+            'end_time' => '10:00',
+            'duration_minutes' => 60,
+            'status' => 'planned',
+            'owner_user_id' => $first->id,
+            'created_by' => $first->id,
+        ]);
+
+        $result = app(TeamDayMonitoringPresenter::class)->present(
+            User::factory()->create(['branch_id' => $branch->id]),
+            [['title' => 'Tim Total', 'coordinator_id' => 501, 'sales' => collect([$first, $second])]],
+            $date,
+            ['sales_id' => $first->id],
+        );
+
+        $row = $result['groups']->first()['rows']->first();
+        $this->assertSame(['Sales Total'], $result['groups']->first()['rows']->pluck('name')->all());
+        $this->assertSame('1 jam', $row['total_label']);
+        $this->assertSame('Kurang 7 jam', $row['status']);
+        $this->assertSame(1, $result['status_counts']['kurang']);
     }
 
     public function test_br_wp41b_monitoring_presenter_uses_one_agenda_query_for_thirty_sales(): void

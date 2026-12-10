@@ -17,9 +17,11 @@ use App\Services\CoordinatorSalesMonitoringService;
 use App\Services\PromoOptionService;
 use App\Services\SalesLeadTargetService;
 use App\Services\SalesLeadTransferService;
+use App\Services\TeamDayMonitoringPresenter;
 use App\Services\WorkspaceAccessService;
 use App\Support\FeatureFlag;
 use App\Support\SalesLeadMasterData;
+use App\Support\ThemeResolver;
 use Carbon\CarbonImmutable;
 use DateTimeImmutable;
 use Illuminate\Http\JsonResponse;
@@ -65,6 +67,9 @@ class CoordinatorSalesLeadWorkspaceController extends Controller
             'target_month' => ['nullable', 'date_format:Y-m'],
             'stale_days' => ['nullable', 'integer', 'between:1,14'],
             'focus' => ['nullable', 'in:attention,stale'],
+            'monitor_date' => ['nullable', 'date_format:Y-m-d'],
+            'monitor_status' => ['nullable', 'in:all,belum_kirim,kurang,tercapai'],
+            'monitor_coordinator_id' => ['nullable', 'integer', 'min:1'],
         ]);
         $tab = $filters['tab'] ?? 'today';
         $todayView = $filters['view'] ?? 'today';
@@ -119,6 +124,17 @@ class CoordinatorSalesLeadWorkspaceController extends Controller
         $data['tab'] = $tab;
         $data['todayView'] = $todayView;
         $data['planDayKey'] = $planDayKey;
+        $data['themeTintaEnabled'] = ThemeResolver::tintaEnabledFor($request->user());
+        $data['teamMonitoring'] = $data['themeTintaEnabled'] && $tab === 'today' && $todayView === 'today'
+            ? app(TeamDayMonitoringPresenter::class)->present(
+                $request->user(),
+                $this->monitoring->teamGroupsFor($request->user(), $filters),
+                isset($filters['monitor_date'])
+                    ? CarbonImmutable::createFromFormat('Y-m-d', $filters['monitor_date'], config('app.timezone'))
+                    : CarbonImmutable::today(config('app.timezone')),
+                $filters,
+            )
+            : null;
         $data['todayWorkspace'] = $tab === 'today'
             ? $this->monitoring->todayWorkspace(
                 $request->user(),

@@ -100,6 +100,23 @@ class SupervisorSalesPocketbookTest extends TestCase
         $this->actingAs($supplemental)->get(route('sales-pocketbook.index'))->assertOk()->assertViewIs('crm.sales-pocketbook.sales-agenda');
     }
 
+    public function test_wp41b_monitoring_theme_is_gated_for_supervisor(): void
+    {
+        $this->setThemeFlag(['mode' => 'all', 'branch_ids' => []]);
+
+        $this->actingAs($this->supervisor)->get(route('sales-pocketbook.index', ['monitor_date' => '2026-08-10']))
+            ->assertOk()
+            ->assertSee('data-tinta-screen="monitoring-tim"', false)
+            ->assertSee('Monitoring tim')
+            ->assertSee('sales_id='.$this->sales1->id, false);
+
+        $this->setThemeFlag(null);
+
+        $this->actingAs($this->supervisor)->get(route('sales-pocketbook.index'))
+            ->assertOk()
+            ->assertDontSee('data-tinta-screen="monitoring-tim"', false);
+    }
+
     public function test_coordinator_today_tab_renders_the_team_dashboard_contract(): void
     {
         $this->actingAs($this->coordinatorA)
@@ -699,6 +716,21 @@ class SupervisorSalesPocketbookTest extends TestCase
             ->assertDontSee(route('sales-agendas.update', $selectedAgenda), false)
             ->assertDontSee(route('coordinator-leads.sync'), false)
             ->assertDontSee(route('sales-pocketbook.lifecycle-sync'), false);
+    }
+
+    private function setThemeFlag(?array $value): void
+    {
+        DB::table('app_settings')->where('key', 'theme_tinta')->delete();
+        if ($value !== null) {
+            DB::table('app_settings')->insert([
+                'key' => 'theme_tinta',
+                'value' => json_encode($value, JSON_THROW_ON_ERROR),
+                'group' => 'feature_flags',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        }
+        app(AppSettingResolver::class)->forget('theme_tinta');
     }
 
     private function resolve(array $filters): array

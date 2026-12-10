@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Support\FeatureFlag;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 class CoordinatorSalesMonitoringService
@@ -26,6 +27,37 @@ class CoordinatorSalesMonitoringService
         private readonly SalesLeadSearchService $leadSearch,
         private readonly LeadAttentionService $leadAttention,
     ) {}
+
+    /**
+     * @param  array<string, mixed>  $filters
+     * @return array<int, array{coordinator_id?: int|null, title: string, sales: Collection<int, User>}>
+     */
+    public function teamGroupsFor(User $actor, array $filters = []): array
+    {
+        abort_unless($this->coordinatorTeam->isCoordinator($actor), 403);
+
+        $scope = $this->scope($actor, 'sales_daily_plans');
+        $sales = $this->salesUsers($actor, $scope, 'sales_daily_plans');
+        $team = $this->salesTeamScope->for($actor);
+        $salesById = $sales->keyBy('id');
+        $groups = collect($team['coordinators'])->map(function (User $coordinator) use ($team, $salesById): array {
+            $salesIds = $team['sales_ids_by_coordinator']->get($coordinator->id, collect());
+
+            return [
+                'coordinator_id' => $coordinator->id,
+                'title' => 'Tim '.$coordinator->name,
+                'sales' => $salesIds->map(fn (int $salesId) => $salesById->get($salesId))->filter()->values(),
+            ];
+        })->filter(fn (array $group): bool => $group['sales']->isNotEmpty())->values();
+        $groupedIds = $groups->flatMap(fn (array $group) => $group['sales']->pluck('id'));
+        $unassigned = $sales->reject(fn (User $salesUser): bool => $groupedIds->contains($salesUser->id))->values();
+
+        if ($unassigned->isNotEmpty()) {
+            $groups->push(['coordinator_id' => null, 'title' => 'Sales lain', 'sales' => $unassigned]);
+        }
+
+        return $groups->all();
+    }
 
     public function canViewAgenda(User $actor, ContentItem $agenda): bool
     {

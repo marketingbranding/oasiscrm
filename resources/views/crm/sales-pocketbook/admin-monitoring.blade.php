@@ -29,6 +29,8 @@
         <x-slot:actions>@if($canViewFeeReport)<x-crm.button variant="secondary" :href="route('sales-fee-reports.index')">Laporan Fee Sales</x-crm.button>@endif</x-slot:actions>
     </x-crm.page-header>
 
+    @if($teamMonitoring)<div class="tema-tinta-monitoring-wrapper">@include('crm.sales-pocketbook.partials.tema-tinta-monitoring-tim', ['teamMonitoring' => $teamMonitoring])</div>@endif
+
     <nav class="sales-pocketbook-tabs crm-horizontal-tabs" data-horizontal-tabs aria-label="Monitoring Buku Saku Sales">
         @foreach(['leads' => 'Leads', 'agenda' => 'Rencana Harian Sales'] as $key => $label)
             <a href="{{ $tabUrl($key) }}" @if($tab === $key) aria-current="page" @endif class="sales-pocketbook-tab {{ $tab === $key ? 'active' : '' }}">{{ $label }}</a>

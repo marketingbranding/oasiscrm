@@ -100,6 +100,7 @@
             <a href="{{ $updatesUrl }}" @if($todayView === 'updates') aria-current="page" @endif>Perlu update</a>
         </nav>
         @if($todayView === 'today')
+            @if($teamMonitoring)<div class="tema-tinta-monitoring-wrapper">@include('crm.sales-pocketbook.partials.tema-tinta-monitoring-tim', ['teamMonitoring' => $teamMonitoring])</div>@endif
             @php
                 $priorityCounts = collect($todayWorkspace['cards'])->countBy('priority');
             @endphp

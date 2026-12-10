@@ -31,6 +31,37 @@ class SupervisorSalesMonitoringService
         return $user->hasPrimaryRole(['supervisor', 'manager', 'branch_manager']);
     }
 
+    /**
+     * @param  array<string, mixed>  $filters
+     * @return array<int, array{coordinator_id?: int|null, title: string, sales: Collection<int, User>}>
+     */
+    public function teamGroupsFor(User $actor, array $filters = []): array
+    {
+        $scope = $this->scope($actor);
+        $team = $this->team($actor, $scope, includeHistorical: true);
+
+        $groups = $team['coordinators']->map(function (User $coordinator) use ($team): array {
+            $sales = collect($team['sales_ids_by_coordinator'][$coordinator->id] ?? [])
+                ->map(fn (int $salesId) => $team['sales']->firstWhere('id', $salesId))
+                ->filter()
+                ->values();
+
+            return ['coordinator_id' => $coordinator->id, 'title' => 'Tim '.$coordinator->name, 'sales' => $sales];
+        })->filter(fn (array $group): bool => $group['sales']->isNotEmpty())->values();
+        $groupedSalesIds = $groups->flatMap(fn (array $group): Collection => $group['sales']->pluck('id'));
+        $directSalesIds = $team['direct_sales_ids'];
+        $directSales = $team['sales']->whereIn('id', $directSalesIds)->reject(fn (User $sales): bool => $groupedSalesIds->contains($sales->id))->values();
+        if ($directSales->isNotEmpty()) {
+            $groups->push(['coordinator_id' => null, 'title' => 'Sales langsung di bawah SPV', 'sales' => $directSales]);
+        }
+        $unassigned = $team['sales']->reject(fn (User $sales): bool => $groupedSalesIds->contains($sales->id) || in_array($sales->id, $directSalesIds, true))->values();
+        if ($unassigned->isNotEmpty()) {
+            $groups->push(['coordinator_id' => null, 'title' => 'Sales lain', 'sales' => $unassigned]);
+        }
+
+        return $groups->all();
+    }
+
     public function resolve(User $actor, array $filters, bool $paginate = true): array
     {
         $period = $this->period($filters);

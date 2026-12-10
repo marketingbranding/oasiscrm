@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Support\FeatureFlag;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
 
 class AdminBranchSalesMonitoringService
 {
@@ -21,6 +22,32 @@ class AdminBranchSalesMonitoringService
         private readonly LeadAttentionService $leadAttention,
         private readonly SalesLeadSearchService $leadSearch,
     ) {}
+
+    /**
+     * @param  array<string, mixed>  $filters
+     * @return array<int, array{coordinator_id?: int|null, title: string, sales: Collection<int, User>}>
+     */
+    public function teamGroupsFor(User $actor, array $filters = []): array
+    {
+        $scope = $this->scope($actor);
+        $team = $this->team($scope);
+
+        $groups = $team['coordinators']->map(function (User $coordinator) use ($team): array {
+            $sales = collect($team['sales_ids_by_coordinator'][$coordinator->id] ?? [])
+                ->map(fn (int $salesId) => $team['sales']->firstWhere('id', $salesId))
+                ->filter()
+                ->values();
+
+            return ['coordinator_id' => $coordinator->id, 'title' => 'Tim '.$coordinator->name, 'sales' => $sales];
+        })->filter(fn (array $group): bool => $group['sales']->isNotEmpty())->values();
+        $groupedSalesIds = $groups->flatMap(fn (array $group): Collection => $group['sales']->pluck('id'));
+        $unassigned = $team['sales']->reject(fn (User $sales): bool => $groupedSalesIds->contains($sales->id))->values();
+        if ($unassigned->isNotEmpty()) {
+            $groups->push(['coordinator_id' => null, 'title' => 'Sales lain', 'sales' => $unassigned]);
+        }
+
+        return $groups->all();
+    }
 
     public function resolve(User $actor, array $filters): array
     {
@@ -120,6 +147,7 @@ class AdminBranchSalesMonitoringService
         $sales = User::query()->where('is_active', true)->whereIn('id', $scope['user_ids'])->where('branch_id', $scope['branch_id'])
             ->whereHas('role', fn (Builder $query) => $query->where('slug', 'sales'))
             ->whereHas('assignedProjects', fn (Builder $query) => $query->whereIn('lead_master.id', $scope['project_ids']))
+            ->with(['assignedProjects' => fn ($query) => $query->whereIn('lead_master.id', $scope['project_ids'])->where('lead_master.is_active', true)->where('project_user.is_active', true)])
             ->orderBy('name')->get(['id', 'name', 'branch_id']);
         $assignments = SalesCoordinatorSales::query()->current()->withValidRoles()
             ->whereIn('sales_user_id', $sales->pluck('id'))

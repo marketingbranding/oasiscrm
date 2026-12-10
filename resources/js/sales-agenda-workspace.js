@@ -94,8 +94,13 @@ export default function registerSalesAgendaWorkspace(Alpine) {
         },
 
         closeCopyYesterday() {
+            const shouldReload = this.copyYesterdayResults?.copied > 0 && this.copyYesterdayResults.rejected.length > 0;
+            const scheduledDate = this.copyYesterdayScheduledDate;
             this.copyYesterdayOpen = false;
             this.copyYesterdayResults = null;
+            if (shouldReload) {
+                window.location.href = `${window.location.pathname}?work_date=${encodeURIComponent(scheduledDate)}`;
+            }
         },
 
         async copyYesterdaySelected() {

@@ -11,6 +11,21 @@ test('renders the delete dialog outside the receipt preview wrapper', () => {
     assert.doesNotMatch(agendaCanvasView, /data-agenda-delete-modal/);
 });
 
+test('renders the empty agenda state copy', () => {
+    assert.match(agendaReceiptView, /Belum ada rencana hari ini/);
+});
+
+test('renders planned agendas as a saved draft with edit and delete actions', () => {
+    assert.match(agendaReceiptView, /Draft rencana tersimpan/);
+    assert.match(agendaReceiptView, /data-agenda-edit/);
+    assert.match(agendaReceiptView, /data-agenda-delete/);
+});
+
+test('renders completed agendas without draft actions and with completion guidance', () => {
+    assert.match(agendaReceiptView, /Semua kegiatan sudah selesai\. Kirim ke koordinator bila target tercapai\./);
+    assert.match(agendaReceiptView, /status === 'done'/);
+});
+
 test('keeps delete action wired to the shared modal event', () => {
     assert.match(agendaReceiptView, /@click="requestAgendaDelete\(\$event\)"/);
     assert.match(agendaReceiptView, /data-agenda-delete-url=/);

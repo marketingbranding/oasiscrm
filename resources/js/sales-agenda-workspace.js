@@ -449,10 +449,8 @@ export default function registerSalesAgendaWorkspace(Alpine) {
             form.querySelector('[name="end_time"]').value = agenda.end;
             form.querySelector('[name="duration_minutes"]').value = '';
             form.querySelector('[name="location"]').value = agenda.location;
-            const activityResult = form.querySelector('[name="activity_result"]');
             const reason = form.querySelector('[name="reason"]');
             const reasonPanel = form.querySelector('[data-submitted-edit-reason]');
-            if (activityResult) activityResult.value = '';
             if (reason) {
                 reason.required = true;
                 reason.value = '';

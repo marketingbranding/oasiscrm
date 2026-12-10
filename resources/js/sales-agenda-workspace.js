@@ -1,5 +1,5 @@
 import { lockBodyScroll, unlockBodyScroll } from './body-scroll-lock.js';
-import { calculateAgendaSlot, resolveAgendaDuration } from './sales-agenda-slot.js';
+import { calculateAgendaRange } from './sales-agenda-slot.js';
 
 export default function registerSalesAgendaWorkspace(Alpine) {
     Alpine.data('salesAgendaWorkspace', () => ({
@@ -25,9 +25,10 @@ export default function registerSalesAgendaWorkspace(Alpine) {
             this.handleChipSelection = (event) => {
                 const category = event.target.closest('[data-category-option]');
                 const duration = event.target.closest('[data-duration-option]');
+                 const durationAdd = event.target.closest('[data-duration-add]');
                 const panel = this.$refs.agendaPanel;
 
-                if (!panel || (!category && !duration)) {
+                if (!panel || (!category && !duration && !durationAdd)) {
                     return;
                 }
 
@@ -40,20 +41,14 @@ export default function registerSalesAgendaWorkspace(Alpine) {
                     }
                 }
 
-                if (duration) {
-                     const select = panel.querySelector('[name="duration_minutes"]');
-                        const customInput = panel.querySelector('[name="custom_duration_minutes"]');
-                        const durationValue = duration.dataset.durationOption;
-                     if (select) {
-                        if (durationValue === 'custom') {
-                            select.value = '';
-                            customInput?.focus();
-                        } else {
-                            if (customInput) customInput.value = '';
-                            select.value = durationValue;
-                        }
-                         select.dispatchEvent(new Event('change', { bubbles: true }));
-                     }
+                if (durationAdd) {
+                    const start = panel.querySelector('[name="start_time"]');
+                    const end = panel.querySelector('[name="end_time"]');
+                    const startMinutes = this.timeToMinutes(start?.value);
+                    if (end && startMinutes !== null) {
+                        end.value = this.formatTime(startMinutes + Number(durationAdd.dataset.durationAdd));
+                        end.dispatchEvent(new Event('change', { bubbles: true }));
+                    }
                 }
 
                 this.syncChipState();
@@ -338,57 +333,35 @@ export default function registerSalesAgendaWorkspace(Alpine) {
 
         initializeSlot() {
             const panel = this.$refs.agendaPanel;
-            const duration = panel?.querySelector('[name="duration_minutes"]');
-            if (!panel || !duration) {
+            const start = panel?.querySelector('[name="start_time"]');
+            const end = panel?.querySelector('[name="end_time"]');
+            if (!panel || !start || !end) {
                 return;
             }
 
-            if (!duration.value) {
-                duration.value = '30';
-            }
-
-            const start = panel.querySelector('[name="start_time"]');
-            if (!start?.value && !this.isWeekend(panel)) {
+            if (!start.value && !this.isWeekend(panel)) {
                 this.syncSlot();
             } else {
                 this.syncChipState();
             }
         },
 
-        syncCustomDuration() {
-            const panel = this.$refs.agendaPanel;
-            const customInput = panel?.querySelector('[name="custom_duration_minutes"]');
-            const duration = panel?.querySelector('[name="duration_minutes"]');
-            if (!customInput || !duration) {
-                return;
-            }
-
-            this.syncSlot(customInput.value);
-        },
-
-        syncSlot(durationOverride = null) {
+        syncSlot() {
             const panel = this.$refs.agendaPanel;
             const form = panel?.querySelector('[data-agenda-slot-form]') || panel?.querySelector('form');
             const startInput = panel?.querySelector('[name="start_time"]');
             const endInput = panel?.querySelector('[name="end_time"]');
-            const durationInput = panel?.querySelector('[name="duration_minutes"]');
-            const customInput = panel?.querySelector('[name="custom_duration_minutes"]');
             const preview = panel?.querySelector('[data-end-preview]');
             const error = panel?.querySelector('[data-slot-error]');
-            if (!form || !startInput || !endInput || !durationInput) {
+            if (!form || !startInput || !endInput) {
                 return;
             }
 
-            const durationValue = resolveAgendaDuration(
-                durationInput.value,
-                durationOverride !== null ? durationOverride : customInput?.value,
-            );
-
-            const result = calculateAgendaSlot({
+            const result = calculateAgendaRange({
                 date: form.dataset.agendaDate,
                 agendas: this.parseAgendas(form.dataset.agendas, this.editingAgenda?.id),
-                requestedStart: startInput.value || null,
-                durationMinutes: durationValue,
+                startTime: startInput.value || null,
+                endTime: endInput.value || null,
                 schedule: this.parseSchedule(form.dataset.schedule),
                 allowOutsideSchedule: form.dataset.agendaSubmitted === 'true',
             });
@@ -396,18 +369,17 @@ export default function registerSalesAgendaWorkspace(Alpine) {
             if (!result.ok) {
                 if (error) error.textContent = result.message;
                 if (preview) preview.textContent = result.message;
-                endInput.value = '';
                 this.syncChipState();
                 return result;
             }
 
             startInput.value = result.startTime;
             endInput.value = result.endTime;
+            const durationHidden = panel.querySelector('[name="duration_minutes"]');
+            if (durationHidden) durationHidden.value = String(result.durationMinutes);
             if (error) error.textContent = '';
             if (preview) {
-                preview.textContent = result.remainingMinutes === null
-                    ? `Selesai ${result.endTime}`
-                    : `Selesai ${result.endTime} · sisa ${result.remainingMinutes} menit`;
+                preview.textContent = `Durasi ${Math.floor(result.durationMinutes / 60)} jam${result.durationMinutes % 60 ? ` ${result.durationMinutes % 60} menit` : ''}${result.remainingMinutes === null ? '' : ` · sisa ${result.remainingMinutes} menit`}`;
             }
             this.syncChipState();
 
@@ -459,6 +431,7 @@ export default function registerSalesAgendaWorkspace(Alpine) {
             form.querySelector('[name="title"]').value = agenda.title;
             form.querySelector('[name="start_time"]').value = agenda.start;
             form.querySelector('[name="end_time"]').value = agenda.end;
+            form.querySelector('[name="duration_minutes"]').value = '';
             form.querySelector('[name="location"]').value = agenda.location;
             const activityResult = form.querySelector('[name="activity_result"]');
             const reason = form.querySelector('[name="reason"]');
@@ -469,16 +442,7 @@ export default function registerSalesAgendaWorkspace(Alpine) {
                 reason.value = '';
             }
             if (reasonPanel) reasonPanel.hidden = false;
-
-            const durationInput = form.querySelector('[name="duration_minutes"]');
-            const customInput = form.querySelector('[name="custom_duration_minutes"]');
-            const startMinutes = this.timeToMinutes(agenda.start);
-            const endMinutes = this.timeToMinutes(agenda.end);
-            const duration = startMinutes !== null && endMinutes !== null ? endMinutes - startMinutes : 0;
-            const preset = ['30', '60', '90', '120'].includes(String(duration)) ? String(duration) : '';
-            durationInput.value = preset;
-            customInput.value = preset ? '' : String(duration || '');
-            this.setAgendaFormLabels('Edit agenda', 'Simpan perubahan');
+            this.setAgendaFormLabels('Ubah agenda', 'Simpan perubahan');
         },
 
         resolveAgendaFormElement(refName, selector) {
@@ -540,6 +504,12 @@ export default function registerSalesAgendaWorkspace(Alpine) {
             this.setAgendaFormLabels('Tambah Rencana', form.dataset.createLabel || 'Tambahkan Rencana');
         },
 
+        formatTime(minutes) {
+            const safeMinutes = Math.min(23 * 60 + 59, Math.max(0, Number(minutes) || 0));
+
+            return `${String(Math.floor(safeMinutes / 60)).padStart(2, '0')}:${String(safeMinutes % 60).padStart(2, '0')}`;
+        },
+
         timeToMinutes(value) {
             if (!value || !/^\d{2}:\d{2}$/.test(String(value).slice(0, 5))) {
                 return null;
@@ -567,12 +537,8 @@ export default function registerSalesAgendaWorkspace(Alpine) {
             }
 
             const category = panel.querySelector('[name="sales_activity_category"]')?.value;
-            const presetDuration = panel.querySelector('[name="duration_minutes"]')?.value;
-            const customDuration = panel.querySelector('[name="custom_duration_minutes"]')?.value;
-            const duration = resolveAgendaDuration(presetDuration, customDuration);
-            const isPreset = ['30', '60', '90', '120'].includes(duration);
             panel.querySelectorAll('[data-category-option]').forEach((button) => button.classList.toggle('is-active', button.dataset.categoryOption === category));
-            panel.querySelectorAll('[data-duration-option]').forEach((button) => button.classList.toggle('is-active', button.dataset.durationOption === duration || (button.dataset.durationOption === 'custom' && !isPreset && Boolean(duration))));
+            panel.querySelectorAll('[data-duration-add]').forEach((button) => button.classList.remove('is-active'));
         },
     }));
 }

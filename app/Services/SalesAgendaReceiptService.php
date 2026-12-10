@@ -105,7 +105,7 @@ class SalesAgendaReceiptService
         $endMinute = $this->timeToMinutes($endTime);
 
         if ($startMinute < 0 || $endMinute > (23 * 60 + 59) || $endMinute <= $startMinute) {
-            throw new RuntimeException('Agenda harus berada pada tanggal yang sama, antara pukul 00.00 dan 23.59.');
+            throw new RuntimeException('Agenda paling malam sampai jam 23.59. Kalau kegiatannya lanjut lewat tengah malam, buat agenda baru untuk besok mulai jam 00.00.');
         }
 
         $query = $this->agendaQuery($owner, $date)
@@ -117,13 +117,15 @@ class SalesAgendaReceiptService
             $query->where('id', '<>', $ignoreAgendaId);
         }
 
-        $overlaps = $query->lockForUpdate()->get(['start_time', 'end_time'])->contains(function (ContentItem $agenda) use ($startMinute, $endMinute): bool {
+        $overlap = $query->lockForUpdate()->get(['title', 'start_time', 'end_time'])->first(function (ContentItem $agenda) use ($startMinute, $endMinute): bool {
             return $startMinute < $this->timeToMinutes(substr((string) $agenda->end_time, 0, 5))
                 && $endMinute > $this->timeToMinutes(substr((string) $agenda->start_time, 0, 5));
         });
 
-        if ($overlaps) {
-            throw new RuntimeException('Waktu agenda bertumpang tindih dengan agenda lain.');
+        if ($overlap) {
+            $start = substr((string) $overlap->start_time, 0, 5);
+            $end = substr((string) $overlap->end_time, 0, 5);
+            throw new RuntimeException('Jam ini bentrok dengan agenda lain ('.$overlap->title.' '.$start.'–'.$end.'). Pilih jam lain.');
         }
     }
 
@@ -352,6 +354,36 @@ class SalesAgendaReceiptService
         return (int) $agenda->owner_user_id === (int) $actor->id
             && $agenda->status === 'planned'
             && ! $this->submissionQuery($actor, CarbonImmutable::parse($agenda->scheduled_date))->exists();
+    }
+
+    public function canEditDraft(User $actor, ContentItem $agenda, ?bool $submitted = null): bool
+    {
+        try {
+            if ($submitted === true) {
+                return false;
+            }
+
+            $this->assertDraftEditable($actor, $agenda);
+
+            return true;
+        } catch (AuthorizationException|RuntimeException) {
+            return false;
+        }
+    }
+
+    public function canEditSubmitted(User $actor, ContentItem $agenda, ?bool $submitted = null): bool
+    {
+        try {
+            if ($submitted === false) {
+                return false;
+            }
+
+            $this->assertSubmittedEditable($actor, $agenda);
+
+            return true;
+        } catch (AuthorizationException|RuntimeException) {
+            return false;
+        }
     }
 
     private function assertSubmittedEditable(User $actor, ContentItem $agenda): void

@@ -1,11 +1,36 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calculateAgendaSlot, formatAgendaTime, resolveAgendaDuration, scheduleForDate } from '../../resources/js/sales-agenda-slot.js';
+import { calculateAgendaRange, calculateAgendaSlot, formatAgendaTime, resolveAgendaDuration, scheduleForDate } from '../../resources/js/sales-agenda-slot.js';
 import registerSalesAgendaWorkspace from '../../resources/js/sales-agenda-workspace.js';
 
 test('formats agenda minutes as HH:MM', () => {
     assert.equal(formatAgendaTime(0), '00:00');
     assert.equal(formatAgendaTime(510), '08:30');
+});
+
+test('calculates a selected 17.00–21.00 range as 240 minutes', () => {
+    const result = calculateAgendaRange({
+        date: '2026-10-26',
+        startTime: '17:00',
+        endTime: '21:00',
+        allowOutsideSchedule: true,
+    });
+
+    assert.equal(result.ok, true);
+    assert.equal(result.durationMinutes, 240);
+    assert.equal(result.endTime, '21:00');
+});
+
+test('rejects a range that crosses midnight with the agenda-specific message', () => {
+    const result = calculateAgendaRange({
+        date: '2026-10-26',
+        startTime: '17:00',
+        endTime: '00:00',
+        allowOutsideSchedule: true,
+    });
+
+    assert.equal(result.ok, false);
+    assert.match(result.message, /Agenda paling malam sampai jam 23\.59/);
 });
 
 test('starts an empty Monday at 08:00 and computes remaining weekday minutes', () => {
@@ -152,7 +177,7 @@ test('rejects an agenda overlapping an existing agenda', () => {
     });
 
     assert.equal(result.ok, false);
-    assert.match(result.message, /bertumpang tindih/i);
+    assert.match(result.message, /bentrok dengan agenda lain/i);
 });
 
 test('ignores outside, cancelled, and rescheduled agendas for automatic slots and overlaps', () => {

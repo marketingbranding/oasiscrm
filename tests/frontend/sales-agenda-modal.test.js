@@ -142,7 +142,7 @@ test('opens edit modal without Alpine refs and updates both edit labels', () => 
     try {
         workspace.populateAgendaForm();
 
-        assert.equal(title.textContent, 'Edit agenda');
+        assert.equal(title.textContent, 'Ubah agenda');
         assert.equal(submit.textContent, 'Simpan perubahan');
     } finally {
         restore();

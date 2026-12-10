@@ -23,12 +23,15 @@
     @else
         <div class="sales-agenda-history-list" role="list">
             @foreach($allAgendas as $agenda)
-                @php([$agendaStatusLabel, $agendaStatusVariant] = $agendaStatuses[$agenda->status] ?? [ucfirst(str_replace('_', ' ', $agenda->status)), 'neutral'])
+                @php
+                    [$agendaStatusLabel, $agendaStatusVariant] = $agendaStatuses[$agenda->status] ?? [ucfirst(str_replace('_', ' ', $agenda->status)), 'neutral'];
+                    $isEditableDraft = $agenda->status === 'planned' && ! $agenda->scheduled_date?->isToday() && ! $agenda->scheduled_date?->isPast();
+                @endphp
                 <article class="sales-agenda-history-compact-row" role="listitem">
                     <div class="sales-agenda-history-compact-main">
                         <div class="sales-agenda-history-compact-time" aria-label="Jadwal kegiatan"}>
                             <strong>{{ $agenda->start_time && $agenda->end_time ? substr((string) $agenda->start_time, 0, 5).'–'.substr((string) $agenda->end_time, 0, 5) : 'Fleksibel' }}</strong>
-                            @if($agenda->duration_minutes)<small>{{ $agenda->duration_minutes }} menit</small>@endif
+                            @if($agenda->duration_minutes)<small>{{ intdiv((int) $agenda->duration_minutes, 60) }} jam{{ ((int) $agenda->duration_minutes % 60) ? ' '.((int) $agenda->duration_minutes % 60).' menit' : '' }}</small>@endif
                         </div>
                         <div class="sales-agenda-history-compact-content">
                             <div class="sales-agenda-history-compact-meta">
@@ -39,7 +42,7 @@
                             <div class="sales-agenda-history-compact-status">
                                 <x-crm.status-badge :variant="$agendaStatusVariant">{{ $agendaStatusLabel }}</x-crm.status-badge>
                             </div>
-                            <a class="sales-agenda-history-detail" href="{{ route('sales-agendas.show', [$agenda, 'return_view' => 'all', 'return_work_date' => $agendaDate->toDateString()]) }}">Buka detail kegiatan</a>
+                            <div class="sales-agenda-history-actions"><a class="sales-agenda-history-detail" href="{{ route('sales-agendas.show', [$agenda, 'return_view' => 'all', 'return_work_date' => $agendaDate->toDateString()]) }}">Buka detail kegiatan</a>@if($isEditableDraft)<button type="button" data-agenda-edit data-agenda-id="{{ $agenda->id }}" data-agenda-update-url="{{ route('sales-agendas.plan.update', $agenda) }}" data-agenda-token="{{ app(\App\Services\OptimisticLockService::class)->token($agenda) }}" data-agenda-title="{{ $agenda->title }}" data-agenda-category="{{ $agenda->sales_activity_category }}" data-agenda-start="{{ substr((string) $agenda->start_time, 0, 5) }}" data-agenda-end="{{ substr((string) $agenda->end_time, 0, 5) }}" data-agenda-location="{{ $agenda->location }}" @click="openAgendaEdit($event)">Ubah</button>@endif</div>
                         </div>
                     </div>
                 </article>

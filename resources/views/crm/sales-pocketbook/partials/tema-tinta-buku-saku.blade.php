@@ -29,9 +29,10 @@
     $isToday = $agendaDate->isToday();
     $yesterday = $agendaDate->subDay();
     $tomorrow = $agendaDate->addDay();
+    $formatHours = static fn (int $minutes): string => intdiv($minutes, 60).' jam'.($minutes % 60 ? ' '.($minutes % 60).' menit' : '');
     $summaryText = $receiptSummary['requires_target']
-        ? 'Rencanamu '.$normalMinutes.' dari '.$targetMinutes.' menit, '.($remainingMinutes > 0 ? 'kurang '.$remainingMinutes.' menit' : 'target tercapai').'.'
-        : 'Rencanamu '.$normalMinutes.' menit, tanpa target hari kerja.';
+        ? 'Rencanamu '.$formatHours($normalMinutes).' dari '.$formatHours($targetMinutes).', '.($remainingMinutes > 0 ? 'kurang '.$formatHours($remainingMinutes) : 'target tercapai').'.'
+        : 'Rencanamu '.$formatHours($normalMinutes).', tanpa target hari kerja.';
     $dateLabel = $agendaDate->locale('id')->translatedFormat('l, d M');
     $copyStoreUrl = route('sales-agendas.store');
     $yesterdayAgendaJson = $yesterdayAgendas->map(fn ($agenda): array => [
@@ -97,8 +98,8 @@
                 };
             @endphp
             <article class="tema-tinta-agenda-card {{ $isRunning ? 'is-running' : '' }} {{ $agenda->status === 'done' ? 'is-done' : '' }}">
-                <div><span class="tema-tinta-agenda-time">{{ $agenda->start_time && $agenda->end_time ? substr($agenda->start_time, 0, 5).'–'.substr($agenda->end_time, 0, 5) : 'Fleksibel' }} · {{ $agenda->duration_minutes }} menit</span><h2>{{ $agenda->title }}</h2><p>{{ $agenda->location ?: 'Tempat belum diisi' }}</p></div>
-                <div class="tema-tinta-agenda-actions"><span class="tema-tinta-status {{ $statusClass }}">{{ $statusLabel }}</span>@if($isRunning)
+                <div><span class="tema-tinta-agenda-time">{{ $agenda->start_time && $agenda->end_time ? substr($agenda->start_time, 0, 5).'–'.substr($agenda->end_time, 0, 5) : 'Fleksibel' }} · {{ $formatHours((int) $agenda->duration_minutes) }}</span><h2>{{ $agenda->title }}</h2><p>{{ $agenda->location ?: 'Tempat belum diisi' }}</p></div>
+                <div class="tema-tinta-agenda-actions"><span class="tema-tinta-status {{ $statusClass }}">{{ $statusLabel }}</span>@if($agenda->status === 'planned' && $agendaDate->isFuture())<button type="button" class="tema-tinta-button tema-tinta-button--ink" data-agenda-edit data-agenda-id="{{ $agenda->id }}" data-agenda-update-url="{{ route('sales-agendas.plan.update', $agenda) }}" data-agenda-token="{{ app(\App\Services\OptimisticLockService::class)->token($agenda) }}" data-agenda-title="{{ $agenda->title }}" data-agenda-category="{{ $agenda->sales_activity_category }}" data-agenda-start="{{ substr((string) $agenda->start_time, 0, 5) }}" data-agenda-end="{{ substr((string) $agenda->end_time, 0, 5) }}" data-agenda-location="{{ $agenda->location }}" @click="openAgendaEdit($event)">Ubah</button>@endif @if($isRunning)
                     @if($agenda->hasActiveEvidence())
                         <form method="POST" action="{{ route('sales-agendas.update', $agenda) }}">@csrf @method('PATCH')<input type="hidden" name="expected_updated_at" value="{{ app(\App\Services\OptimisticLockService::class)->token($agenda) }}"><label class="sr-only" for="tema-tinta-result-{{ $agenda->id }}">Hasil {{ $agenda->title }}</label><input id="tema-tinta-result-{{ $agenda->id }}" name="activity_result" required placeholder="Hasil kegiatan">@error('photo')<p class="tema-tinta-error">{{ $message }}</p>@enderror @error('activity_result')<p class="tema-tinta-error">{{ $message }}</p>@enderror<button type="submit" class="tema-tinta-button tema-tinta-button--ink">Selesai</button></form>
                     @else

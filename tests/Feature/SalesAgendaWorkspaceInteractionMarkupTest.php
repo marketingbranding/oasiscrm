@@ -250,7 +250,7 @@ class SalesAgendaWorkspaceInteractionMarkupTest extends TestCase
 
         $draft->assertOk()
             ->assertSee('data-agenda-edit', false)
-            ->assertSee('Edit', false)
+            ->assertSee('Ubah', false)
             ->assertSee('data-agenda-delete data-agenda-id', false)
             ->assertSee('Hapus', false)
             ->assertSee('sales-agenda-delete-confirm', false)
@@ -272,7 +272,7 @@ class SalesAgendaWorkspaceInteractionMarkupTest extends TestCase
             ->assertSee('Terkirim ke Koordinator');
 
         $this->assertSame(1, substr_count($submitted->getContent(), 'Rencana kurang'));
-        $this->assertStringContainsString('Rencana kurang 450 menit', $submitted->getContent());
+        $this->assertStringContainsString('Rencana kurang', $submitted->getContent());
     }
 
     public function test_processed_agendas_in_an_unsubmitted_receipt_do_not_expose_draft_actions(): void

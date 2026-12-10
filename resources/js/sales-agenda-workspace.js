@@ -67,6 +67,15 @@ export default function registerSalesAgendaWorkspace(Alpine) {
             if (this.$el.dataset.resumeReceipt === 'true') {
                 this.$nextTick(() => this.openAgendaPreview(null, true));
             }
+            const editId = typeof window !== 'undefined' && window.location?.search
+                ? new URLSearchParams(window.location.search).get('edit')
+                : null;
+            if (editId) {
+                this.$nextTick(() => {
+                    const button = this.$el.querySelector(`[data-agenda-edit][data-agenda-id="${CSS.escape(editId)}"]`);
+                    if (button) this.openAgendaEdit({ currentTarget: button });
+                });
+            }
         },
 
         destroy() {

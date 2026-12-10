@@ -37,8 +37,8 @@
         </div>
     </section>
 
-    @if($agenda->status === 'planned' && $agenda->scheduled_date?->isFuture())
-        <button type="button" class="crm-button crm-button--secondary crm-button--md" data-agenda-edit data-agenda-id="{{ $agenda->id }}" data-agenda-update-url="{{ route('sales-agendas.plan.update', $agenda) }}" data-agenda-token="{{ app(\App\Services\OptimisticLockService::class)->token($agenda) }}" data-agenda-title="{{ $agenda->title }}" data-agenda-category="{{ $agenda->sales_activity_category }}" data-agenda-start="{{ substr((string) $agenda->start_time, 0, 5) }}" data-agenda-end="{{ substr((string) $agenda->end_time, 0, 5) }}" data-agenda-location="{{ $agenda->location }}" @click="openAgendaEdit($event)">Ubah agenda</button>
+    @if($agenda->scheduled_date && (app(\App\Services\SalesAgendaReceiptService::class)->canEditDraft(auth()->user(), $agenda) || app(\App\Services\SalesAgendaReceiptService::class)->canEditSubmitted(auth()->user(), $agenda)))
+        <a class="crm-button crm-button--secondary crm-button--md" href="{{ route('sales-agendas.index', ['work_date' => $agenda->scheduled_date->toDateString(), 'edit' => $agenda->id]) }}">Ubah agenda</a>
     @endif
 
     <section class="sales-pocketbook-context-strip sales-agenda-detail-summary" aria-label="Ringkasan kegiatan">

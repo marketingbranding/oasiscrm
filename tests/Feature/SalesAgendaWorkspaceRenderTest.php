@@ -1308,6 +1308,29 @@ class SalesAgendaWorkspaceRenderTest extends TestCase
         $this->assertSame(0, substr_count($response->getContent(), 'Rencana kurang'));
     }
 
+    public function test_submitted_receipt_add_trigger_opens_agenda_sheet_directly(): void
+    {
+        [$sales, $project] = $this->salesContext();
+        $this->agendaAt($sales, $project, '2026-10-30', '08:00', '16:00', 'Agenda utama');
+        SalesAgendaDaySubmission::create([
+            'owner_user_id' => $sales->id,
+            'scheduled_date' => '2026-10-30',
+            'target_minutes' => 420,
+            'normal_minutes_at_submission' => 420,
+            'submitted_at' => now(),
+        ]);
+
+        $html = $this->actingAs($sales)
+            ->get(route('sales-agendas.index', ['work_date' => '2026-10-30']))
+            ->assertOk()
+            ->getContent();
+
+        $this->assertStringContainsString('@click="openAgendaSheet($event)"', $html);
+        $this->assertStringContainsString('aria-controls="sales-agenda-create-sheet"', $html);
+        $this->assertStringContainsString('+ Tambah rencana hari ini', $html);
+        $this->assertStringContainsString('Simpan agenda tambahan', $html);
+    }
+
     public function test_submitted_weekend_receipt_keeps_weekend_badge_and_no_target_footer(): void
     {
         [$sales, $project] = $this->salesContext();

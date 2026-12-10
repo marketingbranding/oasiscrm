@@ -435,7 +435,10 @@ test('reopens the receipt preview when the workspace resumes a draft', () => {
         const workspace = registrations.salesAgendaWorkspace();
         workspace.$el = root;
         workspace.$nextTick = (callback) => callback();
-        workspace.$refs = { receiptClose: { focus: () => focusEvents.push('receipt-close') } };
+        workspace.$refs = {
+            receiptPreview: {},
+            receiptClose: { focus: () => focusEvents.push('receipt-close') },
+        };
         workspace.init();
 
         assert.equal(workspace.receiptOpen, true);
@@ -443,6 +446,50 @@ test('reopens the receipt preview when the workspace resumes a draft', () => {
         assert.deepEqual(focusEvents, ['receipt-close']);
         workspace.closeReceipt(false);
         workspace.destroy();
+    } finally {
+        globalThis.document = previousDocument;
+        globalThis.window = previousWindow;
+    }
+});
+
+test('opens the agenda form without locking the invisible receipt when submitted-day preview DOM is absent on mobile', () => {
+    const previousDocument = globalThis.document;
+    const previousWindow = globalThis.window;
+    const trigger = { closest: () => null };
+    const registrations = {};
+
+    globalThis.document = {
+        activeElement: trigger,
+        body: { style: { overflow: '' } },
+        getElementById: () => null,
+    };
+    globalThis.window = { matchMedia: (query) => ({ matches: query === '(max-width: 767px)' }) };
+
+    try {
+        registerSalesAgendaWorkspace({
+            data(name, factory) {
+                registrations[name] = factory;
+            },
+        });
+
+        const workspace = registrations.salesAgendaWorkspace();
+        workspace.$nextTick = (callback) => callback();
+        workspace.$refs = {
+            agendaPanel: { querySelector: () => null },
+            sheetClose: { focus: () => {} },
+        };
+        workspace.resetAgendaForm = () => {};
+        workspace.initializeSlot = () => {};
+        workspace.syncSlot = () => {};
+        workspace.syncChipState = () => {};
+
+        workspace.openAgendaPreview({ currentTarget: trigger });
+
+        assert.equal(workspace.agendaOpen, true);
+        assert.equal(workspace.receiptOpen, false);
+        assert.equal(document.body.style.overflow, 'hidden');
+        workspace.closeSheet(false);
+        assert.equal(document.body.style.overflow, '');
     } finally {
         globalThis.document = previousDocument;
         globalThis.window = previousWindow;
@@ -467,7 +514,10 @@ test('opens the receipt preview for a resumed draft on desktop too', () => {
 
         const workspace = registrations.salesAgendaWorkspace();
         workspace.$nextTick = (callback) => callback();
-        workspace.$refs = { receiptClose: { focus: () => focusEvents.push('receipt-close') } };
+        workspace.$refs = {
+            receiptPreview: {},
+            receiptClose: { focus: () => focusEvents.push('receipt-close') },
+        };
         workspace.openAgendaPreview(null, true);
 
         assert.equal(workspace.receiptOpen, true);
@@ -555,6 +605,7 @@ test('keeps nested preview and create-sheet locks and focus restoration independ
         const workspace = registrations.salesAgendaWorkspace();
         workspace.$nextTick = (callback) => callback();
         workspace.$refs = {
+            receiptPreview: {},
             receiptClose: { focus: () => focusEvents.push('receipt-close') },
             sheetClose: { focus: () => focusEvents.push('sheet-close') },
             agendaPanel: {

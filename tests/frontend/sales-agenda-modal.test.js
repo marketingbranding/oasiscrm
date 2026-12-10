@@ -34,6 +34,102 @@ function createWorkspace({ title, submit, form }) {
     };
 }
 
+test('opening an early agenda after a late agenda refreshes the actual form summary and clears stale validation', () => {
+    assert.match(agendaReceiptView, /data-agenda-slot-form/);
+    assert.match(agendaReceiptView, /data-total-preview/);
+    assert.match(agendaReceiptView, /data-slot-error/);
+
+    const previousDocument = globalThis.document;
+    const previousWindow = globalThis.window;
+    const registrations = {};
+    const fields = new Map([
+        ['[data-agenda-method]', { value: '' }],
+        ['[data-agenda-expected-updated-at]', { value: '' }],
+        ['[data-receipt-context]', { value: '0' }],
+        ['[name="sales_activity_category"]', { value: '' }],
+        ['[name="title"]', { value: '' }],
+        ['[name="start_time"]', { value: '21:00' }],
+        ['[name="end_time"]', { value: '22:00' }],
+        ['[name="duration_minutes"]', { value: '60' }],
+        ['[name="location"]', { value: '' }],
+        ['[name="activity_result"]', { value: '' }],
+        ['[name="reason"]', { value: '', required: false }],
+        ['[data-submitted-edit-reason]', { hidden: true }],
+        ['[data-total-preview]', { textContent: 'Total 1 jam · selesai jam 22.00' }],
+        ['[data-slot-error]', { textContent: 'Pesan validasi lama' }],
+    ]);
+    const form = {
+        action: '/sales-agendas',
+        dataset: {
+            agendaDate: '2026-12-13',
+            agendas: '[]',
+            schedule: '{"is_free_day":true}',
+            createAction: '/sales-agendas',
+            createLabel: 'Tambahkan Rencana',
+            agendaSubmitted: 'false',
+        },
+        querySelector: selector => fields.get(selector) || null,
+    };
+    const panel = {
+        querySelector(selector) {
+            if (selector === '[data-agenda-slot-form]' || selector === 'form') return form;
+            return fields.get(selector) || null;
+        },
+    };
+
+    globalThis.document = { activeElement: null, body: { style: { overflow: '' } } };
+    globalThis.window = { matchMedia: () => ({ matches: false }) };
+
+    try {
+        registerSalesAgendaWorkspace({ data(name, factory) { registrations[name] = factory; } });
+        const workspace = registrations.salesAgendaWorkspace();
+        workspace.$nextTick = callback => callback();
+        workspace.$refs = { agendaPanel: panel, sheetClose: { focus() {} } };
+        workspace.syncChipState = () => {};
+        workspace.setAgendaFormLabels = () => {};
+
+        workspace.openAgendaEdit({ currentTarget: { dataset: {
+            agendaId: '7',
+            agendaUpdateUrl: '/sales-agendas/7',
+            agendaToken: 'token',
+            agendaTitle: 'Agenda pagi',
+            agendaCategory: 'Canvassing',
+            agendaStart: '08:00',
+            agendaEnd: '08:30',
+            agendaLocation: 'Kantor',
+        } } });
+
+        assert.equal(fields.get('[data-total-preview]').textContent, 'Total 30 menit · selesai jam 08.30');
+        assert.equal(fields.get('[data-slot-error]').textContent, '');
+    } finally {
+        globalThis.document = previousDocument;
+        globalThis.window = previousWindow;
+    }
+});
+
+test('midnight range error appears once below the time selectors, not in the total', () => {
+    const { workspace, restore } = createWorkspace({});
+    const error = { textContent: '' };
+    const total = { textContent: 'Total lama' };
+    const fields = new Map([
+        ['[data-agenda-slot-form]', { dataset: { agendaDate: '2026-12-13', agendas: '[]', schedule: '{"is_free_day":true}' } }],
+        ['[name="start_time"]', { value: '23:30' }],
+        ['[name="end_time"]', { value: '00:00' }],
+        ['[data-slot-error]', error],
+        ['[data-total-preview]', total],
+    ]);
+    workspace.$refs.agendaPanel.querySelector = selector => fields.get(selector) || null;
+    workspace.syncChipState = () => {};
+    try {
+        const result = workspace.syncSlot();
+        assert.equal(result.ok, false);
+        assert.match(error.textContent, /tengah malam/);
+        assert.equal(total.textContent, '');
+    } finally {
+        restore();
+    }
+});
+
 function createForm() {
     const fields = new Map([
         ['[data-agenda-method]', { value: 'PATCH' }],
@@ -142,7 +238,7 @@ test('opens edit modal without Alpine refs and updates both edit labels', () => 
     try {
         workspace.populateAgendaForm();
 
-        assert.equal(title.textContent, 'Edit agenda');
+        assert.equal(title.textContent, 'Ubah agenda');
         assert.equal(submit.textContent, 'Simpan perubahan');
     } finally {
         restore();

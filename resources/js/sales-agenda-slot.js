@@ -40,6 +40,36 @@ export function resolveAgendaDuration(presetValue, customValue) {
     return String(presetValue || customValue || '');
 }
 
+export function calculateAgendaRange({
+    date,
+    agendas = [],
+    startTime,
+    endTime,
+    schedule = scheduleForDate(date),
+    allowOutsideSchedule = false,
+}) {
+    const start = timeToMinutes(startTime);
+    const end = timeToMinutes(endTime);
+    const durationMinutes = start === null || end === null ? null : end - start;
+
+    if (start === null || end === null) {
+        return invalidResult('Pilih jam mulai dan jam selesai agenda.');
+    }
+
+    if (end <= start) {
+        return invalidResult('Agenda paling malam sampai jam 23.55. Kalau kegiatannya lanjut lewat tengah malam, buat agenda baru untuk besok mulai jam 00.00.');
+    }
+
+    return calculateAgendaSlot({
+        date,
+        agendas,
+        requestedStart: startTime,
+        durationMinutes,
+        schedule: { ...schedule, endTime: '23:55' },
+        allowOutsideSchedule,
+    });
+}
+
 export function calculateAgendaSlot({
     date,
     agendas = [],
@@ -97,14 +127,14 @@ export function calculateAgendaSlot({
         }
 
     } else if (start + duration >= 24 * 60) {
-        return invalidResult('Agenda harus selesai pada hari yang sama.');
+        return invalidResult('Agenda paling malam sampai jam 23.55. Kalau kegiatannya lanjut lewat tengah malam, buat agenda baru untuk besok mulai jam 00.00.');
     }
 
     const end = start + duration;
     const effectiveDuration = effectiveMinutes(start, end, schedule);
     const overlaps = !allowOutsideSchedule && existingAgendas.some((agenda) => start < agenda.end && end > agenda.start);
     if (overlaps) {
-        return invalidResult('Waktu agenda bertumpang tindih dengan agenda lain.');
+        return invalidResult('Jam ini bentrok dengan agenda lain. Pilih jam lain.');
     }
 
     return {

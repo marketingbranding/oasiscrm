@@ -48,7 +48,7 @@ class StoreSalesAgendaRequest extends FormRequest
             'start_time.date_format' => 'Waktu mulai harus menggunakan format jam yang valid.',
             'end_time.required' => 'Waktu selesai agenda wajib diisi.',
             'end_time.date_format' => 'Waktu selesai harus menggunakan format jam yang valid.',
-            'end_time.after' => 'Waktu selesai harus setelah waktu mulai.',
+            'end_time.after' => 'Agenda paling malam sampai jam 23.55. Kalau kegiatannya lanjut lewat tengah malam, buat agenda baru untuk besok mulai jam 00.00.',
             'sales_activity_category.required' => 'Kategori aktivitas Sales wajib dipilih.',
             'sales_activity_category.in' => 'Kategori aktivitas Sales tidak dikenali.',
             'title.required' => 'Judul agenda wajib diisi.',

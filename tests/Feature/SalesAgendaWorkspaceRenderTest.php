@@ -46,7 +46,7 @@ class SalesAgendaWorkspaceRenderTest extends TestCase
             ->get(route('sales-agendas.index', ['work_date' => '2026-10-30']))
             ->assertOk()
             ->assertSee('tema-tinta-buku-saku', false)
-            ->assertSee('Rencanamu 0 dari 480 menit')
+            ->assertSee('Rencanamu 0 menit dari 8 jam, kurang 8 jam.')
             ->assertSee('data-tinta-screen="main"', false)
             ->assertSee('data-agenda-slot-form', false)
             ->assertSee('action="'.route('sales-agendas.store').'"', false)
@@ -206,10 +206,13 @@ class SalesAgendaWorkspaceRenderTest extends TestCase
 
     public function test_receipt_heading_matches_today_tomorrow_and_other_planned_dates(): void
     {
-        [$sales] = $this->salesContext();
+        [$sales, $project] = $this->salesContext();
         $today = CarbonImmutable::today(config('app.timezone'));
         $tomorrow = $today->addDay();
-        $laterDate = $today->next(CarbonImmutable::SATURDAY);
+        $laterDate = $today->addDays(2);
+        $this->agendaAt($sales, $project, $today->toDateString(), '09:00', '10:00', 'Agenda hari ini');
+        $this->agendaAt($sales, $project, $tomorrow->toDateString(), '09:00', '10:00', 'Agenda besok');
+        $this->agendaAt($sales, $project, $laterDate->toDateString(), '09:00', '10:00', 'Agenda akhir pekan');
 
         $this->actingAs($sales)
             ->get(route('sales-agendas.index', ['work_date' => $today->toDateString()]))
@@ -225,9 +228,8 @@ class SalesAgendaWorkspaceRenderTest extends TestCase
         $this->actingAs($sales)
             ->get(route('sales-agendas.index', ['work_date' => $laterDate->toDateString()]))
             ->assertOk()
-            ->assertSee('Agenda '.$laterDate->locale('id')->translatedFormat('d F Y'))
-            ->assertSee('AKHIR PEKAN')
-            ->assertDontSee('RENCANA HARI INI');
+            ->assertSee('RENCANA '.$laterDate->locale('id')->translatedFormat('d M Y'))
+            ->assertDontSee('AKHIR PEKAN');
     }
 
     public function test_plan_date_alias_accepts_any_selected_date_for_week_navigation(): void
@@ -382,20 +384,28 @@ class SalesAgendaWorkspaceRenderTest extends TestCase
             ->assertSee('Buku Saku Saya')
             ->assertSee('Kegiatan')
             ->assertSee('Lead Saya')
-            ->assertSee('0 / 480 menit')
+            ->assertSee('0 menit / 8 jam')
             ->assertDontSee('data-agenda-workflow-status="empty"', false)
             ->assertDontSee('sales-agenda-workflow-status--empty', false)
-            ->assertSee('Target Jumat: minimal 480 menit')
+            ->assertSee('Target Jumat: minimal 8 jam')
             ->assertSee('Agenda boleh di jam berapa saja')
             ->assertDontSee('Jam kerja')
             ->assertDontSee('07:30–17:00')
             ->assertSee('target hari ini')
-            ->assertSee('TARGET HARIAN')
-            ->assertSee('480 MENIT')
+            ->assertSee('Minimal 480 menit')
+            ->assertSee('Sampai jam')
+            ->assertSee('value="23:55"', false)
+            ->assertDontSee('value="23:59"', false)
+            ->assertSee('+30 mnt')
+            ->assertSee('+1 jam')
+            ->assertSee('Total 1 jam · selesai jam 08.30')
+            ->assertSee('class="sales-field-total"', false)
+            ->assertDontSee('sales-receipt-form .crm-field:has(#sales-agenda-end-time) { display: none', false)
+            ->assertSee('480 menit')
             ->assertDontSee('420 MENIT')
             ->assertSee('Belum ada rencana hari ini')
             ->assertSee('sales-reference-bottom-action', false)
-            ->assertSee('+ Tambah rencana')
+            ->assertSee('+ Tambah agenda')
             ->assertSee('Belum ada agenda')
             ->assertSee($project->project_name);
     }
@@ -410,7 +420,11 @@ class SalesAgendaWorkspaceRenderTest extends TestCase
             ->get(route('sales-agendas.index', ['work_date' => $date->toDateString()]))
             ->assertOk()
             ->assertSeeText('Draft rencana tersimpan')
-            ->assertSeeText('Lanjutkan Draft')
+            ->assertSeeText('09.00–10.00')
+            ->assertSeeText('Follow-up · 1 jam')
+            ->assertSeeText('Ubah')
+            ->assertSeeText('Hapus')
+            ->assertSeeText('+ Tambah agenda')
             ->assertDontSeeText('Belum ada rencana hari ini');
 
         $this->actingAs($sales)
@@ -651,12 +665,12 @@ class SalesAgendaWorkspaceRenderTest extends TestCase
             ->assertOk();
 
         $response
-            ->assertSee('class="sales-receipt-preview-header"', false)
-            ->assertSee('Simpan Draft')
-            ->assertDontSee('Simpan draft struk')
-            ->assertSee('type="button" x-ref="receiptClose"', false)
-            ->assertSee('name="custom_duration_minutes"', false)
-            ->assertDontSee('name="duration_minutes" required', false)
+            ->assertSee('data-agenda-slot-form', false)
+            ->assertDontSee('Simpan Draft')
+            ->assertDontSee('data-agenda-receipt-preview', false)
+            ->assertDontSee('type="button" x-ref="receiptClose"', false)
+            ->assertDontSee('name="custom_duration_minutes"', false)
+            ->assertSee('name="duration_minutes"', false)
             ->assertDontSee('class="sales-receipt-preview-header"><span>Struk agenda</span><button', false);
 
         $this->agendaAt($sales, $project, '2026-10-30', '07:30', '17:00', 'Agenda utama');
@@ -737,7 +751,7 @@ class SalesAgendaWorkspaceRenderTest extends TestCase
         $this->actingAs($sales)
             ->get(route('sales-agendas.index', ['work_date' => '2026-10-30']))
             ->assertOk()
-            ->assertSee('0 / 480 menit')
+            ->assertSee('0 menit / 8 jam')
             ->assertDontSee('Agenda proyek tertutup');
     }
 
@@ -948,7 +962,10 @@ class SalesAgendaWorkspaceRenderTest extends TestCase
         ]])->actingAs($sales)
             ->get(route('sales-agendas.index', ['work_date' => '2026-10-30']))
             ->assertOk()
-            ->assertSee('Selesai 13:00 · sisa 480 menit');
+            ->assertSee('data-slot-start', false)
+            ->assertSee('data-slot-end', false)
+            ->assertSee('Total 1 jam · selesai jam ', false)
+            ->assertDontSee('data-end-preview', false);
     }
 
     public function test_weekend_agenda_renders_free_plan_without_target_or_break_row(): void
@@ -1034,7 +1051,7 @@ class SalesAgendaWorkspaceRenderTest extends TestCase
             ->assertSee('@keydown="handleAgendaFormKeydown($event)"', false)
             ->assertSee('x-ref="sheetClose"', false)
             ->assertDontSee('name="sales_activity_category" required data-autofocus', false)
-            ->assertSee('sales-receipt-preview-transition', false);
+            ->assertSee('sales-sheet-transition-enter', false);
 
         $css = file_get_contents(resource_path('css/app.css'));
 
@@ -1175,13 +1192,14 @@ class SalesAgendaWorkspaceRenderTest extends TestCase
             ->get(route('sales-agendas.index', ['work_date' => '2026-10-30']))
             ->assertOk()
             ->assertSee('data-agenda-slot-form', false)
-            ->assertSee('data-duration-option="30"', false)
-            ->assertSee('data-duration-option="60"', false)
-            ->assertSee('data-duration-option="90"', false)
-            ->assertSee('data-duration-option="120"', false)
-            ->assertSee('Custom', false)
-            ->assertSee('Selesai', false)
-            ->assertSee('sisa', false)
+            ->assertSee('data-slot-start', false)
+            ->assertSee('data-slot-end', false)
+            ->assertSee('+30 mnt')
+            ->assertSee('+1 jam')
+            ->assertSee('+2 jam')
+            ->assertSee('+4 jam')
+            ->assertSee('Total 1 jam · selesai jam ', false)
+            ->assertDontSee('data-end-preview', false)
             ->assertSee('sales-receipt-form-actions', false)
             ->assertSee('Tambahkan Rencana');
     }
@@ -1208,10 +1226,9 @@ class SalesAgendaWorkspaceRenderTest extends TestCase
         $this->actingAs($sales)
             ->get(route('sales-agendas.index', ['work_date' => '2026-10-30']))
             ->assertOk()
-            ->assertSee('openAgendaPreview', false)
-            ->assertSee('data-agenda-receipt-preview', false)
-            ->assertSee('data-receipt-preview-add', false)
-            ->assertSee('openAgendaSheet', false);
+            ->assertSee('openAgendaSheet', false)
+            ->assertSee('data-agenda-slot-form', false)
+            ->assertDontSee('data-agenda-receipt-preview', false);
     }
 
     public function test_complete_unsubmitted_agenda_exposes_workspace_submit_action(): void
@@ -1249,7 +1266,7 @@ class SalesAgendaWorkspaceRenderTest extends TestCase
             ->assertSee('sales-draft-stamp', false)
             ->assertSee('>DRAFT</b>', false)
             ->assertSee('sales-receipt-canvas', false)
-            ->assertSeeText('Lanjutkan Draft')
+            ->assertSeeText('+ Tambah agenda')
             ->assertSee('data-agenda-receipt-preview', false)
             ->assertSee('sales-receipt-submit-disabled', false);
     }
@@ -1279,9 +1296,9 @@ class SalesAgendaWorkspaceRenderTest extends TestCase
             ->assertSee('Agenda hari ini dapat dikoreksi dengan alasan minimal 10 karakter. Perubahan tercatat dalam riwayat.')
             ->assertSee('Kegiatan tambahan · di luar target')
             ->assertDontSee('Rencana kurang 30 menit')
-            ->assertSee('540 / 480 menit')
+            ->assertSee('9 jam / 8 jam')
             ->assertSee('Target tercapai')
-            ->assertSee('style="width: 100%"', false)
+            ->assertSee('style="width:100%', false)
             ->assertDontSee('112.5%', false)
             ->assertSee('Terkirim ke Koordinator')
             ->assertSee('data-agenda-submitted="true"', false)
@@ -1309,7 +1326,7 @@ class SalesAgendaWorkspaceRenderTest extends TestCase
             ->assertSee('Tersimpan langsung')
             ->assertDontSee('Terkirim ke Koordinator')
             ->assertSee('AKHIR PEKAN')
-            ->assertSee('TOTAL 30 MENIT')
+            ->assertSee('TOTAL 30 menit')
             ->assertSee('TANPA TARGET')
             ->assertSee('+ Tambah rencana akhir pekan')
             ->assertSee('sales-agenda-create-sheet', false)

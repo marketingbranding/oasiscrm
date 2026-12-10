@@ -25,6 +25,18 @@ PRD sumber kebenaran: `docs/product/PRD_OASIS_CRM_V3.md` versi 3.3 (D30–D33)
 - WP-2.15: baseline sebelum perubahan pada parent `1bf0794` adalah 2.370 tes, 2.369 lulus, 1 skip, 15.962 assertions; angka 16.002 pada `09f0f57` tidak dapat direkonstruksi dari repository karena selisih tersebut hanya berasal dari `composer.lock` pada rentang commit.
 
 
+## WP-2.19 revisi ke-5 — sinkronisasi state form jam agenda
+
+- Membuka form Tambah atau Ubah selalu menghitung ulang ringkasan durasi dari nilai jam yang baru diisi dan membersihkan pesan validasi lama.
+- Regresi frontend memakai DOM form bersama sebenarnya: setelah state 21.00–22.00, mode Ubah 08.00–08.30 menampilkan `Total 30 menit · selesai jam 08.30` tanpa pesan validasi. Tes terbukti merah sebelum perbaikan.
+- Aturan validasi, otorisasi, policy, dan server tidak diubah.
+
+## WP-2.19 revisi ke-4 — form jam agenda
+
+- Partial bersama tema lama/Tinta mengikuti urutan Kategori, Judul, dua kolom jam sama lebar, chip, Total, Lokasi, Hasil awal, dan simpan. CSS posisi legacy dihapus, tanpa menambah `!important`.
+- Pilihan 23.30 dilengkapi sebelum 23.55; pesan lintas tengah malam hanya pada error di bawah pemilih jam. Aturan validasi, otorisasi, dan server tidak diubah.
+- Regresi: `SalesAgendaWorkspaceInteractionMarkupTest::test_br219_time_form_*` dan tes frontend `midnight range error appears once below the time selectors, not in the total`; keduanya terbukti merah sebelum perbaikan.
+
 ## Status paket kerja
 
 | Paket | Fase | Cakupan | Status | BR utama |

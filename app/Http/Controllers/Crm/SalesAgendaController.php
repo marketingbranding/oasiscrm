@@ -11,6 +11,7 @@ use App\Http\Requests\Crm\UpdateSalesAgendaPlanRequest;
 use App\Http\Requests\Crm\UpdateSubmittedSalesAgendaRequest;
 use App\Models\ContentItem;
 use App\Models\LeadMaster;
+use App\Models\SalesAgendaDaySubmission;
 use App\Models\SalesLead;
 use App\Models\User;
 use App\Services\CoordinatorLeadTeamService;
@@ -105,6 +106,7 @@ class SalesAgendaController extends Controller
             'q' => ['nullable', 'string', 'max:100'],
             ...$leadFilterRules,
             'resume_receipt' => ['nullable', 'boolean'],
+            'edit' => ['nullable', 'integer'],
         ], $leadFilterMessages);
         if (! $request->filled('work_date') && $request->filled('plan_date')) {
             $query = $request->query();
@@ -123,6 +125,7 @@ class SalesAgendaController extends Controller
         $receiptSummary = $this->receiptService->summarize($request->user(), $agendaDate);
         $daySubmission = $this->receiptService->submission($request->user(), $agendaDate);
         $submittedRemainingMinutes = $this->receiptService->submittedRemainingMinutes($request->user(), $agendaDate);
+        $editAgendaId = $request->integer('edit');
         $incompletePreviousAgendas = ContentItem::query()
             ->where('item_type', 'agenda')
             ->where('agenda_type', ContentItem::SALES_AGENDA_TYPE)
@@ -163,6 +166,16 @@ class SalesAgendaController extends Controller
             && ! $daySubmission
             && $receiptSummary['requires_target']
             && $agendas->isNotEmpty();
+        $draftAgendas = $agendaView === 'day' && ! $daySubmission
+            ? ($agendas->total() < 20
+                ? $agendas->getCollection()->filter(fn (ContentItem $agenda): bool => $agenda->status === 'planned')->values()
+                : (clone $agendaBaseQuery)
+                    ->whereDate('scheduled_date', $agendaDate->toDateString())
+                    ->where('status', 'planned')
+                    ->orderBy('start_time')
+                    ->latest('id')
+                    ->get())
+            : collect();
         $allAgendas = $agendaView === 'all'
             ? (clone $agendaBaseQuery)
                 ->orderByDesc('scheduled_date')
@@ -174,6 +187,13 @@ class SalesAgendaController extends Controller
         $incompleteAgendaCount = (clone $agendaBaseQuery)
             ->whereNotIn('status', ['done', 'cancelled', 'rescheduled'])
             ->count();
+        $submissionDates = $agendaView === 'all'
+            ? SalesAgendaDaySubmission::query()
+                ->where('owner_user_id', $request->user()->id)
+                ->whereIn('scheduled_date', $allAgendas->getCollection()->pluck('scheduled_date')->map(fn ($date) => $date->toDateString())->unique())
+                ->pluck('scheduled_date')
+                ->mapWithKeys(fn ($date): array => [$date->toDateString() => true])
+            : collect();
         $contextToday = CarbonImmutable::today(config('app.timezone'));
         $agendaGroups = collect([
             'yesterday' => ['label' => 'Kemarin', 'date' => $contextToday->subDay()],
@@ -250,7 +270,7 @@ class SalesAgendaController extends Controller
 
         $leadPeriodLabel = $this->leadPeriodLabel($leadPeriod, $leadDateFrom, $leadDateTo);
 
-        return view('crm.sales-pocketbook.sales-agenda', compact('project', 'agendas', 'allAgendas', 'agendaView', 'incompleteAgendaCount', 'agendaGroups', 'leads', 'followUpLeads', 'leadStatus', 'leadPeriod', 'leadDateFrom', 'leadDateTo', 'leadPeriodLabel', 'openLeadCount', 'completedLeadCount', 'needsAttentionLeadCount', 'tab', 'projects', 'defaultProjectId', 'cascadeProjects', 'leadOptionsEndpoint', 'leadDate', 'promos', 'dailyReminder', 'canExport', 'agendaDate', 'agendaWeek', 'receiptSummary', 'daySubmission', 'submittedRemainingMinutes', 'incompletePreviousAgendas', 'yesterdayAgendas', 'showSalesTour', 'resumeReceipt', 'submissionAttention'));
+        return view('crm.sales-pocketbook.sales-agenda', compact('project', 'agendas', 'allAgendas', 'agendaView', 'incompleteAgendaCount', 'agendaGroups', 'leads', 'followUpLeads', 'leadStatus', 'leadPeriod', 'leadDateFrom', 'leadDateTo', 'leadPeriodLabel', 'openLeadCount', 'completedLeadCount', 'needsAttentionLeadCount', 'tab', 'projects', 'defaultProjectId', 'cascadeProjects', 'leadOptionsEndpoint', 'leadDate', 'promos', 'dailyReminder', 'canExport', 'agendaDate', 'agendaWeek', 'receiptSummary', 'daySubmission', 'submittedRemainingMinutes', 'incompletePreviousAgendas', 'yesterdayAgendas', 'showSalesTour', 'resumeReceipt', 'submissionAttention', 'submissionDates', 'editAgendaId', 'draftAgendas'));
     }
 
     /**

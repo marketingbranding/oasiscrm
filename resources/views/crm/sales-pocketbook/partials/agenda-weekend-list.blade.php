@@ -27,7 +27,7 @@
             </li>
         @endforeach
     </ol>
-    <div class="sales-receipt-weekend-total"><span>TOTAL {{ $receiptSummary['normal_minutes'] }} MENIT</span><span>TERSIMPAN</span></div>
+    <div class="sales-receipt-weekend-total"><span>TOTAL {{ $receiptSummary['normal_minutes'] }} menit</span><span>TERSIMPAN</span></div>
 </div>
 
 @if($project)

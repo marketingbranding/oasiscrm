@@ -1308,6 +1308,31 @@ class SalesAgendaWorkspaceRenderTest extends TestCase
         $this->assertSame(0, substr_count($response->getContent(), 'Rencana kurang'));
     }
 
+    public function test_submitted_receipt_renders_utf8_time_and_label_separators(): void
+    {
+        [$sales, $project] = $this->salesContext();
+        $this->agendaAt($sales, $project, '2026-10-30', '13:00', '14:00', 'Kunjungan lapangan', true);
+        SalesAgendaDaySubmission::create([
+            'owner_user_id' => $sales->id,
+            'scheduled_date' => '2026-10-30',
+            'target_minutes' => 480,
+            'normal_minutes_at_submission' => 60,
+            'submitted_at' => now(),
+        ]);
+
+        $html = $this->actingAs($sales)
+            ->get(route('sales-agendas.index', ['work_date' => '2026-10-30']))
+            ->assertOk()
+            ->getContent();
+
+        $this->assertStringContainsString('13:00–14:00', $html);
+        $this->assertStringContainsString('Kegiatan tambahan · di luar target', $html);
+        $this->assertStringNotContainsString("\xC3\xA2\xE2\x82\xAC", $html);
+        $this->assertStringNotContainsString("\xC3\x82\xC2\xB7", $html);
+        $this->assertStringNotContainsString("\xC3\x83", $html);
+        $this->assertStringNotContainsString("\xC3\xAF\xC2\xBC", $html);
+    }
+
     public function test_submitted_receipt_add_trigger_opens_agenda_sheet_directly(): void
     {
         [$sales, $project] = $this->salesContext();

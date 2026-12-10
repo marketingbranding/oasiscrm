@@ -25,6 +25,12 @@ PRD sumber kebenaran: `docs/product/PRD_OASIS_CRM_V3.md` versi 3.3 (D30–D33)
 - WP-2.15: baseline sebelum perubahan pada parent `1bf0794` adalah 2.370 tes, 2.369 lulus, 1 skip, 15.962 assertions; angka 16.002 pada `09f0f57` tidak dapat direkonstruksi dari repository karena selisih tersebut hanya berasal dari `composer.lock` pada rentang commit.
 
 
+## WP-2.19.3 — hotfix encoding struk agenda
+
+- `agenda-receipt.blade.php` dipulihkan dari basis `bb0a9982` lalu hanya perubahan logika kartu "Rencana hari ini" diterapkan ulang. Karakter rusak (tanda pisah, titik tengah, centang, tanda plus) dan sisa escape literal dari commit `efe81d68` hilang; file tersimpan UTF-8 tanpa BOM.
+- Penyebab: penyuntingan berkas lewat penggantian string PowerShell dengan encoding baca/tulis yang tidak cocok. Perbaikan ke depan memakai `git restore` + editor eksplisit UTF-8, bukan `Get-Content`/`Set-Content`.
+- Penjaga regresi: `tests/Unit/SourceEncodingTest.php` memindai `resources/` dan `app/` untuk mojibake, BOM, dan UTF-8 tidak valid; tes render struk hari terkirim memastikan `–` dan `·` utuh.
+
 ## WP-2.19.1 — hotfix tambah agenda hari terkirim
 
 - Tombol tambah pada hari terkirim langsung membuka form agenda tambahan; label simpan tetap `Simpan agenda tambahan`.

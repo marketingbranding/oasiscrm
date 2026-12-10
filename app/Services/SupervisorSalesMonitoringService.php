@@ -31,6 +31,25 @@ class SupervisorSalesMonitoringService
         return $user->hasPrimaryRole(['supervisor', 'manager', 'branch_manager']);
     }
 
+    /**
+     * @param  array<string, mixed>  $filters
+     * @return array<int, array{title: string, sales: Collection<int, User>}>
+     */
+    public function teamGroupsFor(User $actor, array $filters = []): array
+    {
+        $scope = $this->scope($actor);
+        $team = $this->team($actor, $scope, includeHistorical: true);
+
+        return $team['coordinators']->map(function (User $coordinator) use ($team): array {
+            $sales = collect($team['sales_ids_by_coordinator'][$coordinator->id] ?? [])
+                ->map(fn (int $salesId) => $team['sales']->firstWhere('id', $salesId))
+                ->filter()
+                ->values();
+
+            return ['title' => 'Tim '.$coordinator->name, 'sales' => $sales];
+        })->filter(fn (array $group): bool => $group['sales']->isNotEmpty())->values()->all();
+    }
+
     public function resolve(User $actor, array $filters, bool $paginate = true): array
     {
         $period = $this->period($filters);

@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Support\FeatureFlag;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
 
 class AdminBranchSalesMonitoringService
 {
@@ -21,6 +22,25 @@ class AdminBranchSalesMonitoringService
         private readonly LeadAttentionService $leadAttention,
         private readonly SalesLeadSearchService $leadSearch,
     ) {}
+
+    /**
+     * @param  array<string, mixed>  $filters
+     * @return array<int, array{title: string, sales: Collection<int, User>}>
+     */
+    public function teamGroupsFor(User $actor, array $filters = []): array
+    {
+        $scope = $this->scope($actor);
+        $team = $this->team($scope);
+
+        return $team['coordinators']->map(function (User $coordinator) use ($team): array {
+            $sales = collect($team['sales_ids_by_coordinator'][$coordinator->id] ?? [])
+                ->map(fn (int $salesId) => $team['sales']->firstWhere('id', $salesId))
+                ->filter()
+                ->values();
+
+            return ['title' => 'Tim '.$coordinator->name, 'sales' => $sales];
+        })->filter(fn (array $group): bool => $group['sales']->isNotEmpty())->values()->all();
+    }
 
     public function resolve(User $actor, array $filters): array
     {

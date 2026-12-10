@@ -166,6 +166,16 @@ class SalesAgendaController extends Controller
             && ! $daySubmission
             && $receiptSummary['requires_target']
             && $agendas->isNotEmpty();
+        $draftAgendas = $agendaView === 'day' && ! $daySubmission
+            ? ($agendas->total() < 20
+                ? $agendas->getCollection()->filter(fn (ContentItem $agenda): bool => $agenda->status === 'planned')->values()
+                : (clone $agendaBaseQuery)
+                    ->whereDate('scheduled_date', $agendaDate->toDateString())
+                    ->where('status', 'planned')
+                    ->orderBy('start_time')
+                    ->latest('id')
+                    ->get())
+            : collect();
         $allAgendas = $agendaView === 'all'
             ? (clone $agendaBaseQuery)
                 ->orderByDesc('scheduled_date')
@@ -260,7 +270,7 @@ class SalesAgendaController extends Controller
 
         $leadPeriodLabel = $this->leadPeriodLabel($leadPeriod, $leadDateFrom, $leadDateTo);
 
-        return view('crm.sales-pocketbook.sales-agenda', compact('project', 'agendas', 'allAgendas', 'agendaView', 'incompleteAgendaCount', 'agendaGroups', 'leads', 'followUpLeads', 'leadStatus', 'leadPeriod', 'leadDateFrom', 'leadDateTo', 'leadPeriodLabel', 'openLeadCount', 'completedLeadCount', 'needsAttentionLeadCount', 'tab', 'projects', 'defaultProjectId', 'cascadeProjects', 'leadOptionsEndpoint', 'leadDate', 'promos', 'dailyReminder', 'canExport', 'agendaDate', 'agendaWeek', 'receiptSummary', 'daySubmission', 'submittedRemainingMinutes', 'incompletePreviousAgendas', 'yesterdayAgendas', 'showSalesTour', 'resumeReceipt', 'submissionAttention', 'submissionDates', 'editAgendaId'));
+        return view('crm.sales-pocketbook.sales-agenda', compact('project', 'agendas', 'allAgendas', 'agendaView', 'incompleteAgendaCount', 'agendaGroups', 'leads', 'followUpLeads', 'leadStatus', 'leadPeriod', 'leadDateFrom', 'leadDateTo', 'leadPeriodLabel', 'openLeadCount', 'completedLeadCount', 'needsAttentionLeadCount', 'tab', 'projects', 'defaultProjectId', 'cascadeProjects', 'leadOptionsEndpoint', 'leadDate', 'promos', 'dailyReminder', 'canExport', 'agendaDate', 'agendaWeek', 'receiptSummary', 'daySubmission', 'submittedRemainingMinutes', 'incompletePreviousAgendas', 'yesterdayAgendas', 'showSalesTour', 'resumeReceipt', 'submissionAttention', 'submissionDates', 'editAgendaId', 'draftAgendas'));
     }
 
     /**

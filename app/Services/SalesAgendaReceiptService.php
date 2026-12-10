@@ -105,7 +105,7 @@ class SalesAgendaReceiptService
         $endMinute = $this->timeToMinutes($endTime);
 
         if ($startMinute < 0 || $endMinute > (23 * 60 + 59) || $endMinute <= $startMinute) {
-            throw new RuntimeException('Agenda harus berada pada tanggal yang sama, antara pukul 00.00 dan 23.59. Agenda paling malam sampai jam 23.59. Kalau kegiatannya lanjut lewat tengah malam, buat agenda baru untuk besok mulai jam 00.00.');
+            throw new RuntimeException('Agenda paling malam sampai jam 23.59. Kalau kegiatannya lanjut lewat tengah malam, buat agenda baru untuk besok mulai jam 00.00.');
         }
 
         $query = $this->agendaQuery($owner, $date)
@@ -125,7 +125,7 @@ class SalesAgendaReceiptService
         if ($overlap) {
             $start = substr((string) $overlap->start_time, 0, 5);
             $end = substr((string) $overlap->end_time, 0, 5);
-            throw new RuntimeException('Waktu agenda bertumpang tindih dengan agenda lain. Jam ini bentrok dengan agenda lain ('.$overlap->title.' '.$start.'–'.$end.'). Pilih jam lain.');
+            throw new RuntimeException('Jam ini bentrok dengan agenda lain ('.$overlap->title.' '.$start.'–'.$end.'). Pilih jam lain.');
         }
     }
 
@@ -360,6 +360,7 @@ class SalesAgendaReceiptService
     {
         try {
             if ($submitted !== null) {
+                // Keep this fast path identical to assertDraftEditable(); it avoids a submission query in list views.
                 if (! $this->isSalesAgenda($agenda) || (int) $agenda->owner_user_id !== (int) $actor->id || $agenda->status !== 'planned') {
                     return false;
                 }
@@ -379,6 +380,7 @@ class SalesAgendaReceiptService
     {
         try {
             if ($submitted !== null) {
+                // Keep this fast path identical to assertSubmittedEditable(); it avoids a submission query in list views.
                 return $this->isSalesAgenda($agenda)
                     && (int) $agenda->owner_user_id === (int) $actor->id
                     && $agenda->scheduled_date?->isToday()

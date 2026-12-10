@@ -80,6 +80,36 @@ class SalesAgendaReceiptWorkflowTest extends TestCase
         $this->assertSame(300, $service->effectiveMinutes($date, $agenda->start_time, $agenda->end_time));
     }
 
+    public function test_br218_store_range_17_to_21_is_240_minutes_and_17_to_2359_is_valid(): void
+    {
+        [$owner, $branch] = $this->salesContext();
+        $date = CarbonImmutable::parse('2026-10-29');
+        $service = app(SalesAgendaReceiptService::class);
+
+        $service->assertTimeSlotAvailable($owner, $date, '17:00', '21:00');
+        $agenda = $this->agendaAt($owner, $branch, $date, '17:00', '21:00');
+        $this->assertSame(240, $agenda->duration_minutes);
+        $service->assertTimeSlotAvailable($owner, $date, '21:00', '23:59');
+    }
+
+    public function test_br218_store_range_17_to_0000_is_rejected_with_exact_midnight_message(): void
+    {
+        [$owner] = $this->salesContext();
+
+        $this->expectExceptionMessage('Agenda paling malam sampai jam 23.59. Kalau kegiatannya lanjut lewat tengah malam, buat agenda baru untuk besok mulai jam 00.00.');
+        app(SalesAgendaReceiptService::class)->assertTimeSlotAvailable($owner, CarbonImmutable::parse('2026-10-29'), '17:00', '00:00');
+    }
+
+    public function test_br218_overlap_message_contains_conflicting_title_and_time(): void
+    {
+        [$owner, $branch] = $this->salesContext();
+        $date = CarbonImmutable::parse('2026-10-29');
+        $this->agendaAt($owner, $branch, $date, '17:00', '21:00');
+
+        $this->expectExceptionMessage('Jam ini bentrok dengan agenda lain (Agenda 17:00 17:00–21:00). Pilih jam lain.');
+        app(SalesAgendaReceiptService::class)->assertTimeSlotAvailable($owner, $date, '18:00', '22:00');
+    }
+
     public function test_br218_agenda_minutes_are_minimal_and_can_exceed_target(): void
     {
         [$owner, $branch] = $this->salesContext();
@@ -197,7 +227,7 @@ class SalesAgendaReceiptWorkflowTest extends TestCase
         [$owner] = $this->salesContext();
         $date = CarbonImmutable::parse('2026-10-29');
 
-        $this->expectExceptionMessage('Agenda harus berada pada tanggal yang sama, antara pukul 00.00 dan 23.59.');
+        $this->expectExceptionMessage('Agenda paling malam sampai jam 23.59. Kalau kegiatannya lanjut lewat tengah malam, buat agenda baru untuk besok mulai jam 00.00.');
         app(SalesAgendaReceiptService::class)->assertTimeSlotAvailable($owner, $date, '23:00', '00:00');
     }
 
@@ -208,7 +238,7 @@ class SalesAgendaReceiptWorkflowTest extends TestCase
         $weekday = CarbonImmutable::parse('2026-10-29');
         $this->agendaAt($owner, $branch, $weekday, '09:00', '10:00');
 
-        $this->expectExceptionMessage('Waktu agenda bertumpang tindih dengan agenda lain.');
+        $this->expectExceptionMessage('Jam ini bentrok dengan agenda lain (Agenda 09:00 09:00–10:00). Pilih jam lain.');
         $service->assertTimeSlotAvailable($owner, $weekday, '09:30', '10:30');
     }
 

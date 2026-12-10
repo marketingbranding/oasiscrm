@@ -31,7 +31,7 @@
     $tomorrow = $agendaDate->addDay();
     $formatHours = static fn (int $minutes): string => \App\Support\SalesAgendaDurationFormatter::format($minutes);
     $summaryText = $receiptSummary['requires_target']
-        ? 'Rencanamu '.$normalMinutes.' dari '.$targetMinutes.' menit, '.($remainingMinutes > 0 ? 'kurang '.$remainingMinutes.' menit' : 'target tercapai').'.'
+        ? 'Rencanamu '.$formatHours($normalMinutes).' dari '.$formatHours($targetMinutes).', '.($remainingMinutes > 0 ? 'kurang '.$formatHours($remainingMinutes) : 'target tercapai').'.'
         : 'Rencanamu '.$formatHours($normalMinutes).', tanpa target hari kerja.';
     $dateLabel = $agendaDate->locale('id')->translatedFormat('l, d M');
     $copyStoreUrl = route('sales-agendas.store');

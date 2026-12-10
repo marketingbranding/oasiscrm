@@ -9,6 +9,7 @@ use App\Models\Role;
 use App\Models\SalesAgendaDaySubmission;
 use App\Models\User;
 use App\Services\AppSettingResolver;
+use App\Services\SalesAgendaReceiptService;
 use App\Services\SalesPocketbookOnboardingService;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -275,6 +276,80 @@ class SalesAgendaWorkspaceInteractionMarkupTest extends TestCase
         $this->assertStringContainsString('Rencana kurang', $submitted->getContent());
     }
 
+    public function test_br219_draft_actions_cover_today_yesterday_all_activities_and_detail_edit_link(): void
+    {
+        $sales = $this->sales();
+        $project = $sales->assignedProjects()->firstOrFail();
+        $today = today()->toDateString();
+        $yesterday = today()->subDay()->toDateString();
+        $todayAgenda = $this->createAgenda($sales, $project, $today, '08:00', '12:00', 'Hari ini draft');
+        $yesterdayAgenda = $this->createAgenda($sales, $project, $yesterday, '08:00', '12:00', 'Kemarin draft');
+
+        $this->actingAs($sales)->get(route('sales-agendas.index', ['work_date' => $today]))
+            ->assertSee('data-agenda-id="'.$todayAgenda->id.'"', false)
+            ->assertSee('Hari ini draft');
+        $this->actingAs($sales)->get(route('sales-agendas.index', ['view' => 'all']))
+            ->assertSee('data-agenda-id="'.$todayAgenda->id.'"', false)
+            ->assertSee('data-agenda-id="'.$yesterdayAgenda->id.'"', false);
+        $this->actingAs($sales)->get(route('sales-agendas.show', $todayAgenda))
+            ->assertSee('work_date='.$today.'&amp;edit='.$todayAgenda->id, false);
+    }
+
+    public function test_br219_processed_or_historical_submitted_agendas_hide_edit_but_today_submitted_shows_reason_mode(): void
+    {
+        $sales = $this->sales();
+        $project = $sales->assignedProjects()->firstOrFail();
+        $today = today()->toDateString();
+        $yesterday = today()->subDay()->toDateString();
+        $done = $this->createAgenda($sales, $project, $today, '08:00', '09:00', 'Selesai', 'done');
+        $cancelled = $this->createAgenda($sales, $project, $today, '09:00', '10:00', 'Batal', 'cancelled');
+        $historical = $this->createAgenda($sales, $project, $yesterday, '10:00', '11:00', 'Terkirim kemarin');
+        SalesAgendaDaySubmission::create(['owner_user_id' => $sales->id, 'scheduled_date' => $today, 'target_minutes' => 480, 'normal_minutes_at_submission' => 120, 'submitted_at' => now()]);
+        SalesAgendaDaySubmission::create(['owner_user_id' => $sales->id, 'scheduled_date' => $yesterday, 'target_minutes' => 480, 'normal_minutes_at_submission' => 60, 'submitted_at' => now()]);
+
+        $todayHtml = $this->actingAs($sales)->get(route('sales-agendas.index', ['work_date' => $today]))->assertOk()->getContent();
+        $this->assertStringNotContainsString('data-agenda-id="'.$done->id.'"', $todayHtml);
+        $this->assertStringNotContainsString('data-agenda-id="'.$cancelled->id.'"', $todayHtml);
+        $this->assertStringContainsString('data-submitted-edit-reason', $todayHtml);
+        $this->assertStringNotContainsString('data-agenda-update-url="'.route('sales-agendas.submitted-plan.update', $done).'"', $todayHtml);
+        $this->assertStringNotContainsString('data-agenda-update-url="'.route('sales-agendas.submitted-plan.update', $cancelled).'"', $todayHtml);
+
+        $allHtml = $this->actingAs($sales)->get(route('sales-agendas.index', ['view' => 'all']))->getContent();
+        $this->assertStringContainsString('Terkirim kemarin', $allHtml);
+        $this->assertStringNotContainsString('data-agenda-update-url="'.route('sales-agendas.submitted-plan.update', $historical).'"', $allHtml);
+    }
+
+    public function test_br219_draft_card_shows_all_agendas_at_480_minutes_with_actions(): void
+    {
+        $sales = $this->sales();
+        $project = $sales->assignedProjects()->firstOrFail();
+        $date = today()->toDateString();
+        $this->createAgenda($sales, $project, $date, '08:00', '12:00', 'Draft pagi');
+        $this->createAgenda($sales, $project, $date, '13:00', '17:00', 'Draft sore');
+
+        $this->actingAs($sales)->get(route('sales-agendas.index', ['work_date' => $date]))
+            ->assertSee('Draft pagi')
+            ->assertSee('Draft sore')
+            ->assertSee('Ubah')
+            ->assertSee('Hapus');
+    }
+
+    public function test_br219_helper_fast_paths_match_assertions_for_same_submission_state(): void
+    {
+        $sales = $this->sales();
+        $project = $sales->assignedProjects()->firstOrFail();
+        $date = today()->toDateString();
+        $agenda = $this->createAgenda($sales, $project, $date, '08:00', '09:00', 'Paritas');
+        $service = app(SalesAgendaReceiptService::class);
+
+        $this->assertSame($service->canEditDraft($sales, $agenda), $service->canEditDraft($sales, $agenda, false));
+        $this->assertSame($service->canEditSubmitted($sales, $agenda), $service->canEditSubmitted($sales, $agenda, false));
+        SalesAgendaDaySubmission::create(['owner_user_id' => $sales->id, 'scheduled_date' => $date, 'target_minutes' => 480, 'normal_minutes_at_submission' => 60, 'submitted_at' => now()]);
+        $agenda->refresh();
+        $this->assertSame($service->canEditDraft($sales, $agenda), $service->canEditDraft($sales, $agenda, true));
+        $this->assertSame($service->canEditSubmitted($sales, $agenda), $service->canEditSubmitted($sales, $agenda, true));
+    }
+
     public function test_processed_agendas_in_an_unsubmitted_receipt_do_not_expose_draft_actions(): void
     {
         $sales = $this->sales();
@@ -305,6 +380,27 @@ class SalesAgendaWorkspaceInteractionMarkupTest extends TestCase
             ->assertOk()
             ->assertDontSee('data-agenda-edit', false)
             ->assertDontSee('data-agenda-delete data-agenda-id', false);
+    }
+
+    private function createAgenda(User $sales, LeadMaster $project, string $date, string $start, string $end, string $title, string $status = 'planned'): ContentItem
+    {
+        return ContentItem::create([
+            'branch_id' => $project->branch_id,
+            'project_name' => $project->project_name,
+            'sales_project_id' => $project->id,
+            'item_type' => 'agenda',
+            'agenda_type' => ContentItem::SALES_AGENDA_TYPE,
+            'visibility' => 'personal',
+            'title' => $title,
+            'sales_activity_category' => 'Follow-up',
+            'scheduled_date' => $date,
+            'start_time' => $start,
+            'end_time' => $end,
+            'duration_minutes' => ((int) substr($end, 0, 2) * 60 + (int) substr($end, 3, 2)) - ((int) substr($start, 0, 2) * 60 + (int) substr($start, 3, 2)),
+            'status' => $status,
+            'owner_user_id' => $sales->id,
+            'created_by' => $sales->id,
+        ]);
     }
 
     private function sales(): User

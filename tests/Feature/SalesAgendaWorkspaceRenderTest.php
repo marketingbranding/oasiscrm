@@ -46,7 +46,7 @@ class SalesAgendaWorkspaceRenderTest extends TestCase
             ->get(route('sales-agendas.index', ['work_date' => '2026-10-30']))
             ->assertOk()
             ->assertSee('tema-tinta-buku-saku', false)
-            ->assertSee('Rencanamu 0 dari 480 menit')
+            ->assertSee('Rencanamu 0 menit dari 8 jam, kurang 8 jam.')
             ->assertSee('data-tinta-screen="main"', false)
             ->assertSee('data-agenda-slot-form', false)
             ->assertSee('action="'.route('sales-agendas.store').'"', false)
@@ -412,6 +412,10 @@ class SalesAgendaWorkspaceRenderTest extends TestCase
             ->get(route('sales-agendas.index', ['work_date' => $date->toDateString()]))
             ->assertOk()
             ->assertSeeText('Draft rencana tersimpan')
+            ->assertSeeText('09:00–10:00')
+            ->assertSeeText('Follow-up · 1 jam')
+            ->assertSeeText('Ubah')
+            ->assertSeeText('Hapus')
             ->assertSeeText('Lanjutkan Draft')
             ->assertDontSeeText('Belum ada rencana hari ini');
 

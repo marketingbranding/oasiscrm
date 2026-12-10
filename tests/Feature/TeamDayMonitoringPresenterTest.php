@@ -242,6 +242,70 @@ class TeamDayMonitoringPresenterTest extends TestCase
         $this->assertSame(1, $result['status_counts']['kurang']);
     }
 
+    public function test_br_wp41b_monitoring_presenter_limits_attention_names_and_filters_ruler_labels_near_end(): void
+    {
+        $branch = Branch::create(['name' => 'Cabang Perhatian', 'code' => 'ATT', 'is_active' => true]);
+        $sales = collect(range(1, 7))->map(fn (int $number): User => User::factory()->create([
+            'name' => 'Sales Perhatian '.$number,
+            'branch_id' => $branch->id,
+        ]));
+        $date = CarbonImmutable::parse('2026-08-11', config('app.timezone'));
+        $agenda = ContentItem::create([
+            'branch_id' => $branch->id,
+            'item_type' => 'agenda',
+            'agenda_type' => ContentItem::SALES_AGENDA_TYPE,
+            'visibility' => 'team',
+            'title' => 'Agenda sore',
+            'scheduled_date' => $date,
+            'start_time' => '20:00',
+            'end_time' => '20:30',
+            'duration_minutes' => 30,
+            'status' => 'planned',
+            'owner_user_id' => $sales->first()->id,
+            'created_by' => $sales->first()->id,
+        ]);
+        $result = app(TeamDayMonitoringPresenter::class)->present(
+            User::factory()->create(['branch_id' => $branch->id]),
+            [['title' => 'Tim Perhatian', 'coordinator_id' => null, 'sales' => $sales]],
+            $date,
+        );
+
+        $this->assertCount(5, $result['attention']['without_agenda_preview']);
+        $this->assertSame(1, $result['attention']['without_agenda_remaining']);
+        $this->assertSame(['Sales Perhatian 2', 'Sales Perhatian 3', 'Sales Perhatian 4', 'Sales Perhatian 5', 'Sales Perhatian 6'], $result['attention']['without_agenda_preview']->pluck('name')->all());
+        $this->assertSame([480, 720, 960, 1230], $result['ruler']['labels']);
+        $this->assertSame('Sales Perhatian 7', $result['attention']['without_agenda']->last()['name']);
+    }
+
+    public function test_br_wp41b_monitoring_presenter_exposes_team_target_label_for_status_chip(): void
+    {
+        $branch = Branch::create(['name' => 'Cabang Target', 'code' => 'TRG', 'is_active' => true]);
+        $sales = User::factory()->create(['name' => 'Sales Target', 'branch_id' => $branch->id]);
+        $date = CarbonImmutable::parse('2026-08-11', config('app.timezone'));
+
+        $result = app(TeamDayMonitoringPresenter::class)->present(
+            User::factory()->create(['branch_id' => $branch->id]),
+            [['title' => 'Tim Target', 'coordinator_id' => null, 'sales' => collect([$sales])]],
+            $date,
+        );
+
+        $this->assertSame('8 jam', $result['target_label']);
+    }
+
+    public function test_wp41b_monitoring_tinta_view_uses_compact_display_labels_and_vertical_attention_cards(): void
+    {
+        $view = file_get_contents(resource_path('views/crm/sales-pocketbook/partials/tema-tinta-monitoring-tim.blade.php'));
+        $css = file_get_contents(resource_path('css/tema-tinta-monitoring.css'));
+
+        $this->assertStringContainsString('Kurang dari', $view);
+        $this->assertStringContainsString('<span>Total</span>', $view);
+        $this->assertStringContainsString('sales belum punya agenda', $view);
+        $this->assertStringContainsString('without_agenda_preview', $view);
+        $this->assertStringContainsString('grid-template-columns: minmax(0, 1fr) 320px;', $css);
+        $this->assertStringContainsString('grid-template-columns: 1fr;', $css);
+        $this->assertStringContainsString('white-space: nowrap;', $css);
+    }
+
     public function test_br_wp41b_monitoring_presenter_uses_one_agenda_query_for_thirty_sales(): void
     {
         $branch = Branch::create(['name' => 'Cabang Query', 'code' => 'QRY', 'is_active' => true]);

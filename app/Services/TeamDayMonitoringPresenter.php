@@ -19,7 +19,7 @@ class TeamDayMonitoringPresenter
 
     /**
      * @param  array<int, array{title: string, sales: Collection<int, User>}>  $groups
-     * @return array{date: CarbonImmutable, coordinator_options: Collection, groups: Collection, sales_count: int, submitted_count: int, completed_count: int, achieved_count: int, agenda_count: int, summary: string, status_counts: array{belum_kirim: int, kurang: int, tercapai: int}, target_label: string, attention: array{without_agenda: Collection, stale_leads: Collection, stale_days: int, missing_evidence: Collection}, ruler: array{start: string, end: string, start_minutes: int, end_minutes: int, current: array{visible: bool, left: float, label: string}}, now: CarbonImmutable}
+     * @return array{date: CarbonImmutable, coordinator_options: Collection, groups: Collection, sales_count: int, submitted_count: int, completed_count: int, achieved_count: int, agenda_count: int, summary: string, status_counts: array{belum_kirim: int, kurang: int, tercapai: int}, target_label: string, attention: array{without_agenda: Collection, without_agenda_preview: Collection, without_agenda_remaining: int, stale_leads: Collection, stale_days: int, missing_evidence: Collection, stale_by_sales: Collection, stale_by_sales_preview: Collection, stale_by_sales_remaining: int, missing_evidence_by_sales: Collection, missing_evidence_by_sales_preview: Collection, missing_evidence_by_sales_remaining: int}, ruler: array{start: string, end: string, start_minutes: int, end_minutes: int, labels: array<int, int>, current: array{visible: bool, left: float, label: string}}, now: CarbonImmutable}
      */
     public function present(User $actor, array $groups, CarbonImmutable $date, array $filters = []): array
     {
@@ -106,6 +106,7 @@ class TeamDayMonitoringPresenter
         $missingEvidence = $agendas->filter(fn (ContentItem $agenda): bool => $agenda->status === 'done'
             && $agenda->evidence->whereNull('purged_at')->isEmpty())->groupBy('owner_user_id');
         $missingEvidenceBySales = $missingEvidence->map(fn (Collection $items): array => [
+            'id' => (int) $items->first()->owner_user_id,
             'name' => $items->first()->owner?->name ?? 'Sales',
             'count' => $items->count(),
         ])->values();
@@ -138,10 +139,17 @@ class TeamDayMonitoringPresenter
             'tercapai' => $allRows->filter(fn (array $row): bool => $row['status'] === 'Tercapai')->count(),
         ];
         $ruler = $this->ruler($agendas, $schedules, $date);
+        $attentionPreview = fn (Collection $items): array => [
+            'items' => $items->take(5)->values(),
+            'remaining' => max(0, $items->count() - 5),
+        ];
         $staleBySales = $staleLeads->groupBy('sales_user_id')->map(fn (Collection $leads): array => [
             'name' => $leads->first()->sales?->name ?? 'Sales',
             'count' => $leads->count(),
         ])->sortByDesc('count')->values();
+        $withoutAgendaPreview = $attentionPreview($missingAgenda);
+        $staleBySalesPreview = $attentionPreview($staleBySales);
+        $missingEvidenceBySalesPreview = $attentionPreview($missingEvidenceBySales);
 
         return [
             'date' => $date,
@@ -160,11 +168,17 @@ class TeamDayMonitoringPresenter
             'target_label' => SalesAgendaDurationFormatter::format($targetMinutes),
             'attention' => [
                 'without_agenda' => $missingAgenda,
+                'without_agenda_preview' => $withoutAgendaPreview['items'],
+                'without_agenda_remaining' => $withoutAgendaPreview['remaining'],
                 'stale_leads' => $staleLeads,
                 'stale_by_sales' => $staleBySales,
+                'stale_by_sales_preview' => $staleBySalesPreview['items'],
+                'stale_by_sales_remaining' => $staleBySalesPreview['remaining'],
                 'stale_days' => $this->leadAttention->staleDays(),
                 'missing_evidence' => $missingEvidence,
                 'missing_evidence_by_sales' => $missingEvidenceBySales,
+                'missing_evidence_by_sales_preview' => $missingEvidenceBySalesPreview['items'],
+                'missing_evidence_by_sales_remaining' => $missingEvidenceBySalesPreview['remaining'],
             ],
             'ruler' => $ruler,
             'now' => CarbonImmutable::now(config('app.timezone')),
@@ -236,7 +250,7 @@ class TeamDayMonitoringPresenter
     /**
      * @param  Collection<int, ContentItem>  $agendas
      * @param  Collection<int, array<string, mixed>>  $schedules
-     * @return array{start: string, end: string, start_minutes: int, end_minutes: int, current: array{visible: bool, left: float, label: string}}
+     * @return array{start: string, end: string, start_minutes: int, end_minutes: int, labels: array<int, int>, current: array{visible: bool, left: float, label: string}}
      */
     private function ruler(Collection $agendas, Collection $schedules, CarbonImmutable $date): array
     {
@@ -249,12 +263,20 @@ class TeamDayMonitoringPresenter
         $now = CarbonImmutable::now(config('app.timezone'));
         $length = max(1, $end - $start);
         $currentMinutes = ($now->hour * 60) + $now->minute;
+        $labels = collect(range($start, $end, 240))
+            ->push($end)
+            ->unique()
+            ->sort()
+            ->filter(fn (int $label): bool => $label === $end || $end - $label >= 60)
+            ->values()
+            ->all();
 
         return [
             'start' => $this->formatTime($start),
             'end' => $this->formatTime($end),
             'start_minutes' => $start,
             'end_minutes' => $end,
+            'labels' => $labels,
             'current' => [
                 'visible' => $date->isSameDay($now),
                 'left' => (float) max(0, min(100, (($currentMinutes - $start) / $length) * 100)),

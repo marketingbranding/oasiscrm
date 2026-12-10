@@ -87,7 +87,7 @@ PRD sumber kebenaran: `docs/product/PRD_OASIS_CRM_V3.md` versi 3.3 (D30–D33)
 | WP-2.18 | 2 | Target minimal agenda harian | Implementasi selesai di branch `prd-v3/wp-2.18-agenda-minimal`; target 480 menit menjadi batas minimal, durasi agenda menghitung menit kalender penuh, dan batas agenda hanya tanggal yang sama serta tidak overlap. Menunggu verifikasi penuh, push, dan PR draft. | BR-01–BR-09 |
 | WP-3.1 | 3 | WhatsApp satu nomor | Belum mulai | BR-60–BR-64 |
 | WP-3.2a | 3 | Hierarki Tim Sales Fleksibel legacy | Selesai implementasi pada branch `prd-v3/wp-3.2a-hierarki-fleksibel`; menunggu review, push, dan PR draft | BR-50–BR-53 |
-| WP-4.1b | 4 | Monitoring Tim tema Tinta & Stabilo untuk Koordinator, SPV, dan Admin Cabang | Revisi UAT diterapkan; menunggu verifikasi penuh, push, dan PR draft; flag tema tetap dikelola operator | Monitoring tim read-only dan tema bertahap |
+| WP-4.1b | 4 | Monitoring Tim tema Tinta & Stabilo untuk Koordinator, SPV, dan Admin Cabang | Revisi tampilan UAT ke-2 diterapkan; menunggu verifikasi penuh, push, dan PR draft; flag tema tetap dikelola operator | Monitoring tim read-only dan tema bertahap |
 
 
 ### Verifikasi WP-2.9b — 24 November 2026

@@ -82,7 +82,7 @@
 }
 
 .tema-tinta .tema-tinta-monitoring-ruler-heading {
-    grid-template-columns: 200px minmax(0, 1fr) 150px;
+    grid-template-columns: 200px minmax(0, 1fr) 110px;
     margin-bottom: var(--jarak-2);
     padding-bottom: var(--jarak-2);
     border-bottom: 1px solid var(--garis-halus);
@@ -131,7 +131,7 @@
 }
 
 .tema-tinta .tema-tinta-monitoring-row {
-    grid-template-columns: 200px minmax(0, 1fr) 80px 120px;
+    grid-template-columns: 200px minmax(0, 1fr) 110px 120px;
     min-height: 58px;
     border-bottom: 1px solid var(--garis-halus);
 }
@@ -188,7 +188,9 @@
 }
 
 .tema-tinta .tema-tinta-monitoring-minutes {
+    min-width: 110px;
     text-align: right;
+    white-space: nowrap;
     font-variant-numeric: tabular-nums;
 }
 
@@ -216,7 +218,7 @@
 
 .tema-tinta .tema-tinta-monitoring-attention-grid {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: 1fr;
     gap: var(--jarak-3);
 }
 
@@ -237,6 +239,14 @@
     font-size: .85rem;
 }
 
+.tema-tinta .tema-tinta-monitoring-attention-name {
+    display: block;
+    overflow: hidden;
+    margin-top: var(--jarak-1);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 .tema-tinta .tema-tinta-monitoring-attention-grid a {
     margin-top: var(--jarak-2);
     color: var(--tinta);
@@ -251,7 +261,7 @@
 @media (min-width: 1200px) {
     .tema-tinta .tema-tinta-monitoring-tim {
         display: grid;
-        grid-template-columns: minmax(0, 1fr) 280px;
+        grid-template-columns: minmax(0, 1fr) 320px;
         column-gap: var(--jarak-6);
     }
 
@@ -278,7 +288,7 @@
 
     .tema-tinta .tema-tinta-monitoring-ruler-heading,
     .tema-tinta .tema-tinta-monitoring-row {
-        grid-template-columns: minmax(130px, 1fr) minmax(120px, 2fr) 56px;
+        grid-template-columns: minmax(130px, 1fr) minmax(120px, 2fr) 110px;
         gap: var(--jarak-2);
     }
 

@@ -25,6 +25,12 @@ PRD sumber kebenaran: `docs/product/PRD_OASIS_CRM_V3.md` versi 3.3 (D30–D33)
 - WP-2.15: baseline sebelum perubahan pada parent `1bf0794` adalah 2.370 tes, 2.369 lulus, 1 skip, 15.962 assertions; angka 16.002 pada `09f0f57` tidak dapat direkonstruksi dari repository karena selisih tersebut hanya berasal dari `composer.lock` pada rentang commit.
 
 
+## WP-2.19.1 — hotfix tambah agenda hari terkirim
+
+- Tombol tambah pada hari terkirim langsung membuka form agenda tambahan; label simpan tetap `Simpan agenda tambahan`.
+- `openAgendaPreview()` memeriksa keberadaan DOM preview sebelum mengunci scroll dan membuka form sebagai fallback aman, termasuk jalur `resume_receipt`.
+- Regresi frontend mobile dan render PHP terbukti merah sebelum perbaikan. Aturan server, policy, otorisasi, dan validasi tidak diubah.
+
 ## WP-2.19 revisi ke-5 — sinkronisasi state form jam agenda
 
 - Membuka form Tambah atau Ubah selalu menghitung ulang ringkasan durasi dari nilai jam yang baru diisi dan membersihkan pesan validasi lama.

@@ -221,7 +221,8 @@ export default function registerSalesAgendaWorkspace(Alpine) {
         },
 
         openAgendaPreview(event = null, forcePreview = false) {
-            if (!forcePreview && !window.matchMedia('(max-width: 767px)').matches) {
+            const preview = this.$refs.receiptPreview || document.getElementById?.('sales-agenda-receipt-preview');
+            if (!preview || (!forcePreview && !window.matchMedia('(max-width: 767px)').matches)) {
                 this.openAgendaSheet(event);
                 return;
             }

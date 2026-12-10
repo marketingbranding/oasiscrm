@@ -163,6 +163,7 @@ export default function registerSalesAgendaWorkspace(Alpine) {
                 }
                 this.$refs.sheetClose?.focus();
                 this.initializeSlot();
+                this.syncSlot();
                 this.syncChipState();
             });
         },
@@ -385,7 +386,10 @@ export default function registerSalesAgendaWorkspace(Alpine) {
             if (durationHidden) durationHidden.value = String(result.durationMinutes);
             if (error) error.textContent = '';
             if (totalPreview) {
-                totalPreview.textContent = `Total ${Math.floor(result.durationMinutes / 60)} jam${result.durationMinutes % 60 ? ` ${result.durationMinutes % 60} menit` : ''} · selesai jam ${result.endTime.replace(':', '.')}`;
+                const hours = Math.floor(result.durationMinutes / 60);
+                const minutes = result.durationMinutes % 60;
+                const duration = [hours ? `${hours} jam` : '', minutes ? `${minutes} menit` : ''].filter(Boolean).join(' ');
+                totalPreview.textContent = `Total ${duration} · selesai jam ${result.endTime.replace(':', '.')}`;
             }
             this.syncChipState();
 

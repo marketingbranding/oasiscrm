@@ -5,6 +5,9 @@ namespace App\Http\Controllers\Crm;
 use App\Http\Controllers\Controller;
 use App\Models\ContentItem;
 use App\Services\AdminBranchSalesMonitoringService;
+use App\Services\TeamDayMonitoringPresenter;
+use App\Support\ThemeResolver;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -42,9 +45,22 @@ class AdminSalesPocketbookController extends Controller
             'q' => ['nullable', 'string', 'max:100'],
             'agenda_category' => ['nullable', Rule::in(ContentItem::SALES_ACTIVITY_CATEGORIES)],
             'agenda_status' => ['nullable', Rule::in(ContentItem::STATUSES['agenda'])],
+            'monitor_date' => ['nullable', 'date_format:Y-m-d'],
+            'monitor_status' => ['nullable', 'in:all,belum_kirim,kurang,tercapai'],
+            'monitor_coordinator_id' => ['nullable', 'integer', 'min:1'],
         ]);
 
         $data = $this->monitoring->resolve($request->user(), $filters);
+        $data['teamMonitoring'] = ThemeResolver::tintaEnabledFor($request->user())
+            ? app(TeamDayMonitoringPresenter::class)->present(
+                $request->user(),
+                $this->monitoring->teamGroupsFor($request->user(), $filters),
+                filled($filters['monitor_date'] ?? null)
+                    ? CarbonImmutable::createFromFormat('Y-m-d', $filters['monitor_date'], config('app.timezone'))
+                    : CarbonImmutable::today(config('app.timezone')),
+                $filters,
+            )
+            : null;
         $data['canViewFeeReport'] = $request->user()->hasPermission('sales_pocketbook.export')
             && $request->user()->hasScopedPermission('sales_pocketbook', 'export');
 

@@ -21,7 +21,7 @@
     @endif
     <link rel="icon" type="image/svg+xml" href="{{ asset('favicon.svg') }}">
     @if(is_file(public_path('build/manifest.json')))
-        @vite(['resources/css/app.css', 'resources/css/tema-tinta.css', 'resources/css/tema-tinta-buku-saku.css', 'resources/js/app.js'])
+        @vite(['resources/css/app.css', 'resources/css/tema-tinta.css', 'resources/css/tema-tinta-buku-saku.css', 'resources/css/tema-tinta-monitoring.css', 'resources/js/app.js'])
     @else
         <style>body{font-family:Arial,sans-serif;margin:0}.asset-warning{padding:8px;background:#fcc20f;border:2px solid #000}</style>
     @endif

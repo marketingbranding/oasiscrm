@@ -6,6 +6,9 @@ use App\Exports\SupervisorSalesAgendaExport;
 use App\Exports\SupervisorSalesLeadExport;
 use App\Http\Controllers\Controller;
 use App\Services\SupervisorSalesMonitoringService;
+use App\Services\TeamDayMonitoringPresenter;
+use App\Support\ThemeResolver;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -17,8 +20,19 @@ class SupervisorSalesPocketbookController extends Controller
     public function index(Request $request): View
     {
         $this->authorizeSupervisor($request);
-        $data = $this->monitoring->resolve($request->user(), $this->validatedFilters($request));
+        $filters = $this->validatedFilters($request);
+        $data = $this->monitoring->resolve($request->user(), $filters);
         $data['canExport'] = $request->user()->hasPermission('sales_pocketbook.export_team');
+        $data['teamMonitoring'] = ThemeResolver::tintaEnabledFor($request->user())
+            ? app(TeamDayMonitoringPresenter::class)->present(
+                $request->user(),
+                $this->monitoring->teamGroupsFor($request->user(), $filters),
+                isset($filters['monitor_date'])
+                    ? CarbonImmutable::createFromFormat('Y-m-d', $filters['monitor_date'], config('app.timezone'))
+                    : CarbonImmutable::today(config('app.timezone')),
+                $filters,
+            )
+            : null;
 
         return view('crm.sales-pocketbook.supervisor-monitoring', $data);
     }
@@ -56,6 +70,9 @@ class SupervisorSalesPocketbookController extends Controller
             'branch_id' => ['nullable', 'integer', 'min:1'],
             'coordinator_id' => ['nullable', 'string', 'regex:/^(direct|[1-9][0-9]*)$/'],
             'sales_id' => ['nullable', 'integer', 'min:1'],
+            'monitor_date' => ['nullable', 'date_format:Y-m-d'],
+            'monitor_status' => ['nullable', 'in:all,belum_kirim,kurang,tercapai'],
+            'monitor_coordinator_id' => ['nullable', 'integer', 'min:1'],
         ]);
     }
 

@@ -18,6 +18,8 @@
         </x-slot:actions>
     </x-crm.page-header>
 
+    @if($teamMonitoring)<div class="tema-tinta-monitoring-wrapper">@include('crm.sales-pocketbook.partials.tema-tinta-monitoring-tim', ['teamMonitoring' => $teamMonitoring])</div>@endif
+
     <div class="sales-pocketbook-scope" aria-label="Konteks monitoring tim">
         <div><span>Pemantau</span><strong>{{ Auth::user()->name }}</strong></div>
         <div><span>Periode</span><strong>{{ $period['from']->format('d/m/Y') }} - {{ $period['to']->format('d/m/Y') }}</strong></div>

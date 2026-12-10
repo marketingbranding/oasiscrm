@@ -150,6 +150,30 @@ class AdminBranchSalesMonitoringTest extends TestCase
         $workbook->disconnectWorksheets();
     }
 
+    public function test_wp41b_monitoring_theme_is_gated_for_admin_cabang(): void
+    {
+        DB::table('app_settings')->updateOrInsert(['key' => 'theme_tinta'], [
+            'value' => json_encode(['mode' => 'all', 'branch_ids' => []], JSON_THROW_ON_ERROR),
+            'group' => 'feature_flags',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        app(AppSettingResolver::class)->forget('theme_tinta');
+
+        $this->actingAs($this->admin)->get($this->url(['monitor_date' => '2026-08-10']))
+            ->assertOk()
+            ->assertSee('data-tinta-screen="monitoring-tim"', false)
+            ->assertSee('Monitoring tim')
+            ->assertSee('sales_user_id='.$this->sales->id, false);
+
+        DB::table('app_settings')->where('key', 'theme_tinta')->delete();
+        app(AppSettingResolver::class)->forget('theme_tinta');
+
+        $this->actingAs($this->admin)->get($this->url())
+            ->assertOk()
+            ->assertDontSee('data-tinta-screen="monitoring-tim"', false);
+    }
+
     public function test_primary_admin_leads_keep_latest_status_label_and_activity_definition(): void
     {
         $lead = $this->lead($this->sales, $this->project, 'Konsumen Admin', 'Referensi', 'Instagram', SalesLeadStatus::Discussion);

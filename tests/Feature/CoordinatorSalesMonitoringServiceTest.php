@@ -640,6 +640,29 @@ class CoordinatorSalesMonitoringServiceTest extends TestCase
         $this->assertSame(['Lead lama'], $custom['actionableLeads']->pluck('customer_name')->all());
     }
 
+    public function test_wp41b_monitoring_theme_is_gated_for_coordinator(): void
+    {
+        DB::table('app_settings')->updateOrInsert(['key' => 'theme_tinta'], [
+            'value' => json_encode(['mode' => 'all', 'branch_ids' => []], JSON_THROW_ON_ERROR),
+            'group' => 'feature_flags',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        app(AppSettingResolver::class)->forget('theme_tinta');
+
+        $this->actingAs($this->coordinator)->get(route('sales-pocketbook.index', ['tab' => 'today']))
+            ->assertOk()
+            ->assertSee('data-tinta-screen="monitoring-tim"', false)
+            ->assertSee('Monitoring tim');
+
+        DB::table('app_settings')->where('key', 'theme_tinta')->delete();
+        app(AppSettingResolver::class)->forget('theme_tinta');
+
+        $this->actingAs($this->coordinator)->get(route('sales-pocketbook.index', ['tab' => 'today']))
+            ->assertOk()
+            ->assertDontSee('data-tinta-screen="monitoring-tim"', false);
+    }
+
     public function test_wp23_actionable_lead_link_uses_supported_attention_focus(): void
     {
         $view = file_get_contents(resource_path('views/crm/sales-pocketbook/coordinator-leads.blade.php'));

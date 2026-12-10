@@ -30,7 +30,7 @@ class CoordinatorSalesMonitoringService
 
     /**
      * @param  array<string, mixed>  $filters
-     * @return array<int, array{title: string, sales: Collection<int, User>}>
+     * @return array<int, array{coordinator_id?: int|null, title: string, sales: Collection<int, User>}>
      */
     public function teamGroupsFor(User $actor, array $filters = []): array
     {
@@ -44,6 +44,7 @@ class CoordinatorSalesMonitoringService
             $salesIds = $team['sales_ids_by_coordinator']->get($coordinator->id, collect());
 
             return [
+                'coordinator_id' => $coordinator->id,
                 'title' => 'Tim '.$coordinator->name,
                 'sales' => $salesIds->map(fn (int $salesId) => $salesById->get($salesId))->filter()->values(),
             ];
@@ -52,7 +53,7 @@ class CoordinatorSalesMonitoringService
         $unassigned = $sales->reject(fn (User $salesUser): bool => $groupedIds->contains($salesUser->id))->values();
 
         if ($unassigned->isNotEmpty()) {
-            $groups->push(['title' => 'Sales lain', 'sales' => $unassigned]);
+            $groups->push(['coordinator_id' => null, 'title' => 'Sales lain', 'sales' => $unassigned]);
         }
 
         return $groups->all();

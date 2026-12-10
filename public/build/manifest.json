@@ -17,6 +17,15 @@
     "src": "resources/css/tema-tinta-buku-saku.css",
     "isEntry": true
   },
+  "resources/css/tema-tinta-monitoring.css": {
+    "file": "assets/tema-tinta-monitoring-DSeHxd5c.css",
+    "name": "tema-tinta-monitoring",
+    "names": [
+      "tema-tinta-monitoring.css"
+    ],
+    "src": "resources/css/tema-tinta-monitoring.css",
+    "isEntry": true
+  },
   "resources/css/tema-tinta.css": {
     "file": "assets/tema-tinta-CwX2W9I_.css",
     "name": "tema-tinta",
@@ -36,7 +45,7 @@
     "isEntry": true
   },
   "resources/js/app.js": {
-    "file": "assets/app-CLSUWRie.js",
+    "file": "assets/app-BDTVlW4i.js",
     "name": "app",
     "src": "resources/js/app.js",
     "isEntry": true

@@ -7,16 +7,18 @@ use App\Models\ContentItem;
 use App\Models\LeadMaster;
 use App\Models\SalesAgendaDaySubmission;
 use App\Models\User;
+use App\Services\AppSettingResolver;
 use App\Services\TeamDayMonitoringPresenter;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class TeamDayMonitoringPresenterTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_monitoring_presenter_builds_statuses_and_excludes_cancelled_agendas(): void
+    public function test_br_wp41b_monitoring_presenter_builds_statuses_and_excludes_cancelled_agendas(): void
     {
         $branch = Branch::create(['name' => 'Cabang Presenter', 'code' => 'PRS', 'is_active' => true]);
         $project = LeadMaster::create(['branch_id' => $branch->id, 'project_name' => 'Proyek Presenter', 'is_active' => true]);
@@ -63,7 +65,7 @@ class TeamDayMonitoringPresenterTest extends TestCase
 
         $result = app(TeamDayMonitoringPresenter::class)->present(
             User::factory()->create(['branch_id' => $branch->id]),
-            [['title' => 'Tim Presenter', 'sales' => collect([$sales])]],
+            [['title' => 'Tim Presenter', 'coordinator_id' => null, 'sales' => collect([$sales])]],
             $date,
         );
 
@@ -76,5 +78,92 @@ class TeamDayMonitoringPresenterTest extends TestCase
         $this->assertSame('Agenda malam', $row['agendas']->first()->title);
         $this->assertSame('08:00', $result['ruler']['start']);
         $this->assertSame('21:00', $result['ruler']['end']);
+    }
+
+    public function test_br_wp41b_monitoring_presenter_applies_coordinator_and_status_filters(): void
+    {
+        $branch = Branch::create(['name' => 'Cabang Filter', 'code' => 'FLR', 'is_active' => true]);
+        $first = User::factory()->create(['name' => 'Sales Tercapai', 'branch_id' => $branch->id]);
+        $second = User::factory()->create(['name' => 'Sales Belum Kirim', 'branch_id' => $branch->id]);
+        $date = CarbonImmutable::parse('2026-08-11', config('app.timezone'));
+        SalesAgendaDaySubmission::create([
+            'owner_user_id' => $first->id,
+            'scheduled_date' => $date,
+            'target_minutes' => 1,
+            'normal_minutes_at_submission' => 1,
+            'submitted_at' => now(),
+        ]);
+
+        $result = app(TeamDayMonitoringPresenter::class)->present(
+            User::factory()->create(['branch_id' => $branch->id]),
+            [
+                ['title' => 'Tim A', 'coordinator_id' => 101, 'sales' => collect([$first])],
+                ['title' => 'Tim B', 'coordinator_id' => 102, 'sales' => collect([$second])],
+            ],
+            $date,
+            ['monitor_coordinator_id' => 101, 'monitor_status' => 'kurang'],
+        );
+
+        $this->assertSame(['Tim A'], $result['groups']->pluck('title')->all());
+        $this->assertSame(['Sales Tercapai'], $result['groups']->first()['rows']->pluck('name')->all());
+    }
+
+    public function test_br_wp41b_monitoring_presenter_uses_branch_schedule_bounds_for_ruler(): void
+    {
+        $branch = Branch::create(['name' => 'Cabang Ruler', 'code' => 'RUL', 'is_active' => true]);
+        $secondBranch = Branch::create(['name' => 'Cabang Ruler Dua', 'code' => 'RUL2', 'is_active' => true]);
+        $first = User::factory()->create(['branch_id' => $branch->id]);
+        $second = User::factory()->create(['branch_id' => $secondBranch->id]);
+        $date = CarbonImmutable::parse('2026-08-11', config('app.timezone'));
+        DB::table('app_settings')->updateOrInsert(['key' => 'sales_agenda.weekday_start_time'], ['value' => json_encode('07:30'), 'group' => 'sales_agenda', 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('app_settings')->updateOrInsert(['key' => 'sales_agenda.weekday_end_time'], ['value' => json_encode('18:30'), 'group' => 'sales_agenda', 'created_at' => now(), 'updated_at' => now()]);
+        app(AppSettingResolver::class)->forget('sales_agenda.weekday_start_time');
+        app(AppSettingResolver::class)->forget('sales_agenda.weekday_end_time');
+
+        $result = app(TeamDayMonitoringPresenter::class)->present(
+            User::factory()->create(['branch_id' => $branch->id]),
+            [['title' => 'Tim Ruler', 'coordinator_id' => null, 'sales' => collect([$first, $second])]],
+            $date,
+        );
+
+        $this->assertSame('07:30', $result['ruler']['start']);
+        $this->assertSame('18:30', $result['ruler']['end']);
+    }
+
+    public function test_br_wp41b_monitoring_presenter_uses_one_agenda_query_for_thirty_sales(): void
+    {
+        $branch = Branch::create(['name' => 'Cabang Query', 'code' => 'QRY', 'is_active' => true]);
+        $project = LeadMaster::create(['branch_id' => $branch->id, 'project_name' => 'Proyek Query', 'is_active' => true]);
+        $date = CarbonImmutable::parse('2026-08-11', config('app.timezone'));
+        $sales = User::factory()->count(30)->create(['branch_id' => $branch->id]);
+        $sales->each(fn (User $salesUser) => $salesUser->assignedProjects()->attach($project, ['is_primary' => true, 'is_active' => true]));
+        $queries = 0;
+        DB::listen(function ($query) use (&$queries): void {
+            if (str_contains(strtolower($query->sql), 'content_items')) {
+                $queries++;
+            }
+        });
+
+        app(TeamDayMonitoringPresenter::class)->present(
+            User::factory()->create(['branch_id' => $branch->id]),
+            [['title' => 'Tim Query', 'coordinator_id' => null, 'sales' => $sales]],
+            $date,
+        );
+
+        $this->assertLessThanOrEqual(2, $queries);
+    }
+
+    public function test_br_wp41b_monitoring_changelog_is_idempotent(): void
+    {
+        $migration = require database_path('migrations/2026_12_10_120100_add_wp41b_monitoring_tim_changelog.php');
+
+        $migration->up();
+        $migration->up();
+
+        $this->assertSame(1, DB::table('changelogs')->whereNull('version')->where('title', 'Monitoring tim Tinta & Stabilo untuk Koordinator, SPV, dan Admin Cabang')->count());
+
+        $migration->down();
+
+        $this->assertSame(0, DB::table('changelogs')->whereNull('version')->where('title', 'Monitoring tim Tinta & Stabilo untuk Koordinator, SPV, dan Admin Cabang')->count());
     }
 }

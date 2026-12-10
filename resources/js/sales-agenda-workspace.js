@@ -139,7 +139,7 @@ export default function registerSalesAgendaWorkspace(Alpine) {
                 }
             }
             this.copyYesterdayResults = results;
-            if (results.copied > 0 && results.rejected.length === 0) {
+            if (results.copied > 0) {
                 this.copyYesterdayOpen = false;
                 window.location.href = `${window.location.pathname}?work_date=${encodeURIComponent(scheduledDate)}`;
             }

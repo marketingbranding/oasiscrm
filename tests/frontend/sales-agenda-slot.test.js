@@ -330,6 +330,8 @@ test('copies every checked yesterday agenda and reports partial failures', async
         assert.equal(requests.length, 2);
         assert.equal(workspace.copyYesterdayResults.copied, 1);
         assert.deepEqual(workspace.copyYesterdayResults.rejected, ['Agenda 2: Ditolak server.']);
+        assert.equal(workspace.copyYesterdayOpen, false);
+        assert.equal(globalThis.window.location.href, '/sales-agendas?work_date=2026-10-30');
     } finally {
         globalThis.document = previousDocument;
         globalThis.window = previousWindow;

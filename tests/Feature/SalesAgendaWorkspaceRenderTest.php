@@ -964,7 +964,8 @@ class SalesAgendaWorkspaceRenderTest extends TestCase
             ->assertOk()
             ->assertSee('data-slot-start', false)
             ->assertSee('data-slot-end', false)
-            ->assertSee('Durasi', false);
+            ->assertSee('Total 1 jam · selesai jam ', false)
+            ->assertDontSee('data-end-preview', false);
     }
 
     public function test_weekend_agenda_renders_free_plan_without_target_or_break_row(): void
@@ -1197,7 +1198,8 @@ class SalesAgendaWorkspaceRenderTest extends TestCase
             ->assertSee('+1 jam')
             ->assertSee('+2 jam')
             ->assertSee('+4 jam')
-            ->assertSee('Durasi', false)
+            ->assertSee('Total 1 jam · selesai jam ', false)
+            ->assertDontSee('data-end-preview', false)
             ->assertSee('sales-receipt-form-actions', false)
             ->assertSee('Tambahkan Rencana');
     }

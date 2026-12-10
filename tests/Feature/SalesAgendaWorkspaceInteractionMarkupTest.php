@@ -122,6 +122,37 @@ class SalesAgendaWorkspaceInteractionMarkupTest extends TestCase
         $this->assertStringContainsString('name="location"', $html);
     }
 
+    public function test_br219_time_form_keeps_dom_order_and_late_evening_options_in_both_themes(): void
+    {
+        $sales = $this->sales();
+
+        foreach (['off', 'all'] as $mode) {
+            DB::table('app_settings')->updateOrInsert(
+                ['key' => 'theme_tinta'],
+                ['value' => json_encode(['mode' => $mode, 'branch_ids' => []]), 'group' => 'feature_flags', 'created_at' => now(), 'updated_at' => now()],
+            );
+            app(AppSettingResolver::class)->forget('theme_tinta');
+
+            $this->actingAs($sales)->get(route('sales-agendas.index'))
+                ->assertOk()
+                ->assertSeeInOrder(['id="sales-agenda-category"', 'id="sales-agenda-title"', 'class="sales-agenda-time-range"', 'id="sales-agenda-start-time"', 'id="sales-agenda-end-time"', 'data-slot-error', 'data-duration-add', 'data-total-preview', 'id="sales-agenda-location"', 'id="sales-agenda-result"', 'data-agenda-submit-label'], false)
+                ->assertSee('value="23:30"', false)
+                ->assertSee('value="23:55"', false)
+                ->assertDontSee('data-end-preview', false);
+        }
+    }
+
+    public function test_br219_time_form_css_has_no_legacy_positioning_or_fixed_start_width(): void
+    {
+        $css = file_get_contents(resource_path('css/app.css'));
+
+        $this->assertStringNotContainsString(':has(#sales-agenda-start-time)', $css);
+        $this->assertStringNotContainsString('margin-left: 130px', $css);
+        $this->assertDoesNotMatchRegularExpression('/\.sales-agenda-start-input\s*\{[^}]*120px/', $css);
+        $this->assertStringContainsString('.sales-agenda-time-range { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));', $css);
+        $this->assertDoesNotMatchRegularExpression('/:has\(#sales-agenda-(?:location|result|title|category)\)\s*\{[^}]*(?:grid-row|order:|display: none)/', $css);
+    }
+
     public function test_mobile_modal_transitions_cover_shared_modal_and_agenda_sheet(): void
     {
         DB::table('app_settings')->updateOrInsert(

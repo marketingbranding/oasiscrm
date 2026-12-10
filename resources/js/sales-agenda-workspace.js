@@ -357,7 +357,6 @@ export default function registerSalesAgendaWorkspace(Alpine) {
             const form = panel?.querySelector('[data-agenda-slot-form]') || panel?.querySelector('form');
             const startInput = panel?.querySelector('[name="start_time"]');
             const endInput = panel?.querySelector('[name="end_time"]');
-            const preview = panel?.querySelector('[data-end-preview]');
             const totalPreview = panel?.querySelector('[data-total-preview]');
             const error = panel?.querySelector('[data-slot-error]');
             if (!form || !startInput || !endInput) {
@@ -375,8 +374,7 @@ export default function registerSalesAgendaWorkspace(Alpine) {
 
             if (!result.ok) {
                 if (error) error.textContent = result.message;
-                if (preview) preview.textContent = result.message;
-                if (totalPreview) totalPreview.textContent = result.message;
+                if (totalPreview) totalPreview.textContent = '';
                 this.syncChipState();
                 return result;
             }
@@ -386,9 +384,6 @@ export default function registerSalesAgendaWorkspace(Alpine) {
             const durationHidden = panel.querySelector('[name="duration_minutes"]');
             if (durationHidden) durationHidden.value = String(result.durationMinutes);
             if (error) error.textContent = '';
-            if (preview) {
-                preview.textContent = `Durasi ${Math.floor(result.durationMinutes / 60)} jam${result.durationMinutes % 60 ? ` ${result.durationMinutes % 60} menit` : ''}${result.remainingMinutes === null ? '' : ` · sisa ${result.remainingMinutes} menit`}`;
-            }
             if (totalPreview) {
                 totalPreview.textContent = `Total ${Math.floor(result.durationMinutes / 60)} jam${result.durationMinutes % 60 ? ` ${result.durationMinutes % 60} menit` : ''} · selesai jam ${result.endTime.replace(':', '.')}`;
             }

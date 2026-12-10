@@ -34,6 +34,29 @@ function createWorkspace({ title, submit, form }) {
     };
 }
 
+test('midnight range error appears once below the time selectors, not in the total', () => {
+    const { workspace, restore } = createWorkspace({});
+    const error = { textContent: '' };
+    const total = { textContent: 'Total lama' };
+    const fields = new Map([
+        ['[data-agenda-slot-form]', { dataset: { agendaDate: '2026-12-13', agendas: '[]', schedule: '{"is_free_day":true}' } }],
+        ['[name="start_time"]', { value: '23:30' }],
+        ['[name="end_time"]', { value: '00:00' }],
+        ['[data-slot-error]', error],
+        ['[data-total-preview]', total],
+    ]);
+    workspace.$refs.agendaPanel.querySelector = selector => fields.get(selector) || null;
+    workspace.syncChipState = () => {};
+    try {
+        const result = workspace.syncSlot();
+        assert.equal(result.ok, false);
+        assert.match(error.textContent, /tengah malam/);
+        assert.equal(total.textContent, '');
+    } finally {
+        restore();
+    }
+});
+
 function createForm() {
     const fields = new Map([
         ['[data-agenda-method]', { value: 'PATCH' }],

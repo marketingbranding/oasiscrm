@@ -134,6 +134,46 @@ class SalesUiWp224Test extends TestCase
             ->assertSee('is-today', false);
     }
 
+    public function test_wp224_empty_gap_of_at_least_15_minutes_shows_fill_block(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-07-27 09:00:00', config('app.timezone')));
+        [, $project, $sales] = $this->salesContext();
+        $this->agenda($sales, $project, '2026-07-27', 'planned', 'Agenda Pagi WP224', '08:00', '10:00', 120);
+        $this->agenda($sales, $project, '2026-07-27', 'planned', 'Agenda Siang WP224', '12:00', '13:00', 60);
+
+        $this->actingAs($sales)->get(route('sales-agendas.index', ['tab' => 'agenda']))
+            ->assertOk()
+            ->assertSee('Jam kosong 10.00–12.00 · 2 jam')
+            ->assertSee('data-gap-start="10:00"', false)
+            ->assertSee('data-gap-end="12:00"', false)
+            ->assertSee('+ Isi');
+    }
+
+    public function test_wp224_gap_under_15_minutes_is_not_shown(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-07-27 09:00:00', config('app.timezone')));
+        [, $project, $sales] = $this->salesContext();
+        $this->agenda($sales, $project, '2026-07-27', 'planned', 'Agenda Rapat WP224', '08:00', '10:00', 120);
+        $this->agenda($sales, $project, '2026-07-27', 'planned', 'Agenda Lanjut WP224', '10:10', '11:00', 50);
+
+        $this->actingAs($sales)->get(route('sales-agendas.index', ['tab' => 'agenda']))
+            ->assertOk()
+            ->assertDontSee('Jam kosong');
+    }
+
+    public function test_wp224_exact_break_gap_stays_a_break_row(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-07-27 09:00:00', config('app.timezone')));
+        [, $project, $sales] = $this->salesContext();
+        $this->agenda($sales, $project, '2026-07-27', 'planned', 'Agenda Sebelum Istirahat WP224', '08:00', '12:00', 240);
+        $this->agenda($sales, $project, '2026-07-27', 'planned', 'Agenda Sesudah Istirahat WP224', '13:00', '15:00', 120);
+
+        $this->actingAs($sales)->get(route('sales-agendas.index', ['tab' => 'agenda']))
+            ->assertOk()
+            ->assertSee('Istirahat 12.00–13.00')
+            ->assertDontSee('Jam kosong 12.00–13.00');
+    }
+
     public function test_wp224_changelog_is_idempotent_and_reversible(): void
     {
         $title = 'Catat tahap dari daftar lead dan rapikan Rencana Harian';

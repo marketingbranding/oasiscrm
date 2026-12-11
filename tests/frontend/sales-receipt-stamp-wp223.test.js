@@ -55,6 +55,15 @@ test('wp224 uat: journey satu kolom, bar bawah hitam, struk berborder dan berger
     assert.match(appStyles, /\.sales-receipt-inline-paper \{[^}]*clip-path: none/s);
 });
 
+test('wp224 v2: baris agenda grid rapat, blok jam kosong, dan meja struk', () => {
+    assert.match(appStyles, /\.sales-agenda-row \{ display: grid !important; grid-template-columns: minmax\(0, 1fr\) auto/s);
+    assert.match(appStyles, /\.sales-agenda-gap-row \{[^}]*border: 2px dashed #b8b3a4/s);
+    assert.match(appStyles, /\.sales-receipt-desk \{ background: #e6e0d0;/s);
+    assert.match(appStyles, /\.sales-receipt-desk \.sales-receipt-inline-paper::after \{[^}]*data:image\/svg\+xml/s);
+    assert.match(appStyles, /box-shadow: 0 6px 14px rgba\(17, 17, 17, \.12\)/s);
+    assert.match(appStyles, /\.sales-submitted-activities-heading h4/s);
+});
+
 test('selektor tombol WA lebih spesifik dari aturan putih kartu mobile', () => {
     assert.match(appStyles, /body\.sales-personal-page \.sales-lead-mobile-card \.sales-lead-mobile-card-actions a\.sales-lead-card-wa \{[^}]*background: #1e7b45/s);
     assert.match(appStyles, /body\.sales-personal-page \.sales-lead-mobile-card \.sales-lead-mobile-card-actions a\.sales-lead-card-wa\.is-outline \{[^}]*background: #fff/s);

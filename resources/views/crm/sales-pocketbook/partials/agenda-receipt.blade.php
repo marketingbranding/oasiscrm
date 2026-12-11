@@ -27,6 +27,25 @@
         return ($hours * 60) + $minutes;
     };
     $validNormalAgendas = $agendas->filter(fn ($agenda): bool => ! $agenda->is_outside_schedule && ! in_array($agenda->status, ['cancelled', 'rescheduled'], true));
+    $buildTimelineRows = function ($items) use ($toMinutes, $isFreeDay, $schedule): array {
+        $rows = [];
+        $previousEnd = null;
+        $sorted = $items->sortBy(fn ($agenda): int => filled($agenda->start_time) ? $toMinutes((string) $agenda->start_time) : PHP_INT_MAX)->values();
+        foreach ($sorted as $agenda) {
+            $start = filled($agenda->start_time) ? $toMinutes((string) $agenda->start_time) : null;
+            $end = filled($agenda->end_time) ? $toMinutes((string) $agenda->end_time) : null;
+            if ($start !== null && $previousEnd !== null && ! $isFreeDay && $start - $previousEnd >= 15) {
+                $isExactBreak = $previousEnd === $toMinutes((string) $schedule['break_start']) && $start === $toMinutes((string) $schedule['break_end']);
+                $rows[] = ['type' => $isExactBreak ? 'break' : 'gap', 'start' => $previousEnd, 'end' => $start];
+            }
+            $rows[] = ['type' => 'agenda', 'agenda' => $agenda];
+            if ($end !== null) {
+                $previousEnd = $previousEnd === null ? $end : max($previousEnd, $end);
+            }
+        }
+
+        return $rows;
+    };
     $lastEnd = $validNormalAgendas->filter(fn ($agenda): bool => filled($agenda->end_time))->max(fn ($agenda): int => $toMinutes((string) $agenda->end_time));
     $formatMinutes = static function (?int $minutes): string {
         $minutes ??= 0;
@@ -112,6 +131,7 @@
     @else
         @if($daySubmission)
             <div class="sales-submitted-plan {{ $isFreeDay ? 'is-weekend' : '' }}" data-tour-target="work-summary" data-sales-submitted-plan>
+                <div class="sales-receipt-desk">
                 <div class="sales-receipt-paper sales-receipt-inline-paper sales-submitted-receipt">
                     <div class="sales-receipt-stamp-host" data-sales-receipt-stamp-host data-stamp-date="{{ $agendaDate->toDateString() }}" aria-hidden="true">
                         <span class="sales-receipt-stamp" data-sales-stamp="terkirim">TERKIRIM {{ rtrim(rtrim(number_format($receiptSummary['normal_minutes'] / 60, 1, '.', ''), '0'), '.') }} JAM</span>
@@ -127,49 +147,58 @@
                         @endforeach
                     </ol>
                 </div>
-                <h4 class="sales-submitted-list-title">Kegiatan hari ini</h4>
-                <ol class="sales-submitted-list">
-                    @php $breakRendered = false; @endphp
-                    @foreach($agendas as $agenda)
-                        @if(! $isFreeDay && ! $breakRendered && filled($agenda->start_time) && $toMinutes((string) $agenda->start_time) >= $toMinutes($schedule['break_end']))
-                            @php $breakRendered = true; @endphp
-                            <li class="sales-agenda-break-row">Istirahat {{ $schedule['break_start'] }}–{{ $schedule['break_end'] }}</li>
-                        @endif
-                        @php
-                            $isRunning = false;
-                            if ($agenda->start_time && $agenda->end_time && $agenda->scheduled_date) {
-                                $startsAt = \Carbon\CarbonImmutable::parse($agenda->scheduled_date->format('Y-m-d').' '.substr((string) $agenda->start_time, 0, 5), config('app.timezone'));
-                                $endsAt = \Carbon\CarbonImmutable::parse($agenda->scheduled_date->format('Y-m-d').' '.substr((string) $agenda->end_time, 0, 5), config('app.timezone'));
-                                $isRunning = $agenda->status !== 'done' && now(config('app.timezone'))->betweenIncluded($startsAt, $endsAt);
-                            }
-                             [$agendaStatusLabel, $agendaStatusVariant] = $isRunning ? ['Berjalan', 'info'] : ($agendaStatuses[$agenda->status] ?? [ucfirst(str_replace('_', ' ', $agenda->status)), 'neutral']);
-                             $breakAgenda = $isBreakAgenda($agenda);
-                             $agendaLabels = [];
-                             if ($agenda->is_outside_schedule) {
-                                 $agendaLabels[] = 'Kegiatan tambahan · di luar target';
-                             }
-                             if ($breakAgenda) {
-                                 $agendaLabels[] = 'Kegiatan jam istirahat';
-                             }
-                             if ($agendaLabels === []) {
-                                 $agendaLabels[] = $agenda->sales_activity_category ?: 'Lainnya';
-                             }
-                         @endphp
-                         <li class="sales-submitted-row {{ $breakAgenda ? 'is-break' : '' }}" data-tour-target="agenda-row">
-                             <a href="{{ route('sales-agendas.show', [$agenda, 'return_work_date' => $agendaDate->toDateString()]) }}" class="sales-submitted-row-main"><span class="sales-submitted-row-time">{{ $agenda->start_time && $agenda->end_time ? substr((string) $agenda->start_time, 0, 5).'–'.substr((string) $agenda->end_time, 0, 5) : 'Fleksibel' }}@if($agenda->start_time && $agenda->end_time)<small>{{ $agenda->duration_minutes }} mnt</small>@endif</span><span class="sales-submitted-row-copy"><strong>{{ $agenda->title }}</strong><em>{{ implode(' · ', $agendaLabels) }}</em></span></a>
-                            <x-crm.status-badge :variant="$agendaStatusVariant">{{ $agendaStatusLabel }}</x-crm.status-badge>
-                            @if($agenda->is_outside_schedule && in_array($agenda->status, ['planned', 'done'], true))
-                                 <button type="button" class="sales-receipt-row-action sales-receipt-row-action--delete" data-agenda-delete data-agenda-id="{{ $agenda->id }}" data-agenda-delete-url="{{ route('sales-agendas.plan.destroy', $agenda) }}" data-agenda-token="{{ app(\App\Services\OptimisticLockService::class)->token($agenda) }}" data-agenda-title="{{ $agenda->title }}" data-agenda-cancel="{{ $agenda->status === 'done' || filled($agenda->activity_result) || $agenda->hasActiveEvidence() ? 'true' : 'false' }}" @click="requestAgendaDelete($event)">{{ $agenda->status === 'done' || filled($agenda->activity_result) || $agenda->hasActiveEvidence() ? 'Batalkan' : 'Hapus' }}</button>
-                             @elseif($agendaService->canEditSubmitted(auth()->user(), $agenda, true))
-                                <button type="button" class="sales-receipt-row-action sales-receipt-row-action--edit" data-agenda-edit data-agenda-id="{{ $agenda->id }}" data-agenda-update-url="{{ route('sales-agendas.submitted-plan.update', $agenda) }}" data-agenda-token="{{ app(\App\Services\OptimisticLockService::class)->token($agenda) }}" data-agenda-title="{{ $agenda->title }}" data-agenda-category="{{ $agenda->sales_activity_category }}" data-agenda-start="{{ $agenda->start_time ? substr((string) $agenda->start_time, 0, 5) : '' }}" data-agenda-end="{{ $agenda->end_time ? substr((string) $agenda->end_time, 0, 5) : '' }}" data-agenda-location="{{ $agenda->location }}" data-agenda-delete-url="{{ route('sales-agendas.plan.destroy', $agenda) }}" data-agenda-cancel="{{ $agenda->status === 'done' || filled($agenda->activity_result) || $agenda->hasActiveEvidence() ? 'true' : 'false' }}" @click="openAgendaEdit($event)">Ubah</button>
+                </div>
+                <div class="sales-agenda-rows-box sales-submitted-activities">
+                    <div class="sales-submitted-activities-heading"><h4>Kegiatan hari ini</h4><span>Ketuk Ubah untuk lapor hasil</span></div>
+                    <ol class="sales-submitted-list">
+                        @foreach($buildTimelineRows($agendas) as $timelineRow)
+                            @if($timelineRow['type'] === 'break')
+                                <li class="sales-agenda-break-row">Istirahat {{ sprintf('%02d.%02d–%02d.%02d', intdiv($timelineRow['start'], 60), $timelineRow['start'] % 60, intdiv($timelineRow['end'], 60), $timelineRow['end'] % 60) }}</li>
+                            @elseif($timelineRow['type'] === 'gap')
+                                @include('crm.sales-pocketbook.partials.agenda-gap-row', ['gapStart' => $timelineRow['start'], 'gapEnd' => $timelineRow['end'], 'withFillButton' => false])
+                            @else
+                                @php
+                                    $agenda = $timelineRow['agenda'];
+                                    $isRunning = false;
+                                    if ($agenda->start_time && $agenda->end_time && $agenda->scheduled_date) {
+                                        $startsAt = \Carbon\CarbonImmutable::parse($agenda->scheduled_date->format('Y-m-d').' '.substr((string) $agenda->start_time, 0, 5), config('app.timezone'));
+                                        $endsAt = \Carbon\CarbonImmutable::parse($agenda->scheduled_date->format('Y-m-d').' '.substr((string) $agenda->end_time, 0, 5), config('app.timezone'));
+                                        $isRunning = $agenda->status !== 'done' && now(config('app.timezone'))->betweenIncluded($startsAt, $endsAt);
+                                    }
+                                    [$submittedStatusLabel, $submittedStatusVariant] = $isRunning ? ['Berjalan', 'info'] : ($agendaStatuses[$agenda->status] ?? [ucfirst(str_replace('_', ' ', $agenda->status)), 'neutral']);
+                                    $submittedShowDelete = $agenda->is_outside_schedule && in_array($agenda->status, ['planned', 'done'], true);
+                                    $submittedDeleteLabel = $agenda->status === 'done' || filled($agenda->activity_result) || $agenda->hasActiveEvidence() ? 'Batalkan' : 'Hapus';
+                                    $submittedExtraLabels = [];
+                                    if ($agenda->is_outside_schedule) {
+                                        $submittedExtraLabels[] = 'Kegiatan tambahan · di luar target';
+                                    }
+                                    if ($isBreakAgenda($agenda)) {
+                                        $submittedExtraLabels[] = 'Kegiatan jam istirahat';
+                                    }
+                                @endphp
+                                @include('crm.sales-pocketbook.partials.agenda-row', [
+                                    'agenda' => $agenda,
+                                    'showStatus' => true,
+                                    'statusLabel' => $submittedStatusLabel,
+                                    'statusClass' => $isRunning ? 'is-running' : (in_array($agenda->status, ['done', 'confirmed'], true) ? 'is-done' : 'is-pending'),
+                                    'showDelete' => $submittedShowDelete,
+                                    'deleteLabel' => $submittedDeleteLabel,
+                                    'canEdit' => ! $submittedShowDelete && $agendaService->canEditSubmitted(auth()->user(), $agenda, true),
+                                    'updateUrl' => route('sales-agendas.submitted-plan.update', $agenda),
+                                    'deleteUrl' => route('sales-agendas.plan.destroy', $agenda),
+                                    'deleteCancel' => $agenda->status === 'done' || filled($agenda->activity_result) || $agenda->hasActiveEvidence() ? 'true' : 'false',
+                                    'categorySuffix' => implode(' · ', $submittedExtraLabels),
+                                    'submittedRow' => true,
+                                    'isBreak' => $isBreakAgenda($agenda),
+                                ])
                             @endif
-                        </li>
-                    @endforeach
-                </ol>
+                        @endforeach
+                    </ol>
+                </div>
                 @if($isFreeDay)<div class="sales-receipt-weekend-total"><span>TOTAL {{ $receiptSummary['normal_minutes'] }} menit</span><span>TANPA TARGET</span></div>@endif
             </div>
             @if($project)
-                <div id="agenda-input" class="sales-receipt-add-panel sales-reference-bottom-action" data-tour-target="add-plan-action"><button type="button" class="sales-receipt-add-trigger" @click="openAgendaSheet($event)" aria-haspopup="dialog" aria-controls="sales-agenda-create-sheet"><span>+ Tambah agenda tambahan</span></button></div>
+                <div id="agenda-input" class="sales-receipt-add-panel sales-reference-bottom-action sales-receipt-bottom-bar" data-tour-target="add-plan-action"><button type="button" class="sales-receipt-add-trigger" @click="openAgendaSheet($event)" aria-haspopup="dialog" aria-controls="sales-agenda-create-sheet"><span>+ Tambah agenda tambahan</span></button></div>
             @endif
         @else
             <section class="sales-reference-summary {{ $isFreeDay ? 'is-weekend' : '' }}" aria-label="Ringkasan {{ $isFreeDay ? $freeDayLabel : 'jam kerja harian' }}" data-tour-target="work-summary">
@@ -183,6 +212,28 @@
              @if($hasCompletedAgendas)
                   <div class="sales-reference-empty sales-reference-complete-list" data-tour-target="agenda-row" role="status"><div class="sales-reference-empty-mark" aria-hidden="true">✓</div><strong>Rencana hari ini</strong><span>Semua kegiatan sudah selesai. Kirim ke koordinator bila target tercapai.</span><ol>@foreach($agendas as $agenda)<li><span><b>{{ str_replace(':', '.', substr((string) $agenda->start_time, 0, 5)) }}–{{ str_replace(':', '.', substr((string) $agenda->end_time, 0, 5)) }}</b><strong>{{ $agenda->title }}</strong></span><x-crm.status-badge variant="success">Selesai</x-crm.status-badge></li>@endforeach</ol></div>
               @elseif($hasDraftAgendas)
+                  <div class="sales-reference-empty sales-reference-draft-list sales-agenda-rows-box" data-tour-target="agenda-row" role="status">
+                      <div class="sales-agenda-rows-box-heading"><strong>Draft rencana</strong><span>{{ $draftAgendas->count() }} kegiatan, belum dikirim</span></div>
+                      <ol>
+                          @foreach($buildTimelineRows($draftAgendas) as $timelineRow)
+                              @if($timelineRow['type'] === 'agenda')
+                                  @include('crm.sales-pocketbook.partials.agenda-row', [
+                                      'agenda' => $timelineRow['agenda'],
+                                      'canEdit' => $agendaService->canEditDraft(auth()->user(), $timelineRow['agenda'], false),
+                                      'updateUrl' => route('sales-agendas.plan.update', $timelineRow['agenda']),
+                                      'deleteUrl' => route('sales-agendas.plan.destroy', $timelineRow['agenda']),
+                                      'deleteCancel' => $timelineRow['agenda']->status === 'done' || filled($timelineRow['agenda']->activity_result) || $timelineRow['agenda']->hasActiveEvidence() ? 'true' : 'false',
+                                  ])
+                              @elseif($timelineRow['type'] === 'break')
+                                  <li class="sales-agenda-break-row">Istirahat {{ sprintf('%02d.%02d–%02d.%02d', intdiv($timelineRow['start'], 60), $timelineRow['start'] % 60, intdiv($timelineRow['end'], 60), $timelineRow['end'] % 60) }}</li>
+                              @else
+                                  @include('crm.sales-pocketbook.partials.agenda-gap-row', ['gapStart' => $timelineRow['start'], 'gapEnd' => $timelineRow['end'], 'withFillButton' => true])
+                              @endif
+                          @endforeach
+                      </ol>
+                      <button type="button" class="sales-draft-add-trigger" @click="openAgendaSheet($event)" aria-haspopup="dialog" aria-controls="sales-agenda-create-sheet"><span>+ Tambah agenda</span></button>
+                  </div>
+             @elseif($hasDraftAgendas)
                   <div class="sales-reference-empty sales-reference-draft-list" data-tour-target="agenda-row" role="status"><div class="sales-reference-empty-mark" aria-hidden="true">✓</div><strong>Draft rencana tersimpan</strong><span>{{ $draftAgendas->count() }} kegiatan belum dikirim ke Koordinator.</span><ol>@foreach($draftAgendas as $draftAgenda)<li><span class="sales-draft-row-main"><small>{{ $draftAgenda->start_time && $draftAgenda->end_time ? str_replace(':', '.', substr((string) $draftAgenda->start_time, 0, 5)).'–'.str_replace(':', '.', substr((string) $draftAgenda->end_time, 0, 5)).' · '.$formatHours((int) $draftAgenda->duration_minutes) : 'Fleksibel' }}</small><strong>{{ $draftAgenda->title }}</strong><small>{{ $draftAgenda->sales_activity_category ?: 'Lainnya' }}</small></span>@if($agendaService->canEditDraft(auth()->user(), $draftAgenda, false))<span class="sales-reference-draft-actions"><button type="button" data-agenda-edit data-agenda-id="{{ $draftAgenda->id }}" data-agenda-update-url="{{ route('sales-agendas.plan.update', $draftAgenda) }}" data-agenda-token="{{ app('App\Services\OptimisticLockService')->token($draftAgenda) }}" data-agenda-title="{{ $draftAgenda->title }}" data-agenda-category="{{ $draftAgenda->sales_activity_category }}" data-agenda-start="{{ substr((string) $draftAgenda->start_time, 0, 5) }}" data-agenda-end="{{ substr((string) $draftAgenda->end_time, 0, 5) }}" data-agenda-location="{{ $draftAgenda->location }}" data-agenda-delete-url="{{ route('sales-agendas.plan.destroy', $draftAgenda) }}" data-agenda-cancel="{{ $draftAgenda->status === 'done' || filled($draftAgenda->activity_result) || $draftAgenda->hasActiveEvidence() ? 'true' : 'false' }}" @click="openAgendaEdit($event)">Ubah</button></span>@endif</li>@endforeach</ol><button type="button" class="sales-draft-add-trigger" @click="openAgendaSheet($event)" aria-haspopup="dialog" aria-controls="sales-agenda-create-sheet"><span>+ Tambah agenda</span></button></div>
              @elseif($hasDraftAgendas)
                   <div class="sales-reference-empty sales-reference-draft-list" data-tour-target="agenda-row" role="status"><div class="sales-reference-empty-mark" aria-hidden="true">✓</div><strong>Draft rencana tersimpan</strong><span>{{ $draftAgendas->count() }} kegiatan belum dikirim ke Koordinator.</span><ol>@foreach($draftAgendas as $draftAgenda)<li><span><b>{{ str_replace(':', '.', substr((string) $draftAgenda->start_time, 0, 5)) }}–{{ str_replace(':', '.', substr((string) $draftAgenda->end_time, 0, 5)) }}</b><strong>{{ $draftAgenda->title }}</strong><small>{{ $draftAgenda->sales_activity_category }} · {{ $formatHours((int) $draftAgenda->duration_minutes) }}</small></span>@if($agendaService->canEditDraft(auth()->user(), $draftAgenda, false))<span class="sales-reference-draft-actions"><button type="button" data-agenda-edit data-agenda-id="{{ $draftAgenda->id }}" data-agenda-update-url="{{ route('sales-agendas.plan.update', $draftAgenda) }}" data-agenda-token="{{ app('App\Services\OptimisticLockService')->token($draftAgenda) }}" data-agenda-title="{{ $draftAgenda->title }}" data-agenda-category="{{ $draftAgenda->sales_activity_category }}" data-agenda-start="{{ substr((string) $draftAgenda->start_time, 0, 5) }}" data-agenda-end="{{ substr((string) $draftAgenda->end_time, 0, 5) }}" data-agenda-location="{{ $draftAgenda->location }}" @click="openAgendaEdit($event)">Ubah</button><button type="button" data-agenda-delete data-agenda-id="{{ $draftAgenda->id }}" data-agenda-delete-url="{{ route('sales-agendas.plan.destroy', $draftAgenda) }}" data-agenda-token="{{ app('App\Services\OptimisticLockService')->token($draftAgenda) }}" data-agenda-title="{{ $draftAgenda->title }}" @click="requestAgendaDelete($event)">Hapus</button></span>@endif</li>@endforeach</ol></div>
@@ -193,6 +244,7 @@
                 <a class="sales-receipt-warning" role="status" href="{{ route('sales-agendas.index', ['tab' => 'agenda', 'view' => 'all', 'work_date' => $agendaDate->subDay()->toDateString()]) }}"><strong>{{ $incompletePreviousAgendas->count() }} rencana kemarin belum lengkap</strong><span>{{ $incompletePreviousAgendas->count() }} kegiatan belum ada bukti foto. Lengkapi sekarang</span></a>
             @endif
             @if(! $isFreeDay && ! $daySubmission && $receiptSummary['target_minutes'] > 0 && $receiptSummary['normal_minutes'] >= $receiptSummary['target_minutes'] && $validNormalAgendas->isNotEmpty())
+                <div class="sales-receipt-desk">
                 <div class="sales-receipt-paper sales-receipt-inline-paper" data-sales-inline-receipt>
                     <div class="sales-receipt-paper-heading"><span class="sales-receipt-paper-date">{{ $agendaDate->locale('id')->translatedFormat('l, d M Y') }}</span><strong>Rencana hari ini</strong></div>
                     <p class="sales-receipt-inline-summary">{{ $validNormalAgendas->count() }} kegiatan, total {{ $formatHours($receiptSummary['normal_minutes']) }}</p>
@@ -201,6 +253,7 @@
                             <li><span>{{ $inlineAgenda->start_time && $inlineAgenda->end_time ? str_replace(':', '.', substr((string) $inlineAgenda->start_time, 0, 5)).'–'.str_replace(':', '.', substr((string) $inlineAgenda->end_time, 0, 5)) : 'Fleksibel' }}</span><strong>{{ $inlineAgenda->title }}</strong><span>{{ $formatHours((int) $inlineAgenda->duration_minutes) }}</span></li>
                         @endforeach
                     </ol>
+                </div>
                 </div>
             @endif
             @if($project)

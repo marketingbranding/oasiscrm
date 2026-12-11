@@ -213,6 +213,22 @@ export default function registerSalesAgendaWorkspace(Alpine) {
             });
         },
 
+        openAgendaGap(event) {
+            const button = event.currentTarget;
+            this.openAgendaSheet(event);
+            this.$nextTick(() => {
+                const start = this.$refs.agendaPanel?.querySelector('[data-slot-start]');
+                const end = this.$refs.agendaPanel?.querySelector('[data-slot-end]');
+                if (start) {
+                    start.value = button.dataset.gapStart || '';
+                }
+                if (end) {
+                    end.value = button.dataset.gapEnd || '';
+                }
+                this.syncSlot();
+            });
+        },
+
         requestAgendaDelete(event) {
             const button = event.currentTarget;
 

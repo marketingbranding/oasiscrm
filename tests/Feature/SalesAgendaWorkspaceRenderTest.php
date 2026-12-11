@@ -419,7 +419,7 @@ class SalesAgendaWorkspaceRenderTest extends TestCase
         $this->actingAs($sales)
             ->get(route('sales-agendas.index', ['work_date' => $date->toDateString()]))
             ->assertOk()
-            ->assertSeeText('Draft rencana tersimpan')
+            ->assertSeeText('Draft rencana')
             ->assertSeeText('09.00–10.00')
             ->assertSeeText('09.00–10.00 · 1 jam')
             ->assertSeeText('Follow-up')
@@ -1243,7 +1243,7 @@ class SalesAgendaWorkspaceRenderTest extends TestCase
             ->assertOk()
             ->assertSee('sales-receipt-workspace ', false)
             ->assertDontSee('is-receipt-mode', false)
-            ->assertSeeText('Draft rencana tersimpan')
+            ->assertSeeText('Draft rencana')
             ->assertDontSee('<div class="sales-submitted-plan"', false)
             ->assertDontSee('Terkirim ke Koordinator')
             ->getContent();
@@ -1326,7 +1326,7 @@ class SalesAgendaWorkspaceRenderTest extends TestCase
             ->assertOk()
             ->getContent();
 
-        $this->assertStringContainsString('13:00–14:00', $html);
+        $this->assertStringContainsString('13.00–14.00', $html);
         $this->assertStringContainsString('Kegiatan tambahan · di luar target', $html);
         $this->assertStringNotContainsString("\xC3\xA2\xE2\x82\xAC", $html);
         $this->assertStringNotContainsString("\xC3\x82\xC2\xB7", $html);

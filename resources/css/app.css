@@ -7112,3 +7112,31 @@ body.sales-personal-page .sales-receipt-paper.sales-receipt-inline-paper { backg
 body.sales-personal-page .sales-receipt-paper-heading.sales-receipt-heading--stamped { padding-right: 150px !important; text-align: left !important; }
 .sales-submitted-list-title { margin: 14px 0 6px; font: 800 12px/1.25 Archivo, Arial, sans-serif; letter-spacing: .05em; text-transform: uppercase; }
 .sales-draft-add-trigger { font-weight: 800 !important; }
+
+/* WP-2.24 Rencana Harian v2: baris rapat, jam kosong, meja struk */
+.sales-agenda-row { display: grid !important; grid-template-columns: minmax(0, 1fr) auto !important; gap: 10px; align-items: center; width: 100%; box-sizing: border-box; border-top: 1px solid #dedcd4 !important; padding: 9px 0 !important; min-height: 0 !important; background: none !important; }
+.sales-agenda-row-main { display: grid; gap: 1px; min-width: 0; }
+.sales-agenda-row-time { color: #6b6659; font-size: 12px; font-weight: 600; }
+.sales-agenda-row-main strong { font-size: 16px; font-weight: 800; overflow-wrap: anywhere; }
+.sales-agenda-row-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.sales-agenda-row-meta small { color: #6b6659; font-size: 12px; font-weight: 600; }
+.sales-agenda-row-status { display: inline-flex; align-items: center; border: 1.5px solid #141210; padding: 1px 6px; font-size: 11px; font-weight: 800; line-height: 1.3; }
+.sales-agenda-row-status.is-done { border-color: #15803d; color: #15803d; }
+.sales-agenda-row-status.is-running { border-color: #1d4ed8; color: #1d4ed8; }
+.sales-agenda-row-status.is-pending { border-color: #b45309; color: #b45309; }
+.sales-agenda-row-action { display: inline-flex; align-items: center; }
+.sales-agenda-row-action button, .sales-agenda-row-edit { height: 36px !important; min-height: 36px !important; padding: 0 12px !important; border: 2px solid #141210 !important; background: #fff !important; color: #141210 !important; font-weight: 800; cursor: pointer; }
+.sales-agenda-gap-row { display: flex !important; align-items: center; justify-content: space-between; gap: 10px; border: 2px dashed #b8b3a4 !important; background: repeating-linear-gradient(45deg, rgba(17, 17, 17, .05) 0 6px, transparent 6px 12px) !important; padding: 8px 10px !important; margin: 6px 0; font-size: 12px; font-weight: 700; min-height: 0 !important; }
+.sales-agenda-gap-fill { flex: 0 0 auto; height: 32px; padding: 0 10px; border: 2px solid #141210; background: #fff; color: #141210; font-weight: 800; font-size: 12px; cursor: pointer; }
+.sales-agenda-break-row { border-top: 1px solid #dedcd4; padding: 8px 0 !important; color: #6b6659; font-size: 12px; font-weight: 700; text-align: center; }
+.sales-agenda-rows-box { background: #fff; border: 2px solid #141210; padding: 12px 14px; box-sizing: border-box; }
+.sales-agenda-rows-box-heading, .sales-submitted-activities-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.sales-agenda-rows-box-heading strong, .sales-submitted-activities-heading h4 { font-size: 16px; font-weight: 900; margin: 0; }
+.sales-agenda-rows-box-heading span, .sales-submitted-activities-heading span { color: #6b6659; font-size: 11px; font-weight: 600; text-align: right; }
+.sales-submitted-activities { margin-top: 12px; }
+.sales-receipt-desk { background: #e6e0d0; border: 2px solid #111; padding: 14px 12px 16px; box-sizing: border-box; }
+body.sales-personal-page .sales-receipt-desk .sales-receipt-paper.sales-receipt-inline-paper { background: #fffef9 !important; border: 2px solid #111 !important; box-shadow: 0 6px 14px rgba(17, 17, 17, .12) !important; margin: 0 !important; width: 100% !important; }
+body.sales-personal-page .sales-receipt-desk .sales-receipt-inline-paper .sales-receipt-paper-heading { background: transparent !important; }
+.sales-receipt-desk .sales-receipt-inline-paper::after { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='10' viewBox='0 0 20 10'%3E%3Cpath d='M0 0 L10 10 L20 0 Z' fill='%23fffef9' stroke='%23111111' stroke-width='1'/%3E%3C/svg%3E"); }
+body.sales-personal-page .sales-submitted-plan { border: 0 !important; background: transparent !important; }
+body.sales-personal-page #agenda-input.sales-receipt-bottom-bar .sales-receipt-add-trigger { width: 100%; min-height: 48px; background: #fdc20f; color: #111; border: 2px solid #fdc20f; font-weight: 800; }

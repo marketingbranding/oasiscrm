@@ -26,6 +26,13 @@ test('wp223 lead progress labels do not break mid-word and are not duplicated', 
     assert.doesNotMatch(leadDetailView, /sales-lead-detail-progress-steps">@foreach\(array_slice\(\\App\\Models\\SalesLead::STAGE_V3_ORDER/);
 });
 
+test('wp223 add-lead panel on phones is a full-height flex column with a scrolling middle area', () => {
+    assert.match(appStyles, /body\.sales-personal-page \.sales-lead-entry-panel\[open\] \{ display: flex !important; flex-direction: column !important; height: 100dvh !important;/s);
+    assert.match(appStyles, /body\.sales-personal-page \.sales-lead-entry-panel\[open\] > \.sales-lead-entry-form \{ flex: none !important; height: calc\(100dvh - 76px\) !important; min-height: 0 !important; display: flex !important; flex-direction: column !important;/s);
+    assert.match(appStyles, /body\.sales-personal-page \.sales-lead-entry-panel\[open\] > \.sales-lead-entry-form \.sales-lead-entry-scroll \{ flex: 1 1 0px !important; min-height: 0 !important; overflow-y: auto !important; -webkit-overflow-scrolling: touch;/s);
+    assert.match(appStyles, /body\.sales-personal-page \.sales-lead-entry-panel\[open\] > \.sales-lead-entry-form \.sales-lead-form-actions \{ position: static !important;[^}]*env\(safe-area-inset-bottom\)/s);
+});
+
 test('wp223 compact lead card css keeps actions at 36px and card padding small', () => {
     assert.match(appStyles, /body\.sales-personal-page \.sales-lead-mobile-card \{[^}]*padding: 10px 12px !important;/s);
     assert.match(appStyles, /body\.sales-personal-page \.sales-lead-mobile-card \.sales-lead-mobile-card-actions a \{[^}]*min-height: 36px !important;/s);

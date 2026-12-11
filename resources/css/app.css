@@ -7024,3 +7024,12 @@ body.sales-personal-page .sales-lead-entry-form .sales-lead-form-group legend { 
     .sales-submitted-plan .sales-submitted-meter { padding-right: 150px; }
     .sales-receipt-paper.is-target-stamp .sales-receipt-paper-heading { padding-right: 155px; }
 }
+
+/* WP-2.23 UAT blocker: panel tambah lead HP sebagai kolom flex setinggi layar yang bisa digulir */
+@media (max-width: 767px) {
+    body.sales-personal-page .sales-lead-entry-panel[open] { display: flex !important; flex-direction: column !important; height: 100dvh !important; max-height: 100dvh !important; overflow: hidden !important; }
+    body.sales-personal-page .sales-lead-entry-panel[open] > .sales-lead-entry-heading { flex: 0 0 auto !important; height: 76px !important; box-sizing: border-box !important; align-items: flex-start !important; }
+    body.sales-personal-page .sales-lead-entry-panel[open] > .sales-lead-entry-form { flex: none !important; height: calc(100dvh - 76px) !important; min-height: 0 !important; display: flex !important; flex-direction: column !important; overflow: hidden !important; }
+    body.sales-personal-page .sales-lead-entry-panel[open] > .sales-lead-entry-form .sales-lead-entry-scroll { flex: 1 1 0px !important; min-height: 0 !important; overflow-y: auto !important; -webkit-overflow-scrolling: touch; padding-bottom: 16px !important; }
+    body.sales-personal-page .sales-lead-entry-panel[open] > .sales-lead-entry-form .sales-lead-form-actions { position: static !important; flex: 0 0 auto !important; width: auto !important; padding-bottom: calc(10px + env(safe-area-inset-bottom)) !important; }
+}

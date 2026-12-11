@@ -288,10 +288,6 @@ class SalesAgendaController extends Controller
                 ->visibleTo($request->user())
                 ->activeForLeadViews()
                 ->where('sales_user_id', $request->user()->id)
-                ->whereBetween('lead_date', [$agendaWeek['start']->toDateString(), $agendaWeek['end']->toDateString()])
-                ->where(function (Builder $query): void {
-                    $query->whereNotNull('contacted_at')->orWhereNotNull('current_status_changed_at');
-                })
                 ->whereDate('contacted_at', '>=', $agendaWeek['start']->toDateString())
                 ->whereDate('contacted_at', '<=', $agendaWeek['end']->toDateString())
                 ->count(),
@@ -623,7 +619,7 @@ class SalesAgendaController extends Controller
             ]);
         }
 
-        return $this->successRedirect($request, 'Agenda hari ini berhasil dikirim ke Koordinator.', $data['scheduled_date']);
+        return $this->successRedirect($request, 'Rencana terkirim ke koordinator.', $data['scheduled_date']);
     }
 
     public function update(CompleteSalesAgendaRequest $request, ContentItem $agenda)

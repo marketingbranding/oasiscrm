@@ -19,7 +19,8 @@
                 </div>
             @endif
 
-            <div class="sales-receipt-paper rc {{ $isFreeDay ? 'is-weekend' : '' }}">
+            <div class="sales-receipt-paper rc {{ $isFreeDay ? 'is-weekend' : '' }} {{ ! $daySubmission && ! $isFreeDay && $receiptSummary['target_minutes'] > 0 && $receiptSummary['normal_minutes'] >= $receiptSummary['target_minutes'] ? 'is-target-stamp' : '' }}">
+                @if(! $daySubmission && ! $isFreeDay && $receiptSummary['target_minutes'] > 0 && $receiptSummary['normal_minutes'] >= $receiptSummary['target_minutes'])<span class="sales-receipt-stamp sales-receipt-stamp--target sales-receipt-stamp--draft" data-sales-stamp="target" aria-hidden="true">TARGET TERCAPAI</span>@endif
                 <div class="sales-receipt-paper-heading"><strong id="{{ $isReceiptPreview ? 'sales-receipt-preview-title' : 'agenda-receipt-title' }}">{{ $isToday ? 'RENCANA HARI INI' : ($isTomorrow ? 'RENCANA BESOK' : 'RENCANA '.$agendaDate->locale('id')->translatedFormat('d M Y')) }}</strong><span>{{ Auth::user()->name }} · {{ $agendaDate->locale('id')->translatedFormat('l, d M Y') }}</span>@if($isFreeDay)<b class="sales-weekend-stamp">{{ $isWeekend ? 'AKHIR PEKAN' : 'HARI LIBUR' }}</b>@elseif(! $daySubmission)<b class="sales-draft-stamp">DRAFT</b>@endif</div>
                 <ol class="sales-receipt-list">
                     @php($breakRendered = false)

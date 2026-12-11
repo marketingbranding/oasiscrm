@@ -99,7 +99,7 @@
                             <label><span>Sampai</span><input type="date" name="lead_date_to" value="{{ $leadDateTo }}" x-model="dateTo" :required="periodChoice === 'custom'"></label>
                         </div>
                     </fieldset>
-                    <button type="submit" class="crm-button crm-button--primary crm-button--md sales-lead-period-submit">Tampilkan {{ $activeLeadCount }} lead</button>
+                    <button type="submit" class="crm-button crm-button--primary crm-button--md sales-lead-period-submit">Tampilkan lead</button>
                 </form>
             </div>
         </div>
@@ -166,7 +166,7 @@
                     </ol>
                 @endif
                 @if(! $lead->completed_at && $lead->needs_attention)
-                    <p class="sales-lead-mobile-card-note is-attention">Belum dihubungi {{ $leadIdleDays ?? 0 }} hari</p>
+                    <p class="sales-lead-mobile-card-note is-attention">Belum ada tindak lanjut {{ $leadIdleDays ?? 0 }} hari</p>
                 @elseif($leadContactedToday)
                     <p class="sales-lead-mobile-card-note is-contacted">✓ Sudah dihubungi hari ini</p>
                 @endif

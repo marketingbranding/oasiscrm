@@ -6941,7 +6941,7 @@ body.sales-personal-page .crm-pagination { font-family: Archivo, Arial, sans-ser
 .sales-lead-period-options { display: grid; gap: 8px; }
 .sales-lead-period-option { display: flex; align-items: center; gap: 10px; min-height: 48px; border: 2px solid #141210; background: #fff; padding: 10px 12px; font: 800 14px/1.2 Archivo, Arial, sans-serif; cursor: pointer; }
 .sales-lead-period-option:has(input:checked) { background: #fdc20f; }
-.sales-lead-period-option input { width: 20px; height: 20px; accent-color: #141210; }
+.sales-lead-period-option input { width: 20px; height: 20px; accent-color: #111; }
 .sales-lead-period-custom { display: grid; gap: 8px; border: 0; padding: 0; margin: 0; }
 .sales-lead-period-custom legend { font: 800 13px/1.2 Archivo, Arial, sans-serif; margin-bottom: 6px; }
 .sales-lead-period-custom-dates { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
@@ -6981,10 +6981,13 @@ body.sales-personal-page .crm-pagination { font-family: Archivo, Arial, sans-ser
 .sales-agenda-history-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .sales-agenda-history-detail, .sales-agenda-history-edit { display: inline-flex; align-items: center; min-height: 38px; padding: 7px 12px; border: 2px solid #141210; background: #fdc20f; color: #141210; font: 900 13px/1.1 Archivo, Arial, sans-serif; text-decoration: none; cursor: pointer; }
 .sales-agenda-history-edit { background: #fff; }
-.sales-receipt-stamp-host { position: absolute; inset: 0; pointer-events: none; }
+.sales-receipt-stamp-host { position: absolute; top: 10px; right: 12px; pointer-events: none; }
+.sales-receipt-paper { position: relative; }
+.sales-receipt-paper.is-target-stamp .sales-receipt-paper-heading { padding-right: 185px; }
+.sales-submitted-plan .sales-submitted-meter { padding-right: 185px; }
 .sales-submitted-plan { position: relative; }
-.sales-receipt-stamp { position: absolute; top: 54px; right: 12px; transform: rotate(-6deg); border: 3px solid #15803d; color: #15803d; background: rgb(255 255 255 / .72); padding: 7px 10px; font: 900 15px/1 Archivo, Arial, sans-serif; letter-spacing: .04em; }
-.sales-receipt-stamp--target { top: 104px; }
+.sales-receipt-stamp { display: inline-block; transform: rotate(-6deg); border: 3px solid #15803d; color: #15803d; background: rgb(255 255 255 / .72); padding: 7px 10px; font: 900 15px/1 Archivo, Arial, sans-serif; letter-spacing: .04em; }
+.sales-receipt-stamp--draft { position: absolute; top: 10px; right: 12px; }
 .sales-receipt-stamp-host.is-stamping .sales-receipt-stamp { animation: sales-stamp-land .55s cubic-bezier(.2,.8,.3,1) both; }
 .sales-submitted-plan.is-stamp-press { animation: sales-stamp-press .55s cubic-bezier(.2,.8,.3,1) both; }
 @keyframes sales-stamp-land {
@@ -7004,6 +7007,19 @@ body.sales-personal-page .crm-pagination { font-family: Archivo, Arial, sans-ser
 .sales-week-navigation-day.is-submitted { background: #141210 !important; color: #fdc20f !important; }
 .sales-week-navigation-submitted-mark { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; background: #fdc20f; color: #141210; font: 900 13px/1 Archivo, Arial, sans-serif; }
 .sales-week-streak, .sales-week-summary { margin: 8px 0 0; font: 700 13px/1.35 Archivo, Arial, sans-serif; }
-body.sales-personal-page .sales-lead-mobile-card .sales-lead-card-wa { background: #1e7b45 !important; color: #fff !important; border-color: #1e7b45 !important; width: auto !important; min-height: 46px !important; font-size: 14px !important; }
-body.sales-personal-page .sales-lead-mobile-card .sales-lead-card-wa.is-outline { background: #fff !important; color: #1e7b45 !important; }
+body.sales-personal-page .sales-lead-mobile-card .sales-lead-mobile-card-actions a.sales-lead-card-wa { background: #1e7b45 !important; color: #fff !important; border-color: #1e7b45 !important; width: auto !important; min-height: 46px !important; font-size: 14px !important; }
+body.sales-personal-page .sales-lead-mobile-card .sales-lead-mobile-card-actions a.sales-lead-card-wa.is-outline { background: #fff !important; color: #1e7b45 !important; }
 body.sales-personal-page .sales-lead-mobile-card .sales-lead-card-detail { flex: 0 0 96px; min-height: 46px !important; font-size: 14px !important; }
+
+/* WP-2.23 UAT: tambah lead HP satu kolom, panel layar penuh, judul bagian terlihat */
+body.sales-personal-page .sales-lead-entry-form .sales-lead-form-group { background: transparent !important; }
+body.sales-personal-page .sales-lead-entry-form .sales-lead-form-group legend { display: block !important; float: none !important; width: auto !important; margin: 0 0 8px !important; padding: 0 !important; background: transparent !important; font: 900 12px/1.25 Archivo, Arial, sans-serif !important; letter-spacing: .06em; text-transform: uppercase; color: #141210 !important; }
+@media (max-width: 767px) {
+    body.sales-personal-page .sales-lead-entry-panel[open] { inset: 0 !important; height: 100dvh !important; max-height: 100dvh !important; box-shadow: none !important; }
+    body.sales-personal-page .sales-lead-entry-panel[open] > .sales-lead-entry-form { flex: 1 1 auto !important; }
+    body.sales-personal-page .sales-lead-entry-panel[open] > .sales-lead-entry-form .sales-lead-entry-scroll { flex: 1 1 auto !important; height: auto !important; max-height: none !important; }
+    body.sales-personal-page .sales-lead-entry-form .sales-lead-form-grid { grid-template-columns: minmax(0, 1fr) !important; }
+    .sales-receipt-stamp { font-size: 12px; }
+    .sales-submitted-plan .sales-submitted-meter { padding-right: 150px; }
+    .sales-receipt-paper.is-target-stamp .sales-receipt-paper-heading { padding-right: 155px; }
+}

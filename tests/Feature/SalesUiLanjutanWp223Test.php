@@ -168,8 +168,33 @@ class SalesUiLanjutanWp223Test extends TestCase
         $this->actingAs($sales)->get(route('sales-agendas.index', ['tab' => 'agenda']))
             ->assertOk()
             ->assertSee('TERKIRIM 8 JAM')
-            ->assertSee('TARGET TERCAPAI')
+            ->assertDontSee('TARGET TERCAPAI')
             ->assertSee('data-sales-receipt-stamp-host', false);
+    }
+
+    public function test_wp223_draft_receipt_shows_target_stamp_only_before_submission(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-07-27 09:00:00', config('app.timezone')));
+        [, $project, $sales] = $this->salesContext();
+        $agenda = $this->agenda($sales, $project, '2026-07-27', 'planned', 'Agenda Draft Cap WP223', 480);
+        $agenda->update(['end_time' => '17:00']);
+
+        $this->actingAs($sales)->get(route('sales-agendas.index', ['tab' => 'agenda']))
+            ->assertOk()
+            ->assertSee('TARGET TERCAPAI')
+            ->assertDontSee('TERKIRIM 8 JAM');
+    }
+
+    public function test_wp223_weekly_contacted_count_includes_old_lead_contacted_this_week(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-07-27 09:00:00', config('app.timezone')));
+        [, $project, $sales] = $this->salesContext();
+        $oldLead = $this->lead($sales, $project, 'Lead Lama Dihubungi Minggu Ini', '2026-06-15');
+        $oldLead->update(['contacted_at' => '2026-07-27 08:00:00']);
+
+        $this->actingAs($sales)->get(route('sales-agendas.index', ['tab' => 'agenda']))
+            ->assertOk()
+            ->assertSee('1 lead dihubungi');
     }
 
     public function test_wp223_weekday_streak_continues_from_friday_to_monday(): void

@@ -103,7 +103,7 @@ class SalesUiCleanupWp223Test extends TestCase
 
         $this->assertMatchesRegularExpression('/sales-lead-mobile-card-top.*Lead Kartu WP223.*crm-status-badge/s', $content);
         $this->assertStringContainsString(route('sales-leads.show', $lead), $content);
-        $this->assertStringContainsString('Belum dihubungi 7 hari', $content);
+        $this->assertStringContainsString('Belum ada tindak lanjut 7 hari', $content);
         $this->assertStringContainsString('aria-label="Cara membaca kartu"', $content);
     }
 

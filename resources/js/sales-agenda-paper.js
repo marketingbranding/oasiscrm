@@ -24,11 +24,9 @@ export default function registerSalesAgendaPaper() {
                     plan?.classList.add('is-stamp-press');
                     stampHost.classList.add('is-stamping');
                     window.setTimeout(() => {
-                        playStampSound();
                         plan?.classList.remove('is-stamp-press');
                     }, 280);
                 }
-                window.oasisToast?.('Rencana terkirim ke koordinator.', 'success');
             }
         } catch (_) {
             // Animasi cap bersifat opsional; halaman terkirim tetap tampil.
@@ -49,6 +47,10 @@ export default function registerSalesAgendaPaper() {
             event.preventDefault();
             receiptForm.dataset.submitting = 'true';
             receiptForm.closest('.sales-receipt-canvas')?.classList.add('is-tearing');
+            const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+            if (!reducedMotion) {
+                scheduleStampSound(1.1);
+            }
             playTearSound();
             const submit = () => HTMLFormElement.prototype.submit.call(receiptForm);
             if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
@@ -88,23 +90,28 @@ export default function registerSalesAgendaPaper() {
         window.setTimeout(submit, 850);
     });
 
-    function playStampSound() {
+    function scheduleStampSound(delaySeconds = 1.1) {
         try {
+            if (window.localStorage?.getItem(soundKey) === 'false') {
+                return;
+            }
             const AudioCtor = window.AudioContext || window.webkitAudioContext;
             if (!AudioCtor) {
                 return;
             }
             const context = new AudioCtor();
+            context.resume?.();
+            const startAt = context.currentTime + delaySeconds;
             const oscillator = context.createOscillator();
             const gain = context.createGain();
             oscillator.type = 'sine';
-            oscillator.frequency.setValueAtTime(140, context.currentTime);
-            oscillator.frequency.exponentialRampToValueAtTime(42, context.currentTime + 0.25);
-            gain.gain.setValueAtTime(0.22, context.currentTime);
-            gain.gain.exponentialRampToValueAtTime(0.001, context.currentTime + 0.25);
+            oscillator.frequency.setValueAtTime(140, startAt);
+            oscillator.frequency.exponentialRampToValueAtTime(42, startAt + 0.25);
+            gain.gain.setValueAtTime(0.22, startAt);
+            gain.gain.exponentialRampToValueAtTime(0.001, startAt + 0.25);
             oscillator.connect(gain).connect(context.destination);
-            oscillator.start();
-            oscillator.stop(context.currentTime + 0.25);
+            oscillator.start(startAt);
+            oscillator.stop(startAt + 0.25);
             oscillator.addEventListener('ended', () => context.close(), { once: true });
         } catch (_) {
             // Bunyi cap gagal dimainkan; tidak ada tindakan lanjutan.

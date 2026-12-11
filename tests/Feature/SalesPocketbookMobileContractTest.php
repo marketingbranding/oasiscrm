@@ -1109,7 +1109,7 @@ class SalesPocketbookMobileContractTest extends TestCase
             'q' => 'Dewi',
         ]))->assertOk()->getContent();
 
-        $this->assertStringContainsString('Perlu dihubungi (', $html);
+        $this->assertStringContainsString('Perlu tindak lanjut (', $html);
         $this->assertStringContainsString('Minggu ini', $html);
         $this->assertStringContainsString('Dari – Sampai', $html);
         $this->assertStringContainsString('sales-lead-period-sheet', $html);

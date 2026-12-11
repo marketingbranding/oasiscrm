@@ -21,8 +21,14 @@ test('cap terkirim disisipkan di halaman lama saat submit dan dug tepat saat cap
     assert.match(paperSource, /insertSubmittedStamp\(receiptForm\)/);
     assert.match(paperSource, /dataset\.receiptStampHours/);
     assert.match(paperSource, /scheduleStampSound\(0\.28\)/);
-    assert.match(paperSource, /140/);
-    assert.match(paperSource, /42/);
+    assert.match(paperSource, /oscillator\.type = 'triangle'/);
+    assert.match(paperSource, /setValueAtTime\(220, startAt\)/);
+    assert.match(paperSource, /exponentialRampToValueAtTime\(90, startAt \+ 0\.15\)/);
+    assert.match(paperSource, /gain\.gain\.setValueAtTime\(0\.6, startAt\)/);
+    assert.match(paperSource, /noiseFilter\.type = 'lowpass'/);
+    assert.match(paperSource, /setValueAtTime\(1200, startAt\)/);
+    assert.match(paperSource, /noiseGain\.gain\.setValueAtTime\(0\.5, startAt\)/);
+    assert.match(paperSource, /gain\.gain\.value = 0\.09;/);
     assert.match(paperSource, /prefers-reduced-motion: reduce/);
     assert.match(appStyles, /@keyframes sales-stamp-land/);
     assert.match(appStyles, /\.sales-receipt-stamp\.is-stamping \{ animation: sales-stamp-land/s);

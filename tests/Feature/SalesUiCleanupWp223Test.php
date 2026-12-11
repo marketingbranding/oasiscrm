@@ -91,6 +91,7 @@ class SalesUiCleanupWp223Test extends TestCase
         Carbon::setTestNow(Carbon::parse('2026-07-27 09:00:00', config('app.timezone')));
         [, $project, $sales] = $this->salesContext();
         $lead = $this->lead($sales, $project, 'Lead Kartu WP223', '2026-07-20');
+        $lead->update(['current_status' => 'face_to_face', 'met_at' => '2026-07-20 10:00:00']);
 
         $content = $this->actingAs($sales)->get(route('sales-agendas.index', ['tab' => 'leads']))
             ->assertOk()

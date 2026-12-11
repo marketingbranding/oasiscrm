@@ -42,11 +42,11 @@
         @endif
 
         <div class="sales-lead-attention-summary" role="status">
-            <strong>{{ $needsAttentionLeadCount }} lead perlu dihubungi</strong>
+            <strong>{{ $needsAttentionLeadCount }} lead perlu tindak lanjut</strong>
         </div>
 
         <div class="sales-lead-filter-row" x-data="{ sheetOpen: false, periodChoice: @js($leadPeriod) }">
-            <a href="{{ $leadQuery(['needs_attention' => ($needsAttentionFilter ?? false) ? null : 1]) }}" class="sales-lead-filter-chip {{ ($needsAttentionFilter ?? false) ? 'is-active' : '' }}" aria-pressed="{{ ($needsAttentionFilter ?? false) ? 'true' : 'false' }}">Perlu dihubungi ({{ $needsAttentionLeadCount }})</a>
+            <a href="{{ $leadQuery(['needs_attention' => ($needsAttentionFilter ?? false) ? null : 1]) }}" class="sales-lead-filter-chip {{ ($needsAttentionFilter ?? false) ? 'is-active' : '' }}" aria-pressed="{{ ($needsAttentionFilter ?? false) ? 'true' : 'false' }}">Perlu tindak lanjut ({{ $needsAttentionLeadCount }})</a>
 
             <form method="GET" action="{{ route('sales-agendas.index') }}" class="sales-lead-stage-filter-form">
                 <input type="hidden" name="tab" value="leads">
@@ -165,7 +165,7 @@
                         @endforeach
                     </ol>
                 @endif
-                @if(! $lead->completed_at && $lead->needs_attention)
+                @if(! $lead->completed_at && $lead->needs_attention && in_array($leadStageKey, ['tatap_muka', 'survey'], true))
                     <p class="sales-lead-mobile-card-note is-attention">Belum ada tindak lanjut {{ $leadIdleDays ?? 0 }} hari</p>
                 @elseif($leadContactedToday)
                     <p class="sales-lead-mobile-card-note is-contacted">✓ Sudah dihubungi hari ini</p>

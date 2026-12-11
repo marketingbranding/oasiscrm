@@ -97,14 +97,30 @@ export default function registerSalesAgendaPaper() {
             const startAt = context.currentTime + delaySeconds;
             const oscillator = context.createOscillator();
             const gain = context.createGain();
-            oscillator.type = 'sine';
-            oscillator.frequency.setValueAtTime(140, startAt);
-            oscillator.frequency.exponentialRampToValueAtTime(42, startAt + 0.25);
-            gain.gain.setValueAtTime(0.22, startAt);
-            gain.gain.exponentialRampToValueAtTime(0.001, startAt + 0.25);
+            oscillator.type = 'triangle';
+            oscillator.frequency.setValueAtTime(220, startAt);
+            oscillator.frequency.exponentialRampToValueAtTime(90, startAt + 0.15);
+            gain.gain.setValueAtTime(0.6, startAt);
+            gain.gain.exponentialRampToValueAtTime(0.001, startAt + 0.15);
             oscillator.connect(gain).connect(context.destination);
             oscillator.start(startAt);
-            oscillator.stop(startAt + 0.25);
+            oscillator.stop(startAt + 0.15);
+
+            const noiseBuffer = context.createBuffer(1, Math.max(1, Math.floor(context.sampleRate * 0.06)), context.sampleRate);
+            const noiseData = noiseBuffer.getChannelData(0);
+            for (let index = 0; index < noiseData.length; index += 1) {
+                noiseData[index] = Math.random() * 2 - 1;
+            }
+            const noiseSource = context.createBufferSource();
+            noiseSource.buffer = noiseBuffer;
+            const noiseFilter = context.createBiquadFilter();
+            noiseFilter.type = 'lowpass';
+            noiseFilter.frequency.setValueAtTime(1200, startAt);
+            const noiseGain = context.createGain();
+            noiseGain.gain.setValueAtTime(0.5, startAt);
+            noiseGain.gain.exponentialRampToValueAtTime(0.001, startAt + 0.06);
+            noiseSource.connect(noiseFilter).connect(noiseGain).connect(context.destination);
+            noiseSource.start(startAt);
             oscillator.addEventListener('ended', () => context.close(), { once: true });
         } catch (_) {
             // Bunyi cap gagal dimainkan; tidak ada tindakan lanjutan.
@@ -125,7 +141,7 @@ export default function registerSalesAgendaPaper() {
         const source = context.createBufferSource();
         const gain = context.createGain();
         source.buffer = buffer;
-        gain.gain.value = 0.18;
+        gain.gain.value = 0.09;
         source.connect(gain).connect(context.destination);
         source.start();
         source.addEventListener('ended', () => context.close(), { once: true });

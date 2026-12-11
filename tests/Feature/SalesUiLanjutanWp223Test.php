@@ -42,21 +42,26 @@ class SalesUiLanjutanWp223Test extends TestCase
             ->assertSee('Hari ini');
     }
 
-    public function test_wp223_needs_attention_chip_filters_stale_leads(): void
+    public function test_wp223_followup_chip_counts_only_stale_tatap_muka_and_survey_leads(): void
     {
         Carbon::setTestNow(Carbon::parse('2026-07-27 09:00:00', config('app.timezone')));
         [, $project, $sales] = $this->salesContext();
-        $this->lead($sales, $project, 'Lead Basi Lanjutan', '2026-07-20');
+        $tatapMuka = $this->lead($sales, $project, 'Lead Basi Tatap Muka', '2026-07-20');
+        $tatapMuka->update(['current_status' => 'face_to_face', 'met_at' => '2026-07-20 10:00:00']);
+        $this->lead($sales, $project, 'Lead Basi Baru', '2026-07-20');
         $this->lead($sales, $project, 'Lead Segar Lanjutan', '2026-07-27');
 
-        $this->actingAs($sales)->get(route('sales-agendas.index', ['tab' => 'leads']))
+        $content = $this->actingAs($sales)->get(route('sales-agendas.index', ['tab' => 'leads']))
             ->assertOk()
-            ->assertSee('1 lead perlu dihubungi')
-            ->assertSee('Perlu dihubungi (1)');
+            ->assertSee('1 lead perlu tindak lanjut')
+            ->assertSee('Perlu tindak lanjut (1)')
+            ->getContent();
+        $this->assertSame(1, substr_count($content, 'Belum ada tindak lanjut'));
 
         $this->actingAs($sales)->get(route('sales-agendas.index', ['tab' => 'leads', 'needs_attention' => 1]))
             ->assertOk()
-            ->assertSee('Lead Basi Lanjutan')
+            ->assertSee('Lead Basi Tatap Muka')
+            ->assertDontSee('Lead Basi Baru')
             ->assertDontSee('Lead Segar Lanjutan');
     }
 

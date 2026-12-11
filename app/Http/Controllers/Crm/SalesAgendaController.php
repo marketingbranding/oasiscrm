@@ -237,9 +237,14 @@ class SalesAgendaController extends Controller
         $leadQuery->with(['branch:id,name', 'project:id,project_name', 'stageHistories:id,sales_lead_id,to_stage,changed_at']);
         $openLeadCount = (clone $leadQuery)->whereNull('completed_at')->count();
         $completedLeadCount = (clone $leadQuery)->whereNotNull('completed_at')->count();
-        $needsAttentionLeadCount = $this->leadAttention->whereNeedsAttention(clone $leadQuery)->count();
+        $needsAttentionQuery = $this->leadAttention->whereNeedsAttention(clone $leadQuery);
+        $this->applyLeadStageFilter($needsAttentionQuery, ['tatap_muka', 'survey']);
+        $needsAttentionLeadCount = $needsAttentionQuery->count();
         $leads = $leadQuery
-            ->when($needsAttentionFilter, fn (Builder $query) => $this->leadAttention->whereNeedsAttention($query))
+            ->when($needsAttentionFilter, function (Builder $query): void {
+                $this->leadAttention->whereNeedsAttention($query);
+                $this->applyLeadStageFilter($query, ['tatap_muka', 'survey']);
+            })
             ->when($leadStatus === 'completed', fn ($query) => $query->whereNotNull('completed_at'), fn ($query) => $query->whereNull('completed_at'))
             ->latest('lead_date')
             ->latest('id')
@@ -325,10 +330,10 @@ class SalesAgendaController extends Controller
         };
     }
 
-    private function applyLeadStageFilter(Builder $query, string $stage): void
+    private function applyLeadStageFilter(Builder $query, string|array $stages): void
     {
         $utjStatuses = ['utj', 'slik_check', 'slik_rejected', 'akad'];
-        $legacy = function (Builder $q) use ($stage, $utjStatuses): void {
+        $legacy = function (Builder $q, string $stage) use ($utjStatuses): void {
             match ($stage) {
                 'utj' => $q->where(fn (Builder $inner) => $inner->whereNotNull('utj_at')->orWhereIn('current_status', $utjStatuses)),
                 'survey' => $q->whereNotNull('surveyed_at')->whereNull('utj_at')->whereNotIn('current_status', $utjStatuses),
@@ -338,12 +343,16 @@ class SalesAgendaController extends Controller
             };
         };
 
-        $query->where(function (Builder $q) use ($stage, $legacy): void {
-            $q->where('lead_stage', $stage)
-                ->orWhere(function (Builder $inner) use ($legacy): void {
-                    $inner->where(fn (Builder $nullStage) => $nullStage->whereNull('lead_stage')->orWhere('lead_stage', ''));
-                    $legacy($inner);
+        $query->where(function (Builder $q) use ($stages, $legacy): void {
+            foreach ((array) $stages as $stage) {
+                $q->orWhere(function (Builder $stageQuery) use ($stage, $legacy): void {
+                    $stageQuery->where('lead_stage', $stage)
+                        ->orWhere(function (Builder $inner) use ($stage, $legacy): void {
+                            $inner->where(fn (Builder $nullStage) => $nullStage->whereNull('lead_stage')->orWhere('lead_stage', ''));
+                            $legacy($inner, $stage);
+                        });
                 });
+            }
         });
     }
 

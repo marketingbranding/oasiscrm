@@ -70,6 +70,7 @@ class SalesPocketbookTest extends TestCase
     {
         [$branch, $project, $sales] = $this->salesContext();
         $lead = $this->lead($sales, $project, 'Lead Data Belum Lengkap');
+        $lead->update(['current_status' => 'face_to_face', 'met_at' => '2026-07-10 10:00:00']);
         $content = $this->actingAs($sales)->get(route('sales-agendas.index', ['tab' => 'leads', 'needs_attention' => 1]))
             ->assertOk()
             ->getContent();

@@ -68,7 +68,7 @@
                     <button type="button" class="sales-receipt-add-trigger" data-receipt-preview-add @click="openAgendaSheet($event)" aria-haspopup="dialog" aria-controls="sales-agenda-create-sheet"><span>+ Tambah kegiatan ke rencana</span></button>
                 </div>
                 @if(! $daySubmission && (($isFreeDay && $receiptSummary['agenda_count'] > 0) || (!$isFreeDay && $receiptSummary['normal_minutes'] >= $receiptSummary['target_minutes'])))
-                    <form method="POST" action="{{ route('sales-agendas.submit') }}" class="sales-receipt-submit-form" data-receipt-submit>
+                    <form method="POST" action="{{ route('sales-agendas.submit') }}" class="sales-receipt-submit-form" data-receipt-submit data-receipt-stamp-hours="{{ rtrim(rtrim(number_format($receiptSummary['normal_minutes'] / 60, 1, '.', ''), '0'), '.') }}">
                         @csrf
                         <input type="hidden" name="scheduled_date" value="{{ $agendaDate->toDateString() }}">
                          <div class="sales-receipt-submit-help">{{ $isFreeDay ? ($isWeekend ? 'Akhir pekan bebas jam dan menit. Koordinator melihat tanda Akhir pekan.' : 'Hari libur bebas jam dan menit. Kegiatan tetap tersimpan untuk catatan.') : 'Minimal '.$receiptSummary['target_minutes'].' menit tercapai. Rencana siap dikirim ke koordinator.' }}</div>

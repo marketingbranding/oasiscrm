@@ -182,7 +182,7 @@
             @if($project)
                  <div id="agenda-input" class="sales-receipt-add-panel sales-reference-bottom-action" data-tour-target="add-plan-action">
                      @if(! $isFreeDay && ! $daySubmission && $receiptSummary['normal_minutes'] >= $receiptSummary['target_minutes'])
-                         <form method="POST" action="{{ route('sales-agendas.submit') }}" class="sales-receipt-submit-form sales-receipt-submit-form--workspace" data-receipt-submit>
+                         <form method="POST" action="{{ route('sales-agendas.submit') }}" class="sales-receipt-submit-form sales-receipt-submit-form--workspace" data-receipt-submit data-receipt-stamp-hours="{{ rtrim(rtrim(number_format($receiptSummary['normal_minutes'] / 60, 1, '.', ''), '0'), '.') }}">
                              @csrf
                              <input type="hidden" name="scheduled_date" value="{{ $agendaDate->toDateString() }}">
                              <div class="sales-receipt-submit-help">Target tercapai. Cek lagi agendamu, lalu kirim ke koordinator.</div>

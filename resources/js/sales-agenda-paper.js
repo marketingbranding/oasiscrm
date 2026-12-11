@@ -13,43 +13,16 @@ export default function registerSalesAgendaPaper() {
         });
     });
 
-    const stampKey = 'wp223-sales-receipt-stamp';
-    const stampHost = document.querySelector('[data-sales-receipt-stamp-host]');
-    if (stampHost) {
-        try {
-            if (window.sessionStorage?.getItem(stampKey) === stampHost.dataset.stampDate) {
-                window.sessionStorage.removeItem(stampKey);
-                if (!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
-                    const plan = document.querySelector('[data-sales-submitted-plan]');
-                    plan?.classList.add('is-stamp-press');
-                    stampHost.classList.add('is-stamping');
-                    window.setTimeout(() => {
-                        plan?.classList.remove('is-stamp-press');
-                    }, 280);
-                }
-            }
-        } catch (_) {
-            // Animasi cap bersifat opsional; halaman terkirim tetap tampil.
-        }
-    }
-
     document.addEventListener('submit', (event) => {
         const receiptForm = event.target.closest('[data-receipt-submit]');
         if (receiptForm && receiptForm.dataset.submitting !== 'true') {
-            try {
-                const stampDate = receiptForm.querySelector('[name="scheduled_date"]')?.value;
-                if (stampDate) {
-                    window.sessionStorage?.setItem(stampKey, stampDate);
-                }
-            } catch (_) {
-                // Simpan penanda animasi bersifat opsional.
-            }
             event.preventDefault();
             receiptForm.dataset.submitting = 'true';
             receiptForm.closest('.sales-receipt-canvas')?.classList.add('is-tearing');
             const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
             if (!reducedMotion) {
-                scheduleStampSound(1.1);
+                insertSubmittedStamp(receiptForm);
+                scheduleStampSound(0.28);
             }
             playTearSound();
             const submit = () => HTMLFormElement.prototype.submit.call(receiptForm);
@@ -90,7 +63,27 @@ export default function registerSalesAgendaPaper() {
         window.setTimeout(submit, 850);
     });
 
-    function scheduleStampSound(delaySeconds = 1.1) {
+    function insertSubmittedStamp(form) {
+        try {
+            const paper = form.closest('.sales-receipt-canvas')?.querySelector('.sales-receipt-paper')
+                || document.querySelector('.sales-receipt-paper');
+            if (!paper || paper.querySelector('[data-sales-stamp="terkirim"]')) {
+                return;
+            }
+            const stamp = document.createElement('span');
+            stamp.className = 'sales-receipt-stamp sales-receipt-stamp--live is-stamping';
+            stamp.dataset.salesStamp = 'terkirim';
+            stamp.setAttribute('aria-hidden', 'true');
+            stamp.textContent = `TERKIRIM ${form.dataset.receiptStampHours || ''} JAM`;
+            paper.appendChild(stamp);
+            paper.classList.add('is-stamp-press');
+            window.setTimeout(() => paper.classList.remove('is-stamp-press'), 600);
+        } catch (_) {
+            // Cap langsung bersifat opsional; pengiriman tetap dilanjutkan.
+        }
+    }
+
+    function scheduleStampSound(delaySeconds = 0.28) {
         try {
             if (window.localStorage?.getItem(soundKey) === 'false') {
                 return;

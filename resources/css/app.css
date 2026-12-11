@@ -6988,8 +6988,9 @@ body.sales-personal-page .crm-pagination { font-family: Archivo, Arial, sans-ser
 .sales-submitted-plan { position: relative; }
 .sales-receipt-stamp { display: inline-block; transform: rotate(-6deg); border: 3px solid #15803d; color: #15803d; background: rgb(255 255 255 / .72); padding: 7px 10px; font: 900 15px/1 Archivo, Arial, sans-serif; letter-spacing: .04em; }
 .sales-receipt-stamp--draft { position: absolute; top: 10px; right: 12px; }
-.sales-receipt-stamp-host.is-stamping .sales-receipt-stamp { animation: sales-stamp-land .55s cubic-bezier(.2,.8,.3,1) both; }
-.sales-submitted-plan.is-stamp-press { animation: sales-stamp-press .55s cubic-bezier(.2,.8,.3,1) both; }
+.sales-receipt-stamp-host.is-stamping .sales-receipt-stamp, .sales-receipt-stamp.is-stamping { animation: sales-stamp-land .55s cubic-bezier(.2,.8,.3,1) both; }
+.sales-receipt-stamp--live { position: absolute; top: 10px; right: 12px; }
+.sales-submitted-plan.is-stamp-press, .sales-receipt-paper.is-stamp-press { animation: sales-stamp-press .55s cubic-bezier(.2,.8,.3,1) both; }
 @keyframes sales-stamp-land {
     0% { opacity: 0; transform: rotate(-6deg) scale(3.2); filter: blur(7px); }
     45% { opacity: 1; transform: rotate(-6deg) scale(.92); filter: blur(0); }
@@ -7002,7 +7003,7 @@ body.sales-personal-page .crm-pagination { font-family: Archivo, Arial, sans-ser
     100% { transform: translateY(0); }
 }
 @media (prefers-reduced-motion: reduce) {
-    .sales-receipt-stamp-host.is-stamping .sales-receipt-stamp, .sales-submitted-plan.is-stamp-press { animation: none; }
+    .sales-receipt-stamp-host.is-stamping .sales-receipt-stamp, .sales-receipt-stamp.is-stamping, .sales-submitted-plan.is-stamp-press, .sales-receipt-paper.is-stamp-press { animation: none; }
 }
 .sales-week-navigation-day.is-submitted { background: #141210 !important; color: #fdc20f !important; }
 .sales-week-navigation-submitted-mark { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; background: #fdc20f; color: #141210; font: 900 13px/1 Archivo, Arial, sans-serif; }

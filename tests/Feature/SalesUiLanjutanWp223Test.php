@@ -182,6 +182,7 @@ class SalesUiLanjutanWp223Test extends TestCase
         $this->actingAs($sales)->get(route('sales-agendas.index', ['tab' => 'agenda']))
             ->assertOk()
             ->assertSee('TARGET TERCAPAI')
+            ->assertSee('data-receipt-stamp-hours="8"', false)
             ->assertDontSee('TERKIRIM 8 JAM');
     }
 

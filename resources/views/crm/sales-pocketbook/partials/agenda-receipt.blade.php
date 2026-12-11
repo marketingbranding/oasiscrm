@@ -112,14 +112,22 @@
     @else
         @if($daySubmission)
             <div class="sales-submitted-plan {{ $isFreeDay ? 'is-weekend' : '' }}" data-tour-target="work-summary" data-sales-submitted-plan>
-                <div class="sales-receipt-stamp-host" data-sales-receipt-stamp-host data-stamp-date="{{ $agendaDate->toDateString() }}" aria-hidden="true">
-                    <span class="sales-receipt-stamp" data-sales-stamp="terkirim">TERKIRIM {{ rtrim(rtrim(number_format($receiptSummary['normal_minutes'] / 60, 1, '.', ''), '0'), '.') }} JAM</span>
+                <div class="sales-receipt-paper sales-receipt-inline-paper sales-submitted-receipt">
+                    <div class="sales-receipt-stamp-host" data-sales-receipt-stamp-host data-stamp-date="{{ $agendaDate->toDateString() }}" aria-hidden="true">
+                        <span class="sales-receipt-stamp" data-sales-stamp="terkirim">TERKIRIM {{ rtrim(rtrim(number_format($receiptSummary['normal_minutes'] / 60, 1, '.', ''), '0'), '.') }} JAM</span>
+                    </div>
+                    <div class="sales-receipt-paper-heading sales-receipt-heading--stamped">
+                        <span class="sales-receipt-paper-date">{{ $agendaDate->locale('id')->translatedFormat('l, d M Y') }}@if($isFreeDay) · {{ strtoupper($freeDayLabel) }}@endif</span>
+                        <strong>Rencana terkirim, {{ $daySubmission->submitted_at?->format('H.i') ?: '-' }}</strong>
+                    </div>
+                    <p class="sales-receipt-inline-summary">{{ $validNormalAgendas->count() }} kegiatan, total {{ $formatHours($receiptSummary['normal_minutes']) }}</p>
+                    <ol class="sales-receipt-inline-list">
+                        @foreach($validNormalAgendas as $submittedAgenda)
+                            <li><span>{{ $submittedAgenda->start_time && $submittedAgenda->end_time ? str_replace(':', '.', substr((string) $submittedAgenda->start_time, 0, 5)).'–'.str_replace(':', '.', substr((string) $submittedAgenda->end_time, 0, 5)) : 'Fleksibel' }}</span><strong>{{ $submittedAgenda->title }}</strong><span>{{ $formatHours((int) $submittedAgenda->duration_minutes) }}</span></li>
+                        @endforeach
+                    </ol>
                 </div>
-                 <h3 class="sales-submitted-title">Rencana terkirim, {{ $daySubmission->submitted_at?->format('H.i') ?: '-' }}</h3>
-                 <div class="sales-submitted-meter"><strong>{{ $isFreeDay ? ucfirst($freeDayLabel).' · '.$formatHours($receiptSummary['normal_minutes']) : $formatHours($receiptSummary['normal_minutes']).' / '.$formatHours($receiptSummary['target_minutes']) }}</strong><span>{{ $isFreeDay ? 'Tersimpan langsung' : 'Terkirim ke Koordinator' }}</span>@if(! $isFreeDay && $receiptSummary['remaining_minutes'] > 0)<b>Rencana kurang {{ $formatHours($receiptSummary['remaining_minutes']) }}</b>@else<b>Target tercapai</b>@endif @if($isFreeDay)<b class="sales-weekend-inline-stamp">{{ strtoupper($freeDayLabel) }}</b>@endif</div>
-                <p class="sales-submitted-note">{{ $isFreeDay ? ucfirst($freeDayLabel).' bebas jam dan menit.' : 'Agenda hari ini dapat dikoreksi dengan alasan minimal 10 karakter. Perubahan tercatat dalam riwayat.' }}</p>
-                @if($receiptSummary['target_minutes'])<div class="sales-submitted-meter-track"><span style="width:100%"></span></div>@endif
-                <div class="sales-submitted-count">{{ $receiptSummary['completed_count'] }} dari {{ $receiptSummary['agenda_count'] }} kegiatan selesai</div>
+                <h4 class="sales-submitted-list-title">Kegiatan hari ini</h4>
                 <ol class="sales-submitted-list">
                     @php $breakRendered = false; @endphp
                     @foreach($agendas as $agenda)
@@ -186,7 +194,7 @@
             @endif
             @if(! $isFreeDay && ! $daySubmission && $receiptSummary['target_minutes'] > 0 && $receiptSummary['normal_minutes'] >= $receiptSummary['target_minutes'] && $validNormalAgendas->isNotEmpty())
                 <div class="sales-receipt-paper sales-receipt-inline-paper" data-sales-inline-receipt>
-                    <div class="sales-receipt-paper-heading"><strong>Rencana hari ini</strong><span>{{ $agendaDate->locale('id')->translatedFormat('l, d M Y') }}</span></div>
+                    <div class="sales-receipt-paper-heading"><span class="sales-receipt-paper-date">{{ $agendaDate->locale('id')->translatedFormat('l, d M Y') }}</span><strong>Rencana hari ini</strong></div>
                     <p class="sales-receipt-inline-summary">{{ $validNormalAgendas->count() }} kegiatan, total {{ $formatHours($receiptSummary['normal_minutes']) }}</p>
                     <ol class="sales-receipt-inline-list">
                         @foreach($validNormalAgendas as $inlineAgenda)

@@ -39,6 +39,19 @@ test('cap terkirim disisipkan di halaman lama saat submit dan dug tepat saat cap
     assert.match(appStyles, /cubic-bezier\(\.2,\.8,\.3,1\)/);
 });
 
+test('wp224 uat: journey satu kolom, bar bawah hitam, struk berborder dan bergerigi svg', () => {
+    assert.match(appStyles, /\.sales-lead-journey-timeline li \{[^}]*grid-template-columns: 16px minmax\(0, 1fr\) auto/s);
+    assert.match(appStyles, /\.sales-lead-detail-contact-actions \{[^}]*grid-template-columns: minmax\(0, 1fr\) 120px/s);
+    assert.match(appStyles, /\.sales-receipt-bottom-bar \{ background: #111/s);
+    assert.match(appStyles, /\.sales-receipt-bottom-bar \.sales-receipt-submit-help \{ color: #fff/s);
+    assert.match(appStyles, /\.sales-receipt-inline-paper \{[^}]*border: 2px solid #111/s);
+    assert.match(appStyles, /\.sales-receipt-inline-paper::after \{[^}]*data:image\/svg\+xml/s);
+    assert.match(appStyles, /\.sales-receipt-heading--stamped \{ padding-right: 170px;/s);
+    assert.match(appStyles, /\.sales-lead-stage-sheet-heading h3 \{ font: 900 18px/s);
+    assert.match(appStyles, /\.sales-lead-stage-submit \{ background: #111/s);
+    assert.match(appStyles, /\.sales-receipt-inline-paper \{[^}]*clip-path: none/s);
+});
+
 test('selektor tombol WA lebih spesifik dari aturan putih kartu mobile', () => {
     assert.match(appStyles, /body\.sales-personal-page \.sales-lead-mobile-card \.sales-lead-mobile-card-actions a\.sales-lead-card-wa \{[^}]*background: #1e7b45/s);
     assert.match(appStyles, /body\.sales-personal-page \.sales-lead-mobile-card \.sales-lead-mobile-card-actions a\.sales-lead-card-wa\.is-outline \{[^}]*background: #fff/s);

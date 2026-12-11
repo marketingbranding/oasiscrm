@@ -283,8 +283,8 @@ class SalesAgendaWorkspaceInteractionMarkupTest extends TestCase
         $draft->assertOk()
             ->assertSee('data-agenda-edit', false)
             ->assertSee('Ubah', false)
-            ->assertSee('data-agenda-delete data-agenda-id', false)
-            ->assertSee('Hapus', false)
+            ->assertSee('sales-agenda-sheet-delete', false)
+            ->assertSee('Hapus agenda', false)
             ->assertSee('sales-agenda-delete-confirm', false)
             ->assertSee((string) $agenda->id, false);
 
@@ -301,10 +301,9 @@ class SalesAgendaWorkspaceInteractionMarkupTest extends TestCase
         $submitted->assertOk()
             ->assertSee('data-agenda-edit', false)
             ->assertDontSee('data-agenda-delete data-agenda-id', false)
-            ->assertSee('Terkirim ke Koordinator');
+            ->assertSee('Rencana terkirim,');
 
-        $this->assertSame(1, substr_count($submitted->getContent(), 'Rencana kurang'));
-        $this->assertStringContainsString('Rencana kurang', $submitted->getContent());
+        $this->assertSame(0, substr_count($submitted->getContent(), 'Rencana kurang'));
     }
 
     public function test_br219_draft_actions_cover_today_yesterday_all_activities_and_detail_edit_link(): void

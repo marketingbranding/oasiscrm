@@ -330,6 +330,7 @@ class SalesFeeReportTest extends TestCase
             ->assertHeader('content-type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
             ->assertDownload('laporan-aktivitas-sales-2026-08-01-sampai-2026-08-31.xlsx');
         $sheet = IOFactory::load($response->baseResponse->getFile()->getPathname())->getActiveSheet();
+        $this->assertSame('LAPORAN AKTIVITAS SALES', $sheet->getTitle());
         $rows = $sheet->toArray(null, true, true, true);
 
         $this->assertSame(['Sales', 'Koordinator', 'Proyek', 'Total Agenda', 'Agenda Selesai', 'Total Lead'], array_values($rows[1]));
@@ -476,6 +477,18 @@ class SalesFeeReportTest extends TestCase
     {
         $title = 'Laporan Aktivitas Sales menampilkan jam agenda';
         $migration = require database_path('migrations/2026_11_02_095914_add_sales_fee_report_print_hours_changelog.php');
+
+        $migration->up();
+        $migration->up();
+
+        $this->assertSame(1, DB::table('changelogs')->whereNull('version')->where('title', $title)->count());
+        $this->actingAs($this->actor)->get(route('changelogs.index'))->assertOk()->assertSeeText($title);
+    }
+
+    public function test_wp221_changelog_is_idempotent_and_visible(): void
+    {
+        $title = 'Laporan Aktivitas Sales';
+        $migration = require database_path('migrations/2026_12_11_170000_add_wp221_sales_activity_report_changelog.php');
 
         $migration->up();
         $migration->up();

@@ -170,7 +170,7 @@ class SalesFeeReportService
         ));
         $defaultBranchId = Branch::query()
             ->whereIn('id', $branchIds)
-            ->whereHas('users', fn ($query) => $query->where('is_active', true)->whereHas('role', fn ($role) => $role->where('slug', 'sales')->where('is_active', true)))
+            ->whereHas('primaryUsers', fn ($query) => $query->where('is_active', true)->whereHas('role', fn ($role) => $role->where('slug', 'sales')->where('is_active', true)))
             ->orderBy('name')
             ->value('id');
         $branchId = $actor->isSuperadmin()

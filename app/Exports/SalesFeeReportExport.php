@@ -22,7 +22,7 @@ class SalesFeeReportExport
     {
         $spreadsheet = new Spreadsheet;
         $sheet = $spreadsheet->getActiveSheet();
-        $sheet->setTitle('LAPORAN FEE SALES');
+        $sheet->setTitle('LAPORAN AKTIVITAS SALES');
         self::writeHeaderRow($sheet, self::HEADERS);
 
         foreach ($rows->values() as $index => $row) {

@@ -5,6 +5,9 @@
 
 @section('content')
 @php
+    $leadPhone = preg_replace('/\D+/', '', (string) $lead->phone) ?: '';
+    $leadWaPhone = str_starts_with($leadPhone, '0') ? '62'.substr($leadPhone, 1) : $leadPhone;
+    $canEditLead = Auth::user()->can('update', $lead);
     $latestVisit = $lead->siteVisits->first();
     $canRecord = Auth::user()->can('recordSiteVisit', $lead);
     $canComplete = Auth::user()->isSales() && (int) $lead->sales_user_id === (int) Auth::id() && Auth::user()->hasPermission('sales_pocketbook.manage_own');
@@ -72,6 +75,12 @@
         <x-crm.status-badge :variant="$statusVariant">{{ $stageV3 ? $lead->stageV3Label() : $lead->current_status->label() }}</x-crm.status-badge>
         @if($lead->completed_at)<span class="sales-lead-detail-independent-status">Selesai</span>@endif
         @if($lead->current_status === \App\Enums\SalesLeadStatus::Freelance)<span class="sales-lead-detail-independent-status">Freelance</span>@endif
+        @if($leadPhone || Auth::user()->can('update', $lead))
+            <div class="sales-lead-detail-contact-actions">
+                @if($leadPhone)<a class="crm-button crm-button--primary crm-button--md" data-accent="sales" href="tel:{{ $leadPhone }}">Telepon</a><a class="crm-button crm-button--secondary crm-button--md" href="https://wa.me/{{ $leadWaPhone }}">WA</a>@endif
+                @if(Auth::user()->can('update', $lead))<a class="crm-button crm-button--text crm-button--sm" href="{{ route('sales-leads.edit', $lead) }}">Edit lead</a>@endif
+            </div>
+        @endif
     </header>
 
     <section class="sales-lead-detail-progress" aria-label="Progres lead" data-current-step="{{ $currentStep }}">
@@ -90,7 +99,7 @@
                         @endphp
                         @if($stage !== 'gugur' && ! $isTerminal)
                             <button type="button" class="stage-button {{ array_search($currentStage, \App\Models\SalesLead::STAGE_V3_ORDER, true) >= array_search($stage, \App\Models\SalesLead::STAGE_V3_ORDER, true) ? 'done' : '' }} {{ $isCurrent ? 'is-current' : '' }}" data-url="{{ route('sales-leads.stage.update', $lead) }}" data-stage="{{ $stage }}" data-label="{{ $label }}" data-correction="{{ $isCorrection ? '1' : '0' }}" @click="stage($event)" aria-label="{{ $isCurrent ? 'Tahap saat ini '.$label : ($isCorrection ? 'Koreksi Data ke '.$label : 'Catat tahap '.$label) }}">
-                                <span>{{ $isCurrent ? 'Saat ini' : ($isCorrection ? 'Koreksi Data' : 'Catat') }}</span><strong>{{ $label }}</strong>
+                                <span>{{ $isCurrent ? 'Saat ini' : ($isCorrection ? 'Koreksi' : 'Catat') }}</span><strong>{{ $label }}</strong>
                             </button>
                         @else
                             <span class="sales-lead-stage-placeholder {{ $isCurrent ? 'is-current' : '' }}" aria-label="{{ $label }}{{ $isCurrent ? ', saat ini' : '' }}"><span>{{ $isCurrent ? 'Saat ini' : 'Tahap' }}</span><strong>{{ $label }}</strong></span>
@@ -121,7 +130,6 @@
                     </div>
                 </div>
             </div>
-            <div class="sales-lead-detail-progress-steps">@foreach(array_slice(\App\Models\SalesLead::STAGE_V3_ORDER, 0, 5) as $stage)<span>{{ \App\Models\SalesLead::STAGE_V3_LABELS[$stage] }}</span>@endforeach</div>
             @else
                 <ol>
                     @foreach(['Lead Baru', 'Dihubungi', 'Tatap Muka', 'Survey', 'UTJ'] as $index => $stepLabel)
@@ -179,7 +187,7 @@
         @if($lead->completed_at)
             <span class="sales-lead-detail-completed">Lead selesai</span>
         @elseif($canComplete)
-            <form method="POST" action="{{ route('sales-leads.complete', $lead) }}">@csrf @method('PATCH')<input type="hidden" name="expected_updated_at" value="{{ app(\App\Services\OptimisticLockService::class)->token($lead) }}"><x-crm.button type="submit" variant="secondary">Tandai selesai</x-crm.button></form>
+            <form method="POST" action="{{ route('sales-leads.complete', $lead) }}" class="sales-lead-complete-form">@csrf @method('PATCH')<input type="hidden" name="expected_updated_at" value="{{ app(\App\Services\OptimisticLockService::class)->token($lead) }}"><x-crm.button type="submit" variant="secondary" size="sm" class="sales-lead-complete-action">Tandai selesai</x-crm.button></form>
         @endif
         @if(Auth::user()->isSuperadmin())
             <form method="POST" action="{{ route('sales-leads.destroy', $lead) }}" onsubmit="return confirm('Hapus lead ini? Lead tidak akan lagi muncul di data operasional.')">@csrf @method('DELETE')<x-crm.button type="submit" variant="danger">Hapus Lead</x-crm.button></form>
@@ -247,7 +255,21 @@
     <div class="sales-lead-detail-desktop">
         <nav aria-label="Breadcrumb" class="mb-4 text-sm font-bold"><a href="{{ route('sales-agendas.index', ['tab' => 'leads']) }}" class="text-[#0000ee] underline">Lead Saya</a><span aria-hidden="true"> / </span><span>Detail Lead</span></nav>
         <x-crm.page-header variant="canonical" class="sales-pocketbook-detail-hero" eyebrow="Buku Saku Sales" :title="$lead->customer_name" description="Detail lead, progres status, dan hasil aktivitas.">
-            <x-slot:actions><div class="flex flex-wrap items-center gap-2"><x-crm.status-badge :variant="$lead->completed_at ? 'success' : $statusVariant">{{ $lead->completed_at ? 'Selesai' : ($stageV3 ? $lead->stageV3Label() : $lead->current_status->label()) }}</x-crm.status-badge>@if(Auth::user()->isSuperadmin())<form method="POST" action="{{ route('sales-leads.destroy', $lead) }}" onsubmit="return confirm('Hapus lead ini? Lead tidak akan lagi muncul di data operasional.')">@csrf @method('DELETE')<x-crm.button type="submit" variant="danger">Hapus Lead</x-crm.button></form>@endif</div></x-slot:actions>
+            <x-slot:actions>
+                <div class="flex flex-wrap items-center gap-2">
+                    @if($leadPhone)
+                        <a class="crm-button crm-button--primary crm-button--sm" data-accent="sales" href="tel:{{ $leadPhone }}">Telepon</a>
+                        <a class="crm-button crm-button--secondary crm-button--sm" href="https://wa.me/{{ $leadWaPhone }}">WA</a>
+                    @endif
+                    @if($canEditLead)
+                        <a class="crm-button crm-button--secondary crm-button--sm" href="{{ route('sales-leads.edit', $lead) }}">Edit lead</a>
+                    @endif
+                    <x-crm.status-badge :variant="$lead->completed_at ? 'success' : $statusVariant">{{ $lead->completed_at ? 'Selesai' : ($stageV3 ? $lead->stageV3Label() : $lead->current_status->label()) }}</x-crm.status-badge>
+                    @if(Auth::user()->isSuperadmin())
+                        <form method="POST" action="{{ route('sales-leads.destroy', $lead) }}" onsubmit="return confirm('Hapus lead ini? Lead tidak akan lagi muncul di data operasional.')">@csrf @method('DELETE')<x-crm.button type="submit" variant="danger">Hapus Lead</x-crm.button></form>
+                    @endif
+                </div>
+            </x-slot:actions>
         </x-crm.page-header>
         <x-crm.section id="desktop-informasi-lead" title="Informasi Lead" class="sales-pocketbook-screen-section">
             <dl class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -279,7 +301,7 @@
             @if($lead->completed_at)
                 <p class="mt-4 sales-lead-completed-note">Lead ditandai selesai pada {{ $lead->completed_at->format('d/m/Y H:i') }}.</p>
             @elseif($canComplete)
-                <form method="POST" action="{{ route('sales-leads.complete', $lead) }}" class="mt-4">@csrf @method('PATCH')<input type="hidden" name="expected_updated_at" value="{{ app(\App\Services\OptimisticLockService::class)->token($lead) }}"><x-crm.button type="submit" variant="primary" accent="sales">Tandai selesai</x-crm.button></form>
+                <form method="POST" action="{{ route('sales-leads.complete', $lead) }}" class="mt-4">@csrf @method('PATCH')<input type="hidden" name="expected_updated_at" value="{{ app(\App\Services\OptimisticLockService::class)->token($lead) }}"><x-crm.button type="submit" variant="secondary" size="sm">Tandai selesai</x-crm.button></form>
             @endif
         </x-crm.section>
         @if($lead->shouldShowSiteVisitResults())

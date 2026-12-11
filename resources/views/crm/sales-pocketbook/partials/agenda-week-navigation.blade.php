@@ -35,11 +35,13 @@
                 @endphp
                 <li class="sales-week-navigation-day-item" role="listitem">
                     @if($isToday)<span id="sales-week-day-today-{{ $day['date']->toDateString() }}" class="sr-only">Hari ini</span>@endif
-                    <a href="{{ route('sales-agendas.index', ['tab' => 'agenda', 'work_date' => $day['date']->toDateString()]) }}" @class(['sales-week-navigation-day', 'is-active' => $isSelected, 'is-weekend' => $isWeekend]) data-week-day="{{ $day['date']->toDateString() }}" data-week-day-state="{{ ! $day['has_plan'] ? 'empty' : ($day['has_incomplete_agenda'] ? 'attention' : 'ready') }}" data-week-day-today="{{ $isToday ? 'true' : 'false' }}" data-week-day-weekend="{{ $isWeekend ? 'true' : 'false' }}" aria-label="{{ $dayAriaLabel }}" @if($isToday) aria-describedby="sales-week-day-today-{{ $day['date']->toDateString() }}" @endif @if($isSelected) aria-current="date" @endif>
+                    <a href="{{ route('sales-agendas.index', ['tab' => 'agenda', 'work_date' => $day['date']->toDateString()]) }}" @class(['sales-week-navigation-day', 'is-active' => $isSelected, 'is-weekend' => $isWeekend, 'is-submitted' => $day['is_submitted'] ?? false]) data-week-day="{{ $day['date']->toDateString() }}" data-week-day-state="{{ ! $day['has_plan'] ? 'empty' : ($day['has_incomplete_agenda'] ? 'attention' : 'ready') }}" data-week-day-today="{{ $isToday ? 'true' : 'false' }}" data-week-day-weekend="{{ $isWeekend ? 'true' : 'false' }}" data-week-day-submitted="{{ ($day['is_submitted'] ?? false) ? 'true' : 'false' }}" aria-label="{{ $dayAriaLabel }}" @if($isToday) aria-describedby="sales-week-day-today-{{ $day['date']->toDateString() }}" @endif @if($isSelected) aria-current="date" @endif>
                     <span class="sales-week-navigation-day-name">{{ $day['day_label'] }}</span>
                     <strong>{{ $day['date_label'] }}</strong>
                     <span class="sales-week-navigation-day-status" aria-hidden="true">
-                        @if(! $day['has_plan'])
+                        @if($day['is_submitted'] ?? false)
+                            <span class="sales-week-navigation-submitted-mark">✓</span>
+                        @elseif(! $day['has_plan'])
                             <span class="sales-week-navigation-empty-mark"></span>
                         @endif
                         @if($day['has_incomplete_agenda'])
@@ -50,5 +52,11 @@
                 </li>
             @endforeach
         </ul>
+        @if(($submittedWeekdayStreak ?? 0) >= 2)
+            <p class="sales-week-streak" role="status">Rencana terkirim {{ $submittedWeekdayStreak }} hari berturut-turut</p>
+        @endif
+        @if(isset($weeklySummary) && $weeklySummary)
+            <p class="sales-week-summary" role="status">Minggu ini: {{ $weeklySummary['submitted_days'] }} hari rencana terkirim · {{ \App\Support\SalesAgendaDurationFormatter::format((int) $weeklySummary['activity_minutes']) }} kegiatan · {{ $weeklySummary['contacted_leads'] }} lead dihubungi</p>
+        @endif
     </nav>
 @endif

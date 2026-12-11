@@ -77,7 +77,9 @@ class SalesAgendaController extends Controller
             ? 'agenda'
             : ($request->query('tab') === 'leads' ? 'leads' : 'agenda');
         $leadFilterRules = [
-            'lead_period' => ['nullable', Rule::in(['all', 'this_week', 'last_week', 'this_month', 'custom'])],
+            'lead_period' => ['nullable', Rule::in(['all', 'today', 'this_week', 'last_week', 'this_month', 'custom'])],
+            'lead_stage' => ['nullable', Rule::in(['lead_baru', 'dihubungi', 'tatap_muka', 'survey', 'utj'])],
+            'needs_attention' => ['nullable', 'boolean'],
             'lead_date_from' => ['nullable', 'date_format:Y-m-d', 'required_if:lead_period,custom'],
             'lead_date_to' => ['nullable', 'date_format:Y-m-d', 'required_if:lead_period,custom', 'after_or_equal:lead_date_from'],
         ];
@@ -219,6 +221,8 @@ class SalesAgendaController extends Controller
         });
         $leadStatus = $request->query('lead_status', 'open');
         $leadPeriod = $request->query('lead_period', 'all');
+        $leadStageFilter = $request->query('lead_stage');
+        $needsAttentionFilter = $request->boolean('needs_attention');
         [$leadDateFrom, $leadDateTo] = $this->leadDateRange($leadPeriod, $request);
         $leadQuery = $this->leadAttention->decorate(SalesLead::query()
             ->visibleTo($request->user())
@@ -226,12 +230,21 @@ class SalesAgendaController extends Controller
             ->where('sales_user_id', $request->user()->id)
             ->when($leadDateFrom, fn (Builder $query) => $query->whereDate('lead_date', '>=', $leadDateFrom))
             ->when($leadDateTo, fn (Builder $query) => $query->whereDate('lead_date', '<=', $leadDateTo)));
+        if (filled($leadStageFilter)) {
+            $this->applyLeadStageFilter($leadQuery, $leadStageFilter);
+        }
         $this->leadSearch->apply($leadQuery, $request->query('q'));
         $leadQuery->with(['branch:id,name', 'project:id,project_name', 'stageHistories:id,sales_lead_id,to_stage,changed_at']);
         $openLeadCount = (clone $leadQuery)->whereNull('completed_at')->count();
         $completedLeadCount = (clone $leadQuery)->whereNotNull('completed_at')->count();
-        $needsAttentionLeadCount = $this->leadAttention->whereNeedsAttention(clone $leadQuery)->count();
+        $needsAttentionQuery = $this->leadAttention->whereNeedsAttention(clone $leadQuery);
+        $this->applyLeadStageFilter($needsAttentionQuery, ['tatap_muka', 'survey']);
+        $needsAttentionLeadCount = $needsAttentionQuery->count();
         $leads = $leadQuery
+            ->when($needsAttentionFilter, function (Builder $query): void {
+                $this->leadAttention->whereNeedsAttention($query);
+                $this->applyLeadStageFilter($query, ['tatap_muka', 'survey']);
+            })
             ->when($leadStatus === 'completed', fn ($query) => $query->whereNotNull('completed_at'), fn ($query) => $query->whereNull('completed_at'))
             ->latest('lead_date')
             ->latest('id')
@@ -269,8 +282,23 @@ class SalesAgendaController extends Controller
         $submissionAttention = $this->submissionAttention->summaryFor($request->user(), CarbonImmutable::now(config('app.timezone')));
 
         $leadPeriodLabel = $this->leadPeriodLabel($leadPeriod, $leadDateFrom, $leadDateTo);
+        $submittedWeekdayStreak = $this->submittedWeekdayStreak($request->user()->id);
+        $weeklySummary = $agendaWeek ? [
+            'submitted_days' => collect($agendaWeek['days'])->where('is_submitted', true)->count(),
+            'activity_minutes' => (clone $agendaBaseQuery)
+                ->whereBetween('scheduled_date', [$agendaWeek['start']->toDateString(), $agendaWeek['end']->toDateString()])
+                ->whereNotIn('status', ['cancelled', 'rescheduled'])
+                ->sum('duration_minutes'),
+            'contacted_leads' => SalesLead::query()
+                ->visibleTo($request->user())
+                ->activeForLeadViews()
+                ->where('sales_user_id', $request->user()->id)
+                ->whereDate('contacted_at', '>=', $agendaWeek['start']->toDateString())
+                ->whereDate('contacted_at', '<=', $agendaWeek['end']->toDateString())
+                ->count(),
+        ] : null;
 
-        return view('crm.sales-pocketbook.sales-agenda', compact('project', 'agendas', 'allAgendas', 'agendaView', 'incompleteAgendaCount', 'agendaGroups', 'leads', 'followUpLeads', 'leadStatus', 'leadPeriod', 'leadDateFrom', 'leadDateTo', 'leadPeriodLabel', 'openLeadCount', 'completedLeadCount', 'needsAttentionLeadCount', 'tab', 'projects', 'defaultProjectId', 'cascadeProjects', 'leadOptionsEndpoint', 'leadDate', 'promos', 'dailyReminder', 'canExport', 'agendaDate', 'agendaWeek', 'receiptSummary', 'daySubmission', 'submittedRemainingMinutes', 'incompletePreviousAgendas', 'yesterdayAgendas', 'showSalesTour', 'resumeReceipt', 'submissionAttention', 'submissionDates', 'editAgendaId', 'draftAgendas'));
+        return view('crm.sales-pocketbook.sales-agenda', compact('project', 'agendas', 'allAgendas', 'agendaView', 'incompleteAgendaCount', 'agendaGroups', 'leads', 'followUpLeads', 'leadStatus', 'leadPeriod', 'leadDateFrom', 'leadDateTo', 'leadPeriodLabel', 'openLeadCount', 'completedLeadCount', 'needsAttentionLeadCount', 'leadStageFilter', 'needsAttentionFilter', 'tab', 'projects', 'defaultProjectId', 'cascadeProjects', 'leadOptionsEndpoint', 'leadDate', 'promos', 'dailyReminder', 'canExport', 'agendaDate', 'agendaWeek', 'receiptSummary', 'daySubmission', 'submittedRemainingMinutes', 'incompletePreviousAgendas', 'yesterdayAgendas', 'showSalesTour', 'resumeReceipt', 'submissionAttention', 'submissionDates', 'editAgendaId', 'draftAgendas', 'submittedWeekdayStreak', 'weeklySummary'));
     }
 
     /**
@@ -281,6 +309,7 @@ class SalesAgendaController extends Controller
         $today = CarbonImmutable::today(config('app.timezone'));
 
         return match ($period) {
+            'today' => [$today->toDateString(), $today->toDateString()],
             'this_week' => [$today->startOfWeek(CarbonImmutable::MONDAY)->toDateString(), $today->endOfWeek(CarbonImmutable::SUNDAY)->toDateString()],
             'last_week' => [$today->subWeek()->startOfWeek(CarbonImmutable::MONDAY)->toDateString(), $today->subWeek()->endOfWeek(CarbonImmutable::SUNDAY)->toDateString()],
             'this_month' => [$today->startOfMonth()->toDateString(), $today->endOfMonth()->toDateString()],
@@ -292,12 +321,71 @@ class SalesAgendaController extends Controller
     private function leadPeriodLabel(string $period, ?string $from, ?string $to): string
     {
         return match ($period) {
+            'today' => 'Hari ini',
             'this_week' => 'Minggu ini',
             'last_week' => 'Minggu lalu',
             'this_month' => 'Bulan ini',
             'custom' => $from.' – '.$to,
             default => 'Semua',
         };
+    }
+
+    private function applyLeadStageFilter(Builder $query, string|array $stages): void
+    {
+        $utjStatuses = ['utj', 'slik_check', 'slik_rejected', 'akad'];
+        $legacy = function (Builder $q, string $stage) use ($utjStatuses): void {
+            match ($stage) {
+                'utj' => $q->where(fn (Builder $inner) => $inner->whereNotNull('utj_at')->orWhereIn('current_status', $utjStatuses)),
+                'survey' => $q->whereNotNull('surveyed_at')->whereNull('utj_at')->whereNotIn('current_status', $utjStatuses),
+                'tatap_muka' => $q->whereNotNull('met_at')->whereNull('surveyed_at')->whereNull('utj_at')->whereNotIn('current_status', $utjStatuses),
+                'dihubungi' => $q->whereNotNull('contacted_at')->whereNull('met_at')->whereNull('surveyed_at')->whereNull('utj_at')->whereNotIn('current_status', $utjStatuses),
+                default => $q->whereNull('contacted_at')->whereNull('met_at')->whereNull('surveyed_at')->whereNull('utj_at')->whereNotIn('current_status', $utjStatuses),
+            };
+        };
+
+        $query->where(function (Builder $q) use ($stages, $legacy): void {
+            foreach ((array) $stages as $stage) {
+                $q->orWhere(function (Builder $stageQuery) use ($stage, $legacy): void {
+                    $stageQuery->where('lead_stage', $stage)
+                        ->orWhere(function (Builder $inner) use ($stage, $legacy): void {
+                            $inner->where(fn (Builder $nullStage) => $nullStage->whereNull('lead_stage')->orWhere('lead_stage', ''));
+                            $legacy($inner, $stage);
+                        });
+                });
+            }
+        });
+    }
+
+    private function submittedWeekdayStreak(int $userId): int
+    {
+        $today = CarbonImmutable::today(config('app.timezone'));
+        $dates = SalesAgendaDaySubmission::query()
+            ->where('owner_user_id', $userId)
+            ->whereDate('scheduled_date', '<=', $today->toDateString())
+            ->whereDate('scheduled_date', '>=', $today->subDays(90)->toDateString())
+            ->pluck('scheduled_date')
+            ->map(fn ($date): string => CarbonImmutable::parse($date)->toDateString())
+            ->flip();
+
+        $cursor = $today;
+        while ($cursor->isWeekend()) {
+            $cursor = $cursor->subDay();
+        }
+        if (! $dates->has($cursor->toDateString())) {
+            do {
+                $cursor = $cursor->subDay();
+            } while ($cursor->isWeekend());
+        }
+
+        $streak = 0;
+        while ($dates->has($cursor->toDateString())) {
+            $streak++;
+            do {
+                $cursor = $cursor->subDay();
+            } while ($cursor->isWeekend());
+        }
+
+        return $streak;
     }
 
     private function normalizeLeadDate(mixed $value): string
@@ -540,7 +628,7 @@ class SalesAgendaController extends Controller
             ]);
         }
 
-        return $this->successRedirect($request, 'Agenda hari ini berhasil dikirim ke Koordinator.', $data['scheduled_date']);
+        return $this->successRedirect($request, 'Rencana terkirim ke koordinator.', $data['scheduled_date']);
     }
 
     public function update(CompleteSalesAgendaRequest $request, ContentItem $agenda)

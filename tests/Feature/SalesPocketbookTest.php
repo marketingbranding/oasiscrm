@@ -58,8 +58,9 @@ class SalesPocketbookTest extends TestCase
 
         $this->actingAs($sales)->get(route('sales-agendas.index', ['tab' => 'leads']))
             ->assertOk()
-            ->assertSee('Data konsumen')
-            ->assertSee('Sumber dan proses')
+            ->assertSee('Calon konsumen')
+            ->assertSee('Asal lead')
+            ->assertDontSee('Sumber dan proses')
             ->assertSee('Catatan')
             ->assertSee('sales-lead-mobile-list', false)
             ->assertSee('Tambah lead');
@@ -69,15 +70,16 @@ class SalesPocketbookTest extends TestCase
     {
         [$branch, $project, $sales] = $this->salesContext();
         $lead = $this->lead($sales, $project, 'Lead Data Belum Lengkap');
+        $lead->update(['current_status' => 'face_to_face', 'met_at' => '2026-07-10 10:00:00']);
         $content = $this->actingAs($sales)->get(route('sales-agendas.index', ['tab' => 'leads', 'needs_attention' => 1]))
             ->assertOk()
             ->getContent();
 
         $this->assertStringContainsString('Data belum lengkap', $content);
-        $this->assertStringContainsString('sales-lead-attention-badge">Perlu perhatian</span>', $content);
+        $this->assertStringContainsString('sales-lead-mobile-card-note is-attention">Belum ada tindak lanjut', $content);
         $this->assertStringContainsString('sales-lead-attention-badge">Data belum lengkap</span>', $content);
-        $this->assertStringContainsString('sales-lead-mobile-card-badges', $content);
-        $this->assertStringContainsString('sales-lead-mobile-card-header', $content);
+        $this->assertStringContainsString('sales-lead-mobile-card-top', $content);
+        $this->assertStringContainsString('sales-lead-mobile-card-attention', $content);
     }
 
     public function test_br10_lead_list_and_detail_use_same_v3_stage_label_when_flag_is_enabled(): void

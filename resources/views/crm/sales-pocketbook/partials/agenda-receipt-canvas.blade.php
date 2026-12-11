@@ -3,10 +3,10 @@
 @if($isReceiptPreview)
     <div x-show="receiptOpen" x-cloak x-ref="receiptPanel" x-transition:enter="sales-receipt-preview-transition" x-transition:enter-start="sales-receipt-preview-transition-start" x-transition:enter-end="sales-receipt-preview-transition-end" x-transition:leave="sales-receipt-preview-transition" x-transition:leave-start="sales-receipt-preview-transition-end" x-transition:leave-end="sales-receipt-preview-transition-start" id="sales-agenda-receipt-preview" data-agenda-receipt-preview class="sales-receipt-preview-backdrop" @click.self="closeReceipt()" @keydown="handleReceiptKeydown($event)" role="dialog" aria-modal="true" aria-labelledby="sales-receipt-preview-title">
 @endif
-        <div class="sales-receipt-canvas {{ $isReceiptPreview ? 'sales-receipt-canvas--preview' : '' }}" aria-label="Struk rencana agenda">
+        <div class="sales-receipt-canvas {{ $isReceiptPreview ? 'sales-receipt-canvas--preview' : '' }}" aria-label="Rencana agenda">
             @if($isReceiptPreview)
                 <div class="sales-receipt-preview-header">
-                    <span>Struk agenda</span>
+                    <span>Rencana agenda</span>
                  <button type="button" x-ref="receiptClose" @click="closeReceipt()" aria-label="Simpan Draft">Simpan Draft</button>
                 </div>
             @endif
@@ -19,7 +19,8 @@
                 </div>
             @endif
 
-            <div class="sales-receipt-paper rc {{ $isFreeDay ? 'is-weekend' : '' }}">
+            <div class="sales-receipt-paper rc {{ $isFreeDay ? 'is-weekend' : '' }} {{ ! $daySubmission && ! $isFreeDay && $receiptSummary['target_minutes'] > 0 && $receiptSummary['normal_minutes'] >= $receiptSummary['target_minutes'] ? 'is-target-stamp' : '' }}">
+                @if(! $daySubmission && ! $isFreeDay && $receiptSummary['target_minutes'] > 0 && $receiptSummary['normal_minutes'] >= $receiptSummary['target_minutes'])<span class="sales-receipt-stamp sales-receipt-stamp--target sales-receipt-stamp--draft" data-sales-stamp="target" aria-hidden="true">TARGET TERCAPAI</span>@endif
                 <div class="sales-receipt-paper-heading"><strong id="{{ $isReceiptPreview ? 'sales-receipt-preview-title' : 'agenda-receipt-title' }}">{{ $isToday ? 'RENCANA HARI INI' : ($isTomorrow ? 'RENCANA BESOK' : 'RENCANA '.$agendaDate->locale('id')->translatedFormat('d M Y')) }}</strong><span>{{ Auth::user()->name }} · {{ $agendaDate->locale('id')->translatedFormat('l, d M Y') }}</span>@if($isFreeDay)<b class="sales-weekend-stamp">{{ $isWeekend ? 'AKHIR PEKAN' : 'HARI LIBUR' }}</b>@elseif(! $daySubmission)<b class="sales-draft-stamp">DRAFT</b>@endif</div>
                 <ol class="sales-receipt-list">
                     @php($breakRendered = false)
@@ -67,10 +68,10 @@
                     <button type="button" class="sales-receipt-add-trigger" data-receipt-preview-add @click="openAgendaSheet($event)" aria-haspopup="dialog" aria-controls="sales-agenda-create-sheet"><span>+ Tambah kegiatan ke rencana</span></button>
                 </div>
                 @if(! $daySubmission && (($isFreeDay && $receiptSummary['agenda_count'] > 0) || (!$isFreeDay && $receiptSummary['normal_minutes'] >= $receiptSummary['target_minutes'])))
-                    <form method="POST" action="{{ route('sales-agendas.submit') }}" class="sales-receipt-submit-form" data-receipt-submit>
+                    <form method="POST" action="{{ route('sales-agendas.submit') }}" class="sales-receipt-submit-form" data-receipt-submit data-receipt-stamp-hours="{{ rtrim(rtrim(number_format($receiptSummary['normal_minutes'] / 60, 1, '.', ''), '0'), '.') }}">
                         @csrf
                         <input type="hidden" name="scheduled_date" value="{{ $agendaDate->toDateString() }}">
-                         <div class="sales-receipt-submit-help">{{ $isFreeDay ? ($isWeekend ? 'Akhir pekan bebas jam dan menit. Koordinator melihat tanda Akhir pekan.' : 'Hari libur bebas jam dan menit. Kegiatan tetap tersimpan untuk catatan.') : 'Minimal '.$receiptSummary['target_minutes'].' menit tercapai. Struk akan disobek dan terkirim ke atas.' }}</div>
+                         <div class="sales-receipt-submit-help">{{ $isFreeDay ? ($isWeekend ? 'Akhir pekan bebas jam dan menit. Koordinator melihat tanda Akhir pekan.' : 'Hari libur bebas jam dan menit. Kegiatan tetap tersimpan untuk catatan.') : 'Minimal '.$receiptSummary['target_minutes'].' menit tercapai. Rencana siap dikirim ke koordinator.' }}</div>
                         <button type="submit" class="crm-button crm-button--primary crm-button--lg" data-accent="sales">Sobek &amp; kirim ke Koordinator</button>
                     </form>
                 @elseif(! $daySubmission)

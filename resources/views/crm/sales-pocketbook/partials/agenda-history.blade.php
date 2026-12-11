@@ -25,6 +25,10 @@
             @foreach($allAgendas as $agenda)
                 @php
                     [$agendaStatusLabel, $agendaStatusVariant] = $agendaStatuses[$agenda->status] ?? [ucfirst(str_replace('_', ' ', $agenda->status)), 'neutral'];
+                    if ($agenda->status === 'planned' && $agenda->scheduled_date && $agenda->scheduled_date->toDateString() < today(config('app.timezone'))->toDateString()) {
+                        $agendaStatusLabel = 'Belum selesai';
+                        $agendaStatusVariant = 'warning';
+                    }
                     $submitted = $submissionDates[$agenda->scheduled_date?->toDateString()] ?? false;
                     $canEditDraft = app(\App\Services\SalesAgendaReceiptService::class)->canEditDraft(auth()->user(), $agenda, $submitted);
                     $canEditSubmitted = app(\App\Services\SalesAgendaReceiptService::class)->canEditSubmitted(auth()->user(), $agenda, $submitted);
@@ -44,7 +48,7 @@
                             <div class="sales-agenda-history-compact-status">
                                 <x-crm.status-badge :variant="$agendaStatusVariant">{{ $agendaStatusLabel }}</x-crm.status-badge>
                             </div>
-                            <div class="sales-agenda-history-actions"><a class="sales-agenda-history-detail" href="{{ route('sales-agendas.show', [$agenda, 'return_view' => 'all', 'return_work_date' => $agendaDate->toDateString()]) }}">Buka detail kegiatan</a>@if($canEditDraft || $canEditSubmitted)<button type="button" data-agenda-edit data-agenda-id="{{ $agenda->id }}" data-agenda-update-url="{{ route($canEditSubmitted ? 'sales-agendas.submitted-plan.update' : 'sales-agendas.plan.update', $agenda) }}" data-agenda-token="{{ app(\App\Services\OptimisticLockService::class)->token($agenda) }}" data-agenda-title="{{ $agenda->title }}" data-agenda-category="{{ $agenda->sales_activity_category }}" data-agenda-start="{{ substr((string) $agenda->start_time, 0, 5) }}" data-agenda-end="{{ substr((string) $agenda->end_time, 0, 5) }}" data-agenda-location="{{ $agenda->location }}" @click="openAgendaEdit($event)">Ubah</button>@endif</div>
+                            <div class="sales-agenda-history-actions"><a class="sales-agenda-history-detail" href="{{ route('sales-agendas.show', [$agenda, 'return_view' => 'all', 'return_work_date' => $agendaDate->toDateString()]) }}">Detail</a>@if($canEditDraft || $canEditSubmitted)<button type="button" class="sales-agenda-history-edit" data-agenda-edit data-agenda-id="{{ $agenda->id }}" data-agenda-update-url="{{ route($canEditSubmitted ? 'sales-agendas.submitted-plan.update' : 'sales-agendas.plan.update', $agenda) }}" data-agenda-token="{{ app(\App\Services\OptimisticLockService::class)->token($agenda) }}" data-agenda-title="{{ $agenda->title }}" data-agenda-category="{{ $agenda->sales_activity_category }}" data-agenda-start="{{ substr((string) $agenda->start_time, 0, 5) }}" data-agenda-end="{{ substr((string) $agenda->end_time, 0, 5) }}" data-agenda-location="{{ $agenda->location }}" @click="openAgendaEdit($event)">Ubah</button>@endif</div>
                         </div>
                     </div>
                 </article>

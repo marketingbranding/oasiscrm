@@ -10,8 +10,39 @@ export default function registerSalesDailyReminder(Alpine) {
         trigger: null,
         bodyLockOwner: 'sales-daily-reminder',
 
+        dismissedStorageKey() {
+            try {
+                const today = config.today || new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date());
+                return `sales-daily-reminder-dismissed:${today}`;
+            } catch (e) {
+                return null;
+            }
+        },
+
+        dismissedToday() {
+            try {
+                const key = this.dismissedStorageKey();
+                return Boolean(key && window.localStorage.getItem(key) === '1');
+            } catch (e) {
+                return false;
+            }
+        },
+
+        rememberDismissal() {
+            try {
+                const key = this.dismissedStorageKey();
+                if (key) window.localStorage.setItem(key, '1');
+            } catch (e) {
+                // Penyimpanan lokal tidak tersedia; pengingat dapat muncul lagi.
+            }
+        },
+
         init() {
             if (!this.open) return;
+            if (this.dismissedToday()) {
+                this.open = false;
+                return;
+            }
             this.trigger = document.activeElement === document.body
                 ? document.querySelector('a[href*="/buku-saku-sales"]')
                 : document.activeElement;
@@ -60,6 +91,7 @@ export default function registerSalesDailyReminder(Alpine) {
         async close() {
             if (this.actionPending) return;
             this.actionPending = true;
+            this.rememberDismissal();
             this.open = false;
             this.restoreBodyScroll();
             this.$nextTick(() => this.trigger?.focus?.({ preventScroll: true }));

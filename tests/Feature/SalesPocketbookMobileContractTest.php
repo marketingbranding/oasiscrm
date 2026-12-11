@@ -486,9 +486,11 @@ class SalesPocketbookMobileContractTest extends TestCase
             ->assertSee('Sumber Lead <span class="sales-required-mark"', false)
             ->assertSee('Kanal Masuk <span class="sales-required-mark"', false)
             ->assertSee('Aktivitas Lead <span class="sales-required-mark"', false)
-            ->assertSee('name="source" required', false)
+            ->assertSee('name="source"', false)
             ->assertSee('name="platform" required', false)
             ->assertSee('name="campaign_name" required', false);
+
+        $this->assertMatchesRegularExpression('/name="source"[^>]*required/', $this->actingAs($sales)->get(route('sales-agendas.index', ['tab' => 'leads']))->getContent());
     }
 
     public function test_primary_sales_can_create_a_lead_with_selected_date_and_server_controlled_project(): void
@@ -611,7 +613,7 @@ class SalesPocketbookMobileContractTest extends TestCase
         $openResponse
             ->assertOk()
             ->assertSee('crm-status-badge--pending', false)
-            ->assertSee('sales-lead-mobile-detail-action', false)
+            ->assertSee('sales-lead-mobile-card-top', false)
             ->assertSee('Lead Diskusi Mobile')
             ->assertSee('Diskusi')
             ->assertSee('Lead Akad Mobile')
@@ -626,7 +628,7 @@ class SalesPocketbookMobileContractTest extends TestCase
         $openHtml = $openResponse->getContent();
 
         $this->assertIsString($openHtml);
-        $this->assertMatchesRegularExpression('/<article[^>]*sales-lead-mobile-card[^>]*>.*?crm-status-badge crm-status-badge--neutral.*?Lead Akad Mobile.*?<\/article>/s', $openHtml);
+        $this->assertMatchesRegularExpression('/<article[^>]*sales-lead-mobile-card[^>]*>.*?Lead Akad Mobile.*?crm-status-badge crm-status-badge--neutral.*?<\/article>/s', $openHtml);
 
         $css = file_get_contents(resource_path('css/app.css'));
 
@@ -648,7 +650,8 @@ class SalesPocketbookMobileContractTest extends TestCase
             ->assertDontSee('type="hidden" name="lead_date"', false)
             ->assertDontSee('(opsional untuk input cepat)', false)
             ->assertSee('No. WhatsApp / Telepon')
-            ->assertSee('Sumber dan proses')
+            ->assertSee('Asal lead')
+            ->assertDontSee('Sumber dan proses')
             ->assertSee('Simpan')
             ->assertSee('Simpan &amp; Tambah Lagi', false)
             ->assertSee('class="sales-lead-entry-close"', false)
@@ -696,7 +699,7 @@ class SalesPocketbookMobileContractTest extends TestCase
         $this->followRedirects($response)->assertOk();
     }
 
-    public function test_mobile_lead_entry_reopens_optional_fields_when_their_validation_fails(): void
+    public function test_mobile_lead_entry_shows_fields_without_fold_when_validation_fails(): void
     {
         [, , $sales] = $this->salesContext();
 
@@ -716,7 +719,9 @@ class SalesPocketbookMobileContractTest extends TestCase
         $html = $this->followRedirects($response)->assertOk()->getContent();
 
         $this->assertIsString($html);
-        $this->assertMatchesRegularExpression('/class="sales-lead-form-group sales-lead-optional-fields"\s+open/', $html);
+        $this->assertStringNotContainsString('sales-lead-optional-fields', $html);
+        $this->assertStringContainsString('name="source"', $html);
+        $this->assertStringContainsString('Tambah lead', $html);
     }
 
     public function test_primary_sales_cannot_submit_a_lead_without_a_phone_number(): void
@@ -737,7 +742,8 @@ class SalesPocketbookMobileContractTest extends TestCase
         $html = $this->followRedirects($response)->assertOk()->getContent();
 
         $this->assertIsString($html);
-        $this->assertMatchesRegularExpression('/class="sales-lead-form-group sales-lead-optional-fields"\s+open/', $html);
+        $this->assertStringNotContainsString('sales-lead-optional-fields', $html);
+        $this->assertStringContainsString('name="phone"', $html);
     }
 
     public function test_primary_sales_can_complete_a_lead_without_changing_funnel_status_and_retry_is_idempotent(): void
@@ -1103,9 +1109,10 @@ class SalesPocketbookMobileContractTest extends TestCase
             'q' => 'Dewi',
         ]))->assertOk()->getContent();
 
-        $this->assertStringContainsString('Filter tanggal lead', $html);
+        $this->assertStringContainsString('Perlu tindak lanjut (', $html);
         $this->assertStringContainsString('Minggu ini', $html);
-        $this->assertStringContainsString('Pilih tanggal', $html);
+        $this->assertStringContainsString('Dari – Sampai', $html);
+        $this->assertStringContainsString('sales-lead-period-sheet', $html);
         $this->assertStringContainsString('name="lead_period"', $html);
         $this->assertStringContainsString('name="lead_date_from"', $html);
         $this->assertStringContainsString('name="lead_date_to"', $html);

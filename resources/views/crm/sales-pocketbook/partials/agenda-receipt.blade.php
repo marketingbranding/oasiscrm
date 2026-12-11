@@ -109,7 +109,10 @@
         @include('crm.sales-pocketbook.partials.agenda-weekend-list', ['freeDayLabel' => $freeDayLabel])
     @else
         @if($daySubmission)
-            <div class="sales-submitted-plan {{ $isFreeDay ? 'is-weekend' : '' }}" data-tour-target="work-summary">
+            <div class="sales-submitted-plan {{ $isFreeDay ? 'is-weekend' : '' }}" data-tour-target="work-summary" data-sales-submitted-plan>
+                <div class="sales-receipt-stamp-host" data-sales-receipt-stamp-host data-stamp-date="{{ $agendaDate->toDateString() }}" aria-hidden="true">
+                    <span class="sales-receipt-stamp" data-sales-stamp="terkirim">TERKIRIM {{ rtrim(rtrim(number_format($receiptSummary['normal_minutes'] / 60, 1, '.', ''), '0'), '.') }} JAM</span>
+                </div>
                  <div class="sales-submitted-meter"><strong>{{ $isFreeDay ? ucfirst($freeDayLabel).' · '.$formatHours($receiptSummary['normal_minutes']) : $formatHours($receiptSummary['normal_minutes']).' / '.$formatHours($receiptSummary['target_minutes']) }}</strong><span>{{ $isFreeDay ? 'Tersimpan langsung' : 'Terkirim ke Koordinator' }}</span>@if(! $isFreeDay && $receiptSummary['remaining_minutes'] > 0)<b>Rencana kurang {{ $formatHours($receiptSummary['remaining_minutes']) }}</b>@else<b>Target tercapai</b>@endif @if($isFreeDay)<b class="sales-weekend-inline-stamp">{{ strtoupper($freeDayLabel) }}</b>@endif</div>
                 <p class="sales-submitted-note">{{ $isFreeDay ? ucfirst($freeDayLabel).' bebas jam dan menit.' : 'Agenda hari ini dapat dikoreksi dengan alasan minimal 10 karakter. Perubahan tercatat dalam riwayat.' }}</p>
                 @if($receiptSummary['target_minutes'])<div class="sales-submitted-meter-track"><span style="width:100%"></span></div>@endif
@@ -174,12 +177,12 @@
                  <div class="sales-reference-empty" data-tour-target="agenda-row" role="status"><div class="sales-reference-empty-mark" aria-hidden="true">＋</div><strong>{{ $isFreeDay ? 'Belum ada rencana '.$freeDayLabel : 'Belum ada rencana hari ini' }}</strong><span>{{ $isFreeDay ? 'Tambahkan aktivitas bila ada rencana usaha ekstra.' : 'Atur jam kegiatan dan kirim rencana ke Koordinator.' }}</span><span class="sr-only">Belum ada agenda</span></div>
              @endif
             @if(! $isFreeDay && $incompletePreviousAgendas->isNotEmpty() && $isToday)
-                <div class="sales-receipt-warning" role="status"><strong>{{ $incompletePreviousAgendas->count() }} rencana kemarin belum lengkap</strong><span>{{ $incompletePreviousAgendas->count() }} kegiatan belum ada bukti foto · lengkapi sekarang</span></div>
+                <a class="sales-receipt-warning" role="status" href="{{ route('sales-agendas.index', ['tab' => 'agenda', 'view' => 'all', 'work_date' => $agendaDate->subDay()->toDateString()]) }}"><strong>{{ $incompletePreviousAgendas->count() }} rencana kemarin belum lengkap</strong><span>{{ $incompletePreviousAgendas->count() }} kegiatan belum ada bukti foto. Lengkapi sekarang</span></a>
             @endif
             @if($project)
                  <div id="agenda-input" class="sales-receipt-add-panel sales-reference-bottom-action" data-tour-target="add-plan-action">
                      @if(! $isFreeDay && ! $daySubmission && $receiptSummary['normal_minutes'] >= $receiptSummary['target_minutes'])
-                         <form method="POST" action="{{ route('sales-agendas.submit') }}" class="sales-receipt-submit-form sales-receipt-submit-form--workspace" data-receipt-submit>
+                         <form method="POST" action="{{ route('sales-agendas.submit') }}" class="sales-receipt-submit-form sales-receipt-submit-form--workspace" data-receipt-submit data-receipt-stamp-hours="{{ rtrim(rtrim(number_format($receiptSummary['normal_minutes'] / 60, 1, '.', ''), '0'), '.') }}">
                              @csrf
                              <input type="hidden" name="scheduled_date" value="{{ $agendaDate->toDateString() }}">
                              <div class="sales-receipt-submit-help">Target tercapai. Cek lagi agendamu, lalu kirim ke koordinator.</div>
@@ -204,7 +207,7 @@
                         <textarea id="sales-agenda-delete-reason" class="sales-input" name="reason" rows="3" minlength="10" :required="deleteRequiresReason"></textarea>
                     </x-crm.field>
                 </div>
-                <p class="mb-4 text-sm" x-text="deleteRequiresReason ? 'Batalkan agenda ' + deleteAgendaTitle + '?' : 'Hapus rencana ' + deleteAgendaTitle + ' dari struk?'"></p>
+                <p class="mb-4 text-sm" x-text="deleteRequiresReason ? 'Batalkan agenda ' + deleteAgendaTitle + '?' : 'Hapus rencana ' + deleteAgendaTitle + '?'"></p>
                 <div class="flex flex-wrap justify-end gap-2">
                     <button type="button" class="crm-button crm-button--secondary crm-button--md" :disabled="deletePending" @click="$dispatch('oasis:modal-close', { name: 'sales-agenda-delete-confirm' })">Batal</button>
                     <button type="submit" class="crm-button crm-button--danger crm-button--md" :disabled="deletePending" :aria-busy="deletePending" x-text="deletePending ? (deleteRequiresReason ? 'Membatalkan...' : 'Menghapus...') : (deleteRequiresReason ? 'Batalkan agenda' : 'Hapus rencana')"></button>

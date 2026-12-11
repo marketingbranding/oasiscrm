@@ -45,8 +45,9 @@ class SalesDailyReminderService
             ->where('reminder_key', self::KEY)
             ->whereDate('dismissed_for_date', $today)
             ->exists();
-        $needsReminder = $missingAgendaResultCount > 0
-            || (! $isFreeDay && ($todayLeadCount === 0 || $todayAgendaCount === 0));
+        $needsReminder = ($missingAgendaResultCount > 0
+            || (! $isFreeDay && ($todayLeadCount === 0 || $todayAgendaCount === 0)))
+            && ! ($todayLeadCount > 0 && $todayAgendaCount > 0);
 
         return [
             'shouldShow' => $needsReminder && ! $dismissed,

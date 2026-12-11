@@ -19,6 +19,11 @@ export default function registerSalesAgendaPaper() {
             event.preventDefault();
             receiptForm.dataset.submitting = 'true';
             receiptForm.closest('.sales-receipt-canvas')?.classList.add('is-tearing');
+            const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+            if (!reducedMotion) {
+                insertSubmittedStamp(receiptForm);
+                scheduleStampSound(0.28);
+            }
             playTearSound();
             const submit = () => HTMLFormElement.prototype.submit.call(receiptForm);
             if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
@@ -58,6 +63,70 @@ export default function registerSalesAgendaPaper() {
         window.setTimeout(submit, 850);
     });
 
+    function insertSubmittedStamp(form) {
+        try {
+            const paper = form.closest('.sales-receipt-canvas')?.querySelector('.sales-receipt-paper')
+                || document.querySelector('.sales-receipt-paper');
+            if (!paper || paper.querySelector('[data-sales-stamp="terkirim"]')) {
+                return;
+            }
+            const stamp = document.createElement('span');
+            stamp.className = 'sales-receipt-stamp sales-receipt-stamp--live is-stamping';
+            stamp.dataset.salesStamp = 'terkirim';
+            stamp.setAttribute('aria-hidden', 'true');
+            stamp.textContent = `TERKIRIM ${form.dataset.receiptStampHours || ''} JAM`;
+            paper.appendChild(stamp);
+            paper.classList.add('is-stamp-press');
+            window.setTimeout(() => paper.classList.remove('is-stamp-press'), 600);
+        } catch (_) {
+            // Cap langsung bersifat opsional; pengiriman tetap dilanjutkan.
+        }
+    }
+
+    function scheduleStampSound(delaySeconds = 0.28) {
+        try {
+            if (window.localStorage?.getItem(soundKey) === 'false') {
+                return;
+            }
+            const AudioCtor = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtor) {
+                return;
+            }
+            const context = new AudioCtor();
+            context.resume?.();
+            const startAt = context.currentTime + delaySeconds;
+            const oscillator = context.createOscillator();
+            const gain = context.createGain();
+            oscillator.type = 'triangle';
+            oscillator.frequency.setValueAtTime(220, startAt);
+            oscillator.frequency.exponentialRampToValueAtTime(90, startAt + 0.15);
+            gain.gain.setValueAtTime(0.6, startAt);
+            gain.gain.exponentialRampToValueAtTime(0.001, startAt + 0.15);
+            oscillator.connect(gain).connect(context.destination);
+            oscillator.start(startAt);
+            oscillator.stop(startAt + 0.15);
+
+            const noiseBuffer = context.createBuffer(1, Math.max(1, Math.floor(context.sampleRate * 0.06)), context.sampleRate);
+            const noiseData = noiseBuffer.getChannelData(0);
+            for (let index = 0; index < noiseData.length; index += 1) {
+                noiseData[index] = Math.random() * 2 - 1;
+            }
+            const noiseSource = context.createBufferSource();
+            noiseSource.buffer = noiseBuffer;
+            const noiseFilter = context.createBiquadFilter();
+            noiseFilter.type = 'lowpass';
+            noiseFilter.frequency.setValueAtTime(1200, startAt);
+            const noiseGain = context.createGain();
+            noiseGain.gain.setValueAtTime(0.5, startAt);
+            noiseGain.gain.exponentialRampToValueAtTime(0.001, startAt + 0.06);
+            noiseSource.connect(noiseFilter).connect(noiseGain).connect(context.destination);
+            noiseSource.start(startAt);
+            oscillator.addEventListener('ended', () => context.close(), { once: true });
+        } catch (_) {
+            // Bunyi cap gagal dimainkan; tidak ada tindakan lanjutan.
+        }
+    }
+
     function playTearSound() {
         if (window.localStorage?.getItem(soundKey) === 'false' || !window.AudioContext) {
             return;
@@ -72,7 +141,7 @@ export default function registerSalesAgendaPaper() {
         const source = context.createBufferSource();
         const gain = context.createGain();
         source.buffer = buffer;
-        gain.gain.value = 0.18;
+        gain.gain.value = 0.09;
         source.connect(gain).connect(context.destination);
         source.start();
         source.addEventListener('ended', () => context.close(), { once: true });

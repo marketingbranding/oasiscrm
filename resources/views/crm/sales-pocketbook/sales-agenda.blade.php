@@ -25,11 +25,26 @@
                     <h2 id="follow-up-leads-title">Perlu dihubungi</h2>
                     <p>Lead dengan hasil Cek Lokasi Follow-up.</p>
                 </header>
-                <div class="crm-table-scroll"><table class="crm-data-table"><thead><tr><th>Lead</th><th>Proyek</th><th>Hasil terakhir</th><th>Aksi</th></tr></thead><tbody>
+                <div class="crm-table-scroll hidden md:block"><table class="crm-data-table"><thead><tr><th>Lead</th><th>Proyek</th><th>Hasil terakhir</th><th>Aksi</th></tr></thead><tbody>
                     @foreach($followUpLeads as $followUpLead)
                         <tr><td>{{ $followUpLead->customer_name }}</td><td>{{ $followUpLead->project?->project_name ?: '-' }}</td><td>{{ $followUpLead->latestFollowUpSiteVisit?->visit_date?->format('d/m/Y') ?: '-' }}</td><td><x-crm.button variant="text" size="sm" :href="route('sales-leads.show', $followUpLead)">Lihat lead</x-crm.button></td></tr>
                     @endforeach
                 </tbody></table></div>
+                <div class="sales-followup-mobile-list md:hidden">
+                    @foreach($followUpLeads->take(3) as $followUpLead)
+                        @php($followUpPhone = preg_replace('/\D+/', '', (string) $followUpLead->phone) ?: '')
+                        @php($followUpWaPhone = str_starts_with($followUpPhone, '0') ? '62'.substr($followUpPhone, 1) : $followUpPhone)
+                        <article class="sales-followup-mobile-card">
+                            <div class="sales-followup-mobile-card-main">
+                                <strong>{{ $followUpLead->customer_name }}</strong>
+                                <span>{{ \App\Support\FeatureFlag::enabledForBranch('lead_stages_v3', $followUpLead->branch_id) ? $followUpLead->stageV3Label() : $followUpLead->current_status->label() }}</span>
+                                <small>Hasil terakhir {{ $followUpLead->latestFollowUpSiteVisit?->visit_date?->format('d/m/Y') ?: '-' }}</small>
+                            </div>
+                            @if($followUpPhone)<a class="sales-followup-mobile-wa" href="https://wa.me/{{ $followUpWaPhone }}">WhatsApp</a>@endif
+                        </article>
+                    @endforeach
+                    <a class="sales-followup-mobile-more" href="{{ route('sales-agendas.index', ['tab' => 'leads']) }}">Lihat semua di Lead Saya</a>
+                </div>
             </section>
         @endif
         @if(\App\Support\ThemeResolver::tintaEnabledFor(auth()->user()))

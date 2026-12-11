@@ -1,9 +1,9 @@
 @extends('layouts.crm')
 
-@section('title', 'Laporan Fee Sales')
+@section('title', 'Laporan Aktivitas Sales')
 
 @section('content')
-<x-crm.page-header variant="canonical" eyebrow="Laporan" title="Laporan Fee Sales" description="Rekap aktivitas Sales berdasarkan periode dan proyek." />
+<x-crm.page-header variant="canonical" eyebrow="Laporan" title="Laporan Aktivitas Sales" description="Rekap aktivitas Sales berdasarkan periode dan proyek." />
 
 @php($exportParameters = ['branch_id' => $branchId, 'date_from' => $dateFrom, 'date_to' => $dateTo, 'project_id' => $projectId, 'coordinator_id' => $coordinatorId, 'sales_user_id' => $salesUserId])
 
@@ -49,6 +49,9 @@
             </select>
         </x-crm.field>
         <x-slot:actions>
+            <x-crm.button variant="secondary" :href="route('sales-fee-reports.index', ['branch_id' => $branchId, 'period' => 'previous_week'])">Minggu lalu</x-crm.button>
+            <x-crm.button variant="secondary" :href="route('sales-fee-reports.index', ['branch_id' => $branchId, 'period' => 'current_week'])">Minggu ini</x-crm.button>
+            <x-crm.button variant="secondary" :href="route('sales-fee-reports.index', ['branch_id' => $branchId, 'period' => 'current_month'])">Bulan ini</x-crm.button>
             <x-crm.button variant="secondary" :href="route('sales-fee-reports.export', $exportParameters)">Export Excel</x-crm.button>
             <x-crm.button type="submit" variant="primary" accent="reports">Terapkan Filter</x-crm.button>
         </x-slot:actions>

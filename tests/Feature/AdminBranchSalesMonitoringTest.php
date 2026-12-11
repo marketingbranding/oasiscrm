@@ -216,7 +216,7 @@ class AdminBranchSalesMonitoringTest extends TestCase
         $this->admin->role->permissions()->detach(Permission::query()->where('slug', 'sales_pocketbook.export')->firstOrFail());
         $admin = $this->admin->fresh('role.permissions');
 
-        $this->actingAs($admin)->get($this->url())->assertOk()->assertDontSee('Laporan Fee Sales');
+        $this->actingAs($admin)->get($this->url())->assertOk()->assertDontSee('Laporan Aktivitas Sales');
         $this->actingAs($admin)->get(route('sales-fee-reports.index'))->assertForbidden();
     }
 
@@ -344,7 +344,7 @@ class AdminBranchSalesMonitoringTest extends TestCase
 
         $this->actingAs($this->admin)->get(route('sales-fee-reports.index', [
             'date_from' => '2026-08-01', 'date_to' => '2026-08-31',
-        ]))->assertOk()->assertSee('Laporan Fee Sales');
+        ]))->assertOk()->assertSee('Laporan Aktivitas Sales');
     }
 
     public function test_other_primary_roles_keep_existing_specialized_or_shared_dispatch(): void

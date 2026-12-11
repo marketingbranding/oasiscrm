@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Crm;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Http\FormRequest;
 
 class SalesFeeReportRequest extends FormRequest
@@ -18,9 +19,20 @@ class SalesFeeReportRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
+        $timezone = 'Asia/Jakarta';
+        $today = CarbonImmutable::now($timezone);
+        $previousWeek = $today->subWeek();
+
+        $period = $this->input('period');
+        [$dateFrom, $dateTo] = match ($period) {
+            'current_week' => [$today->startOfWeek(CarbonImmutable::MONDAY), $today->endOfWeek(CarbonImmutable::SUNDAY)],
+            'current_month' => [$today->startOfMonth(), $today->endOfMonth()],
+            default => [$previousWeek->startOfWeek(CarbonImmutable::MONDAY), $previousWeek->endOfWeek(CarbonImmutable::SUNDAY)],
+        };
+
         $this->merge([
-            'date_from' => $this->input('date_from', today()->startOfMonth()->toDateString()),
-            'date_to' => $this->input('date_to', today()->toDateString()),
+            'date_from' => $this->input('date_from', $dateFrom->toDateString()),
+            'date_to' => $this->input('date_to', $dateTo->toDateString()),
         ]);
     }
 

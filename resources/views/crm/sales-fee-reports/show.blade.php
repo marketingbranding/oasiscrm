@@ -1,6 +1,6 @@
 @extends('layouts.crm')
 
-@section('title', 'Laporan Fee Sales')
+@section('title', 'Laporan Aktivitas Sales')
 
 @section('content')
 @php
@@ -8,7 +8,7 @@
     $printParameters = array_merge(request()->only(['branch_id', 'date_from', 'date_to', 'project_id', 'coordinator_id', 'sales_user_id']), ['salesUser' => $sales->id, 'project' => $project->id]);
 @endphp
 
-<x-crm.page-header variant="canonical" eyebrow="Laporan Fee Sales" title="LAPORAN AKTIVITAS SALES">
+<x-crm.page-header variant="canonical" eyebrow="Laporan Aktivitas Sales" title="LAPORAN AKTIVITAS SALES">
     <x-slot:actions>
         <x-crm.button variant="secondary" :href="route('sales-fee-reports.index', request()->only(['branch_id', 'date_from', 'date_to', 'project_id', 'coordinator_id', 'sales_user_id']))">Kembali</x-crm.button>
         <x-crm.button variant="primary" accent="reports" :href="route('sales-fee-reports.print', $printParameters)" target="_blank" rel="noopener">Cetak</x-crm.button>
@@ -34,7 +34,7 @@
 </x-crm.section>
 
 <x-crm.section id="sales-report-agendas" title="DETAIL AGENDA" description="Urutan kronologis berdasarkan tanggal agenda.">
-    <div class="crm-table-scroll"><table class="crm-data-table"><thead><tr><th>Tanggal</th><th>Kategori Aktivitas</th><th>Agenda</th><th>Lokasi</th><th>Hasil</th><th>Status</th></tr></thead><tbody>
+    <div class="crm-table-scroll"><table class="crm-data-table sales-report-agenda-table"><colgroup><col class="sales-report-date"><col class="sales-report-category"><col class="sales-report-agenda"><col class="sales-report-location"><col class="sales-report-result"><col class="sales-report-status"></colgroup><thead><tr><th>Tanggal</th><th>Kategori Aktivitas</th><th>Agenda</th><th>Lokasi</th><th>Hasil</th><th>Status</th></tr></thead><tbody>
         @forelse($agendas as $agenda)
             <tr><td>{{ $agenda->scheduled_date?->format('d/m/Y') ?? '-' }}</td><td>{{ $agenda->sales_activity_category ?: '-' }}</td><td>{{ $agenda->title }}</td><td>{{ $agenda->location ?: '-' }}</td><td>{{ $agenda->activity_result ?: '-' }}</td><td>{{ $agendaStatusLabels[$agenda->status] ?? $agenda->status }}</td></tr>
         @empty
@@ -44,7 +44,7 @@
 </x-crm.section>
 
 <x-crm.section id="sales-report-leads" title="DETAIL LEAD" description="Urutan kronologis berdasarkan tanggal lead.">
-    <div class="crm-table-scroll"><table class="crm-data-table"><thead><tr><th>Tanggal Lead</th><th>Nama Konsumen</th><th>Sumber Lead</th><th>Kanal Masuk</th><th>Aktivitas Lead</th><th>Status</th><th>Proyek</th></tr></thead><tbody>
+    <div class="crm-table-scroll"><table class="crm-data-table sales-report-lead-table"><colgroup><col class="sales-report-date"><col><col><col><col><col class="sales-report-status"><col></colgroup><thead><tr><th>Tanggal Lead</th><th>Nama Konsumen</th><th>Sumber Lead</th><th>Kanal Masuk</th><th>Aktivitas Lead</th><th>Status</th><th>Proyek</th></tr></thead><tbody>
         @forelse($leads as $lead)
             <tr><td>{{ $lead->lead_date?->format('d/m/Y') ?? '-' }}</td><td>{{ $lead->customer_name }}</td><td>{{ $lead->effective_source ?: '-' }}</td><td>{{ $lead->platform ?: '-' }}</td><td>{{ $lead->campaign_name ?: '-' }}</td><td>{{ $stageV3Enabled ? $lead->stageV3Label() : ($lead->current_status?->label() ?? '-') }}</td><td>{{ $project->project_name }}</td></tr>
         @empty

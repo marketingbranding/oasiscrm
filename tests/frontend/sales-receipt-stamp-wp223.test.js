@@ -41,12 +41,15 @@ test('cap terkirim disisipkan di halaman lama saat submit dan dug tepat saat cap
 
 test('wp224 uat: journey satu kolom, bar bawah hitam, struk berborder dan bergerigi svg', () => {
     assert.match(appStyles, /\.sales-lead-journey-timeline li \{[^}]*grid-template-columns: 16px minmax\(0, 1fr\) auto/s);
-    assert.match(appStyles, /\.sales-lead-detail-contact-actions \{[^}]*grid-template-columns: minmax\(0, 1fr\) 120px/s);
+    assert.match(appStyles, /\.sales-mobile-detail-page \.sales-lead-detail-contact-actions \{[^}]*grid-template-columns: minmax\(0, 1fr\) 120px[^}]*width: 100%/s);
+    assert.match(appStyles, /\.sales-lead-stage-option input\[type='radio'\] \{[^}]*appearance: none/s);
+    assert.match(appStyles, /\.sales-lead-stage-option input\[type='radio'\]:checked \{ background-color: #111/s);
     assert.match(appStyles, /\.sales-receipt-bottom-bar \{ background: #111/s);
     assert.match(appStyles, /\.sales-receipt-bottom-bar \.sales-receipt-submit-help \{ color: #fff/s);
     assert.match(appStyles, /\.sales-receipt-inline-paper \{[^}]*border: 2px solid #111/s);
     assert.match(appStyles, /\.sales-receipt-inline-paper::after \{[^}]*data:image\/svg\+xml/s);
-    assert.match(appStyles, /\.sales-receipt-heading--stamped \{ padding-right: 170px;/s);
+    assert.match(appStyles, /body\.sales-personal-page \.sales-receipt-paper-heading\.sales-receipt-heading--stamped \{ padding-right: 150px !important;/s);
+    assert.match(appStyles, /body\.sales-personal-page \.sales-receipt-paper\.sales-receipt-inline-paper \{[^}]*border: 2px solid #111/s);
     assert.match(appStyles, /\.sales-lead-stage-sheet-heading h3 \{ font: 900 18px/s);
     assert.match(appStyles, /\.sales-lead-stage-submit \{ background: #111/s);
     assert.match(appStyles, /\.sales-receipt-inline-paper \{[^}]*clip-path: none/s);

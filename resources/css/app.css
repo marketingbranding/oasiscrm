@@ -7088,6 +7088,8 @@ body.sales-personal-page .sales-lead-entry-form .sales-lead-form-group legend { 
 /* WP-2.24 UAT: lembar tahap, perjalanan, bar bawah, struk */
 .sales-lead-stage-sheet-heading h3 { font: 900 18px/1.2 Archivo, Arial, sans-serif !important; letter-spacing: normal; }
 .sales-lead-stage-option input { accent-color: #111 !important; }
+.sales-lead-stage-option input[type='radio'] { appearance: none !important; -webkit-appearance: none !important; width: 20px !important; height: 20px !important; min-height: 0 !important; border: 2px solid #111 !important; border-radius: 999px !important; background: #fff !important; flex: 0 0 auto; margin: 0; }
+.sales-lead-stage-option input[type='radio']:checked { background-color: #111 !important; border-color: #111 !important; }
 .sales-lead-stage-submit { background: #111 !important; color: #fdc20f !important; border: 2px solid #111 !important; }
 .sales-lead-journey-timeline { display: block !important; border-left: 0 !important; padding: 0 !important; margin: 12px 0 0 !important; list-style: none !important; }
 .sales-lead-journey-timeline li { display: grid !important; grid-template-columns: 16px minmax(0, 1fr) auto !important; column-gap: 10px; align-items: center; position: relative; padding: 7px 0; height: auto !important; background: none !important; border: 0 !important; }
@@ -7096,17 +7098,17 @@ body.sales-personal-page .sales-lead-entry-form .sales-lead-form-group legend { 
 .sales-lead-journey-timeline li.is-done::before, .sales-lead-journey-timeline li.is-current::before { background: #141210 !important; }
 .sales-lead-journey-timeline li strong { grid-column: 2; min-width: 0; }
 .sales-lead-journey-timeline time { grid-column: 3; text-align: right; }
-.sales-lead-detail-contact-actions { display: grid !important; grid-template-columns: minmax(0, 1fr) 120px !important; gap: 8px !important; }
-.sales-lead-detail-contact-actions a { min-height: 48px !important; height: 48px !important; display: inline-flex !important; align-items: center !important; justify-content: center !important; }
+.sales-mobile-detail-page .sales-lead-detail-contact-actions { display: grid !important; grid-template-columns: minmax(0, 1fr) 120px !important; gap: 8px !important; width: 100% !important; box-sizing: border-box !important; }
+.sales-mobile-detail-page .sales-lead-detail-contact-actions a { min-height: 48px !important; height: 48px !important; display: inline-flex !important; align-items: center !important; justify-content: center !important; }
 body.sales-personal-page #agenda-input.sales-receipt-bottom-bar { background: #111 !important; flex-direction: column !important; padding: 12px !important; gap: 8px; }
 body.sales-personal-page #agenda-input.sales-receipt-bottom-bar .sales-receipt-submit-help { color: #fff !important; text-align: center; font-size: 13px; margin: 0; }
 body.sales-personal-page #agenda-input.sales-receipt-bottom-bar form { width: 100%; margin: 0; }
 body.sales-personal-page #agenda-input.sales-receipt-bottom-bar button { width: 100%; }
-.sales-receipt-inline-paper { background: #fff !important; border: 2px solid #111 !important; clip-path: none !important; padding: 18px 18px 12px !important; margin-bottom: 26px !important; }
+body.sales-personal-page .sales-receipt-paper.sales-receipt-inline-paper { background: #fff !important; border: 2px solid #111 !important; clip-path: none !important; padding: 18px 18px 12px !important; margin-bottom: 26px !important; }
 .sales-receipt-inline-paper::after { content: ''; display: block; height: 10px; margin: 10px -20px -22px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='10' viewBox='0 0 20 10'%3E%3Cpath d='M0 0 L10 10 L20 0 Z' fill='%23ffffff' stroke='%23111111' stroke-width='1'/%3E%3C/svg%3E"); background-repeat: repeat-x; background-size: 20px 10px; }
 .sales-receipt-paper-date { display: block; color: #6b6659; font-size: 12px; font-weight: 700; }
 .sales-receipt-inline-paper .sales-receipt-paper-heading strong { font: 900 18px/1.2 Archivo, Arial, sans-serif !important; letter-spacing: normal !important; }
 .sales-receipt-inline-list li span:last-child { font-weight: 900; text-align: right; }
-.sales-receipt-heading--stamped { padding-right: 170px; }
+body.sales-personal-page .sales-receipt-paper-heading.sales-receipt-heading--stamped { padding-right: 150px !important; text-align: left !important; }
 .sales-submitted-list-title { margin: 14px 0 6px; font: 800 12px/1.25 Archivo, Arial, sans-serif; letter-spacing: .05em; text-transform: uppercase; }
 .sales-draft-add-trigger { font-weight: 800 !important; }

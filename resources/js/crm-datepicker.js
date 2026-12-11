@@ -114,12 +114,12 @@ function initDatePickers() {
             cal.style.cssText = 'display:none;position:fixed;top:0;left:0;z-index:9999;border:2px solid #000;background:#fff;width:280px';
             const accent = wrapper.dataset.accent || '#f1c40f';
             cal.innerHTML =
-                '<div class="cal-header" style="background:#000;color:#fff;display:flex;align-items:center;justify-content:space-between;padding:6px 10px;font-family:\'Times New Roman\';font-size:14px;font-weight:bold;user-select:none">' +
-                '<button class="cal-prev" type="button" aria-label="Bulan sebelumnya" style="background:none;border:none;color:#fff;cursor:pointer;font-size:14px;padding:2px 8px;font-family:\'Times New Roman\';font-weight:bold;line-height:1">\u25C0</button>' +
+                '<div class="cal-header" style="background:#000;color:#fff;display:flex;align-items:center;justify-content:space-between;padding:6px 10px;font-family:Archivo, Helvetica, Arial, sans-serif;font-size:14px;font-weight:bold;user-select:none">' +
+                '<button class="cal-prev" type="button" aria-label="Bulan sebelumnya" style="background:none;border:none;color:#fff;cursor:pointer;font-size:14px;padding:2px 8px;font-family:Archivo, Helvetica, Arial, sans-serif;font-weight:bold;line-height:1">\u25C0</button>' +
                 '<span class="cal-title"></span>' +
-                '<button class="cal-next" type="button" aria-label="Bulan berikutnya" style="background:none;border:none;color:#fff;cursor:pointer;font-size:14px;padding:2px 8px;font-family:\'Times New Roman\';font-weight:bold;line-height:1">\u25B6</button>' +
+                '<button class="cal-next" type="button" aria-label="Bulan berikutnya" style="background:none;border:none;color:#fff;cursor:pointer;font-size:14px;padding:2px 8px;font-family:Archivo, Helvetica, Arial, sans-serif;font-weight:bold;line-height:1">\u25B6</button>' +
                 '</div>' +
-                '<div class="cal-weekdays" style="display:grid;grid-template-columns:repeat(7,1fr);border-bottom:2px solid #000;font-family:\'Times New Roman\';font-size:11px;font-weight:bold;text-align:center;background:#f5f5f5;color:#000">' +
+                '<div class="cal-weekdays" style="display:grid;grid-template-columns:repeat(7,1fr);border-bottom:2px solid #000;font-family:Archivo, Helvetica, Arial, sans-serif;font-size:11px;font-weight:bold;text-align:center;background:#f5f5f5;color:#000">' +
                 '<span style="padding:5px 0;border-right:1px solid #ddd">Min</span>' +
                 '<span style="padding:5px 0;border-right:1px solid #ddd">Sen</span>' +
                 '<span style="padding:5px 0;border-right:1px solid #ddd">Sel</span>' +

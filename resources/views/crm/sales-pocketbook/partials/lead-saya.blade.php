@@ -5,7 +5,7 @@
         <p>Pantau lead yang perlu ditindaklanjuti dan yang sudah selesai.</p>
     </header>
     @if($submissionAttention['requires_submission'])
-        <x-crm.alert variant="warning" title="Rencana Harian belum dikirim.">Kirim Struk Agenda Harian untuk {{ $submissionAttention['cutoff_time'] }} agar tercatat sebagai aktivitas hari ini.</x-crm.alert>
+        <x-crm.alert variant="warning" title="Rencana hari ini belum dikirim ke koordinator."><a href="{{ route('sales-agendas.index', ['tab' => 'agenda']) }}">Buka Rencana Harian</a></x-crm.alert>
     @endif
     @php
         $leadQuery = fn (array $extra = []) => route('sales-agendas.index', array_filter(array_merge([
@@ -87,11 +87,13 @@
         @forelse($leads as $lead)
             @php($leadStageV3 = \App\Support\FeatureFlag::enabledForBranch('lead_stages_v3', $lead->branch_id))
             @php($leadDataIncomplete = blank($lead->effective_source) || blank($lead->platform) || blank($lead->campaign_name))
+            @php($leadPhone = preg_replace('/\D+/', '', (string) $lead->phone) ?: '')
+            @php($leadWaPhone = str_starts_with($leadPhone, '0') ? '62'.substr($leadPhone, 1) : $leadPhone)
             <article class="sales-pocketbook-record sales-lead-mobile-card {{ $lead->completed_at ? 'is-completed' : '' }}">
-                <div class="sales-lead-mobile-card-header"><div><span>Tanggal lead</span><strong>{{ $lead->lead_date->format('d/m/Y') }}</strong></div><div class="sales-lead-mobile-card-badges"><x-crm.status-badge :variant="$lead->completed_at ? 'success' : ($lead->needs_attention ? 'warning' : ($lead->current_status->isManual() ? 'pending' : 'neutral'))">{{ $leadStageV3 ? $lead->stageV3Label() : ($lead->completed_at ? 'Selesai' : $lead->current_status->label()) }}</x-crm.status-badge>@if($lead->needs_attention)<span class="sales-lead-attention-badge">Perlu perhatian</span>@endif @if($leadDataIncomplete)<span class="sales-lead-attention-badge">Data belum lengkap</span>@endif</div></div>
-                <h3>{{ $lead->customer_name }}</h3>
-                <dl><div><dt>Proyek</dt><dd>{{ $lead->project?->project_name ?: '-' }}</dd></div><div><dt>Cabang</dt><dd>{{ $lead->branch?->name ?: '-' }}</dd></div></dl>
-                <div class="sales-lead-mobile-card-actions flex flex-wrap gap-2"><x-crm.button variant="text" size="sm" :href="route('sales-leads.show', $lead)" class="sales-lead-mobile-detail-action">Lihat detail lead</x-crm.button>@can('update', $lead)<x-crm.button variant="text" size="sm" :href="route('sales-leads.edit', $lead)">Edit lead</x-crm.button>@endcan</div>
+                <div class="sales-lead-mobile-card-top"><h3>{{ $lead->customer_name }}</h3><x-crm.status-badge :variant="$lead->completed_at ? 'success' : ($lead->needs_attention ? 'warning' : ($lead->current_status->isManual() ? 'pending' : 'neutral'))">{{ $leadStageV3 ? $lead->stageV3Label() : ($lead->completed_at ? 'Selesai' : $lead->current_status->label()) }}</x-crm.status-badge></div>
+                <p class="sales-lead-mobile-card-meta">{{ $lead->project?->project_name ?: '-' }} · {{ $lead->lead_date->format('d/m/Y') }}</p>
+                @if($lead->needs_attention)<p class="sales-lead-mobile-card-attention">Perlu perhatian</p>@endif
+                <div class="sales-lead-mobile-card-actions">@if($leadPhone)<a href="tel:{{ $leadPhone }}">Telepon</a><a href="https://wa.me/{{ $leadWaPhone }}">WA</a>@endif<a href="{{ route('sales-leads.show', $lead) }}">Detail</a></div>
             </article>
         @empty
             @if($leadPeriod === 'all' && blank(request('q')))

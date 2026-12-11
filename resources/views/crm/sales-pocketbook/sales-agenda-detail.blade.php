@@ -130,7 +130,7 @@
         <p class="sales-agenda-photo-count" aria-live="polite">{{ min(2, $activeEvidence->count()) }} dari 2</p>
     </x-crm.section>
 
-    <x-crm.section id="agenda-result" title="Hasil aktivitas" description="Tulis hasil sebelum agenda dikirim ke Koordinator Sales." class="sales-pocketbook-screen-section sales-pocketbook-composer">
+    <x-crm.section id="agenda-result" title="Hasil aktivitas" description="Tulis hasil singkat kegiatan, mis. dapat 2 calon konsumen." class="sales-pocketbook-screen-section sales-pocketbook-composer">
         @if(filled($agenda->activity_result))
             <p class="sales-agenda-result-readonly">{{ $agenda->activity_result }}</p>
         @endif

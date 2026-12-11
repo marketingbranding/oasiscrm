@@ -4960,7 +4960,7 @@ input[type='radio'] {
 }
 
 .sales-agenda-paper-date {
-    font-family: 'Times New Roman', Times, serif;
+    font-family: Archivo, Helvetica, Arial, sans-serif;
     font-size: 1rem;
     font-weight: 700;
 }
@@ -5067,7 +5067,7 @@ input[type='radio'] {
 
 .sales-agenda-paper-item-main h3 {
     margin: 0.15rem 0 0;
-    font-family: 'Times New Roman', Times, serif;
+    font-family: Archivo, Helvetica, Arial, sans-serif;
     font-size: 1rem;
     font-weight: 700;
     line-height: 1.2;
@@ -5977,7 +5977,7 @@ body.sales-personal-page .crm-page-shell { width: min(100%, 480px) !important; p
 .sales-mobile-detail-page .sales-agenda-detail-summary > div:nth-child(2n) { border-right: 0 !important; }
 .sales-mobile-detail-page .sales-agenda-detail-summary > div:nth-last-child(-n + 2) { border-bottom: 0 !important; }
 .sales-mobile-detail-page .sales-agenda-detail-summary span { font: 800 10px/1.2 Archivo, Arial, sans-serif !important; text-transform: uppercase !important; }
-.sales-mobile-detail-page .sales-agenda-detail-summary strong { font: 700 13px/1.25 'Times New Roman', serif !important; }
+.sales-mobile-detail-page .sales-agenda-detail-summary strong { font: 700 13px/1.25 Archivo, Helvetica, Arial, sans-serif !important; }
 .sales-mobile-detail-page .sales-pocketbook-screen-section { margin: 0 !important; border: 0 !important; padding: 0 !important; background: transparent !important; box-shadow: none !important; }
 .sales-mobile-detail-page .sales-pocketbook-screen-section > .crm-section-header { margin-bottom: 10px !important; }
 .sales-mobile-detail-page .sales-pocketbook-screen-section .crm-section-title { font: 900 17px/1.1 Archivo, Arial, sans-serif !important; text-transform: none !important; }
@@ -6033,7 +6033,7 @@ body.sales-personal-page .crm-page-shell { width: min(100%, 480px) !important; p
 .sales-mobile-detail-page .sales-lead-status-history li { padding: 10px 12px !important; background: #fffdf5 !important; border-bottom: 1px dashed #141210 !important; }
 .sales-mobile-detail-page .sales-lead-status-history li:last-child { border-bottom: 0 !important; }
 .sales-mobile-detail-page .sales-lead-status-history li strong { font: 800 13px/1.2 Archivo, Arial, sans-serif !important; }
-.sales-mobile-detail-page .sales-lead-status-history li span { font: 500 12px/1.25 'Times New Roman', serif !important; }
+.sales-mobile-detail-page .sales-lead-status-history li span { font: 500 12px/1.25 Archivo, Helvetica, Arial, sans-serif !important; }
 }
 
 /* Final mobile agenda contract overrides: keep these after legacy mobile blocks. */
@@ -6075,15 +6075,15 @@ body.sales-mobile-detail-page .sales-pocketbook-workspace .sales-agenda-detail-s
     .sales-lead-detail-information dl { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 0; margin: 0; }
     .sales-lead-detail-information dl > div { min-width: 0; padding: 9px 7px; border-top: 1px solid #c8c1b3; }
     .sales-lead-detail-information dt { color: #5e594d; font: 800 9px/1.2 Archivo, Arial, sans-serif; text-transform: uppercase; }
-    .sales-lead-detail-information dd { margin: 4px 0 0; overflow-wrap: anywhere; color: #141210; font: 600 13px/1.25 'Times New Roman', serif; }
-    .sales-lead-detail-note { margin: 8px 0 0; border-top: 1px solid #c8c1b3; padding-top: 8px; overflow-wrap: anywhere; font: 500 12px/1.35 'Times New Roman', serif; }
+    .sales-lead-detail-information dd { margin: 4px 0 0; overflow-wrap: anywhere; color: #141210; font: 600 13px/1.25 Archivo, Helvetica, Arial, sans-serif; }
+    .sales-lead-detail-note { margin: 8px 0 0; border-top: 1px solid #c8c1b3; padding-top: 8px; overflow-wrap: anywhere; font: 500 12px/1.35 Archivo, Helvetica, Arial, sans-serif; }
     .sales-lead-detail-history ol { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
     .sales-lead-detail-history li { display: grid; gap: 4px; border-top: 1px dashed #b7b0a2; padding: 9px 0; }
     .sales-lead-detail-history li:first-child { border-top: 0; padding-top: 0; }
     .sales-lead-detail-history li strong { font: 800 12px/1.2 Archivo, Arial, sans-serif; }
-    .sales-lead-detail-history time { color: #5e594d; font: 500 11px/1.2 'Times New Roman', serif; }
-    .sales-lead-detail-history li p { margin: 0; overflow-wrap: anywhere; font: 500 12px/1.3 'Times New Roman', serif; }
-    .sales-lead-detail-empty { margin: 0; color: #5e594d; font: 500 12px/1.3 'Times New Roman', serif; }
+    .sales-lead-detail-history time { color: #5e594d; font: 500 11px/1.2 Archivo, Helvetica, Arial, sans-serif; }
+    .sales-lead-detail-history li p { margin: 0; overflow-wrap: anywhere; font: 500 12px/1.3 Archivo, Helvetica, Arial, sans-serif; }
+    .sales-lead-detail-empty { margin: 0; color: #5e594d; font: 500 12px/1.3 Archivo, Helvetica, Arial, sans-serif; }
     .sales-lead-detail-actions { position: fixed; inset-inline: 0; bottom: 0; z-index: 40; display: flex; justify-content: center; gap: 8px; border-top: 2px solid #141210; padding: 10px 16px max(10px, env(safe-area-inset-bottom)); background: #fbf7ec; }
     .sales-lead-detail-actions > * { min-width: 0; flex: 1 1 0; }
     .sales-lead-detail-actions form { margin: 0; }
@@ -6812,3 +6812,116 @@ body.sales-personal-page .sales-lead-form-actions .crm-button {
 }
 
 body.sales-personal-page .sales-lead-form-actions .crm-button--primary { background: #141210 !important; color: #fdc20f !important; }
+
+/* WP-2.23: halaman sales tema lama tanpa Times New Roman. */
+body.sales-personal-page,
+body.sales-mobile-detail-page {
+    --oasis-font-data: Archivo, Helvetica, Arial, sans-serif;
+    font-family: Archivo, Helvetica, Arial, sans-serif !important;
+}
+
+/* WP-2.23: kartu Lead Saya HP ringkas, target minimal 5 kartu pada 390x780. */
+@media (max-width: 767px) {
+    body.sales-personal-page .sales-lead-mobile-list { gap: 8px !important; }
+    body.sales-personal-page .sales-lead-mobile-card {
+        display: grid !important;
+        gap: 3px !important;
+        min-height: 0 !important;
+        padding: 10px 12px !important;
+    }
+    body.sales-personal-page .sales-lead-mobile-card-top {
+        display: flex !important;
+        align-items: flex-start !important;
+        justify-content: space-between !important;
+        gap: 8px !important;
+        min-width: 0 !important;
+    }
+    body.sales-personal-page .sales-lead-mobile-card-top h3 {
+        min-width: 0 !important;
+        margin: 0 !important;
+        overflow: hidden !important;
+        font: 900 15px/1.2 Archivo, Helvetica, Arial, sans-serif !important;
+        text-overflow: ellipsis !important;
+        white-space: nowrap !important;
+    }
+    body.sales-personal-page .sales-lead-mobile-card-top .crm-status-badge {
+        position: static !important;
+        flex: 0 0 auto !important;
+        width: auto !important;
+        max-width: 42% !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+        white-space: nowrap !important;
+    }
+    body.sales-personal-page .sales-lead-mobile-card-meta {
+        margin: 0 !important;
+        overflow: hidden !important;
+        color: #5e594d !important;
+        font: 500 12px/1.3 Archivo, Helvetica, Arial, sans-serif !important;
+        text-overflow: ellipsis !important;
+        white-space: nowrap !important;
+    }
+    body.sales-personal-page .sales-lead-mobile-card-attention {
+        margin: 0 !important;
+        color: #b91c1c !important;
+        font: 700 11px/1.3 Archivo, Helvetica, Arial, sans-serif !important;
+    }
+    body.sales-personal-page .sales-lead-mobile-card .sales-lead-mobile-card-actions {
+        display: flex !important;
+        flex-wrap: wrap !important;
+        gap: 6px !important;
+        margin-top: 4px !important;
+    }
+    body.sales-personal-page .sales-lead-mobile-card .sales-lead-mobile-card-actions a {
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        width: auto !important;
+        min-height: 36px !important;
+        height: auto !important;
+        padding: 6px 10px !important;
+        border: 2px solid #141210 !important;
+        background: #fff !important;
+        color: #141210 !important;
+        font: 800 12px/1 Archivo, Helvetica, Arial, sans-serif !important;
+        text-decoration: none !important;
+    }
+}
+
+/* WP-2.23: label progres lead tidak patah di tengah kata. */
+.sales-mobile-detail-page .sales-lead-detail-progress-steps span {
+    overflow-wrap: normal !important;
+    white-space: nowrap !important;
+}
+@media (max-width: 767px) {
+    .sales-mobile-detail-page .sales-lead-detail-progress .sales-lead-stage-controls--progress .stage-button,
+    .sales-mobile-detail-page .sales-lead-detail-progress .sales-lead-stage-placeholder {
+        padding: 6px 4px !important;
+        overflow-wrap: normal !important;
+    }
+    .sales-mobile-detail-page .sales-lead-detail-progress .sales-lead-stage-controls--progress span,
+    .sales-mobile-detail-page .sales-lead-detail-progress .sales-lead-stage-placeholder span {
+        font-size: 7px !important;
+        overflow-wrap: normal !important;
+        white-space: nowrap !important;
+    }
+    .sales-mobile-detail-page .sales-lead-detail-progress .sales-lead-stage-controls--progress strong,
+    .sales-mobile-detail-page .sales-lead-detail-progress .sales-lead-stage-placeholder strong {
+        font-size: 8px !important;
+        overflow-wrap: normal !important;
+        white-space: nowrap !important;
+    }
+    .sales-mobile-detail-page .sales-lead-detail-contact-actions {
+        display: flex !important;
+        flex-wrap: wrap !important;
+        gap: 8px !important;
+        align-items: center !important;
+    }
+    .sales-mobile-detail-page .sales-lead-detail-actions form.sales-lead-complete-form { flex: 0 0 auto !important; }
+    .sales-mobile-detail-page .sales-lead-detail-actions .sales-lead-complete-action {
+        width: auto !important;
+        min-height: 36px !important;
+        padding-inline: 10px !important;
+        font-size: 11px !important;
+    }
+}

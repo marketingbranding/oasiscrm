@@ -174,7 +174,7 @@
                  <div class="sales-reference-empty" data-tour-target="agenda-row" role="status"><div class="sales-reference-empty-mark" aria-hidden="true">＋</div><strong>{{ $isFreeDay ? 'Belum ada rencana '.$freeDayLabel : 'Belum ada rencana hari ini' }}</strong><span>{{ $isFreeDay ? 'Tambahkan aktivitas bila ada rencana usaha ekstra.' : 'Atur jam kegiatan dan kirim rencana ke Koordinator.' }}</span><span class="sr-only">Belum ada agenda</span></div>
              @endif
             @if(! $isFreeDay && $incompletePreviousAgendas->isNotEmpty() && $isToday)
-                <div class="sales-receipt-warning" role="status"><strong>{{ $incompletePreviousAgendas->count() }} rencana kemarin belum lengkap</strong><span>{{ $incompletePreviousAgendas->count() }} kegiatan belum ada bukti foto · lengkapi sekarang</span></div>
+                <a class="sales-receipt-warning" role="status" href="{{ route('sales-agendas.index', ['tab' => 'agenda', 'view' => 'all', 'work_date' => $agendaDate->subDay()->toDateString()]) }}"><strong>{{ $incompletePreviousAgendas->count() }} rencana kemarin belum lengkap</strong><span>{{ $incompletePreviousAgendas->count() }} kegiatan belum ada bukti foto. Lengkapi sekarang</span></a>
             @endif
             @if($project)
                  <div id="agenda-input" class="sales-receipt-add-panel sales-reference-bottom-action" data-tour-target="add-plan-action">
@@ -204,7 +204,7 @@
                         <textarea id="sales-agenda-delete-reason" class="sales-input" name="reason" rows="3" minlength="10" :required="deleteRequiresReason"></textarea>
                     </x-crm.field>
                 </div>
-                <p class="mb-4 text-sm" x-text="deleteRequiresReason ? 'Batalkan agenda ' + deleteAgendaTitle + '?' : 'Hapus rencana ' + deleteAgendaTitle + ' dari struk?'"></p>
+                <p class="mb-4 text-sm" x-text="deleteRequiresReason ? 'Batalkan agenda ' + deleteAgendaTitle + '?' : 'Hapus rencana ' + deleteAgendaTitle + '?'"></p>
                 <div class="flex flex-wrap justify-end gap-2">
                     <button type="button" class="crm-button crm-button--secondary crm-button--md" :disabled="deletePending" @click="$dispatch('oasis:modal-close', { name: 'sales-agenda-delete-confirm' })">Batal</button>
                     <button type="submit" class="crm-button crm-button--danger crm-button--md" :disabled="deletePending" :aria-busy="deletePending" x-text="deletePending ? (deleteRequiresReason ? 'Membatalkan...' : 'Menghapus...') : (deleteRequiresReason ? 'Batalkan agenda' : 'Hapus rencana')"></button>

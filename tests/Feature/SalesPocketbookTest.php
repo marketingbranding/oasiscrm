@@ -74,10 +74,10 @@ class SalesPocketbookTest extends TestCase
             ->getContent();
 
         $this->assertStringContainsString('Data belum lengkap', $content);
-        $this->assertStringContainsString('sales-lead-attention-badge">Perlu perhatian</span>', $content);
+        $this->assertStringContainsString('sales-lead-mobile-card-attention">Perlu perhatian</p>', $content);
         $this->assertStringContainsString('sales-lead-attention-badge">Data belum lengkap</span>', $content);
-        $this->assertStringContainsString('sales-lead-mobile-card-badges', $content);
-        $this->assertStringContainsString('sales-lead-mobile-card-header', $content);
+        $this->assertStringContainsString('sales-lead-mobile-card-top', $content);
+        $this->assertStringContainsString('sales-lead-mobile-card-attention', $content);
     }
 
     public function test_br10_lead_list_and_detail_use_same_v3_stage_label_when_flag_is_enabled(): void

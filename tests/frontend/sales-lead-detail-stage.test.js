@@ -25,6 +25,7 @@ function createComponent() {
 test('renders full Dihubungi stage label without truncation styles', () => {
     assert.match(leadDetailView, /\$label = \\App\\Models\\SalesLead::STAGE_V3_LABELS\[\$stage\]/);
     assert.match(appStyles, /\.stage-button \{[^}]*white-space: normal;[^}]*overflow-wrap: anywhere;/);
+    assert.match(appStyles, /\.sales-lead-detail-progress \.sales-lead-stage-controls--progress strong,[^}]*white-space: nowrap !important;/s);
 });
 
 test('keeps stage dialog Save as the primary action before Cancel', () => {

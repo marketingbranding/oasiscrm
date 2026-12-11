@@ -25,6 +25,10 @@
             @foreach($allAgendas as $agenda)
                 @php
                     [$agendaStatusLabel, $agendaStatusVariant] = $agendaStatuses[$agenda->status] ?? [ucfirst(str_replace('_', ' ', $agenda->status)), 'neutral'];
+                    if ($agenda->status === 'planned' && $agenda->scheduled_date && $agenda->scheduled_date->toDateString() < today(config('app.timezone'))->toDateString()) {
+                        $agendaStatusLabel = 'Belum selesai';
+                        $agendaStatusVariant = 'warning';
+                    }
                     $submitted = $submissionDates[$agenda->scheduled_date?->toDateString()] ?? false;
                     $canEditDraft = app(\App\Services\SalesAgendaReceiptService::class)->canEditDraft(auth()->user(), $agenda, $submitted);
                     $canEditSubmitted = app(\App\Services\SalesAgendaReceiptService::class)->canEditSubmitted(auth()->user(), $agenda, $submitted);

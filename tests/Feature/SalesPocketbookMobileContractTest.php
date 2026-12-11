@@ -611,7 +611,7 @@ class SalesPocketbookMobileContractTest extends TestCase
         $openResponse
             ->assertOk()
             ->assertSee('crm-status-badge--pending', false)
-            ->assertSee('sales-lead-mobile-detail-action', false)
+            ->assertSee('sales-lead-mobile-card-top', false)
             ->assertSee('Lead Diskusi Mobile')
             ->assertSee('Diskusi')
             ->assertSee('Lead Akad Mobile')
@@ -626,7 +626,7 @@ class SalesPocketbookMobileContractTest extends TestCase
         $openHtml = $openResponse->getContent();
 
         $this->assertIsString($openHtml);
-        $this->assertMatchesRegularExpression('/<article[^>]*sales-lead-mobile-card[^>]*>.*?crm-status-badge crm-status-badge--neutral.*?Lead Akad Mobile.*?<\/article>/s', $openHtml);
+        $this->assertMatchesRegularExpression('/<article[^>]*sales-lead-mobile-card[^>]*>.*?Lead Akad Mobile.*?crm-status-badge crm-status-badge--neutral.*?<\/article>/s', $openHtml);
 
         $css = file_get_contents(resource_path('css/app.css'));
 

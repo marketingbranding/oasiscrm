@@ -15,7 +15,7 @@ function initCustomSelects() {
             dropdown.className = 'select-dropdown';
             dropdown.style.cssText = 'display:none;position:absolute;top:100%;left:0;z-index:50;border:2px solid #000;background:#fff;max-height:200px;overflow-y:auto;box-sizing:border-box';
             dropdown.innerHTML =
-                '<input type="text" class="select-search" placeholder="Cari..." style="width:100%;border:none;border-bottom:1px solid #ddd;padding:6px 12px;font-size:13px;font-family:\'Times New Roman\';outline:none;box-sizing:border-box">';
+                '<input type="text" class="select-search" placeholder="Cari..." style="width:100%;border:none;border-bottom:1px solid #ddd;padding:6px 12px;font-size:13px;font-family:Archivo, Helvetica, Arial, sans-serif;outline:none;box-sizing:border-box">';
             const list = document.createElement('ul');
             list.className = 'select-options';
             list.style.cssText = 'list-style:none;margin:0;padding:0';

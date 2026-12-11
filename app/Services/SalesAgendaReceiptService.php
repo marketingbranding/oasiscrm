@@ -461,11 +461,11 @@ class SalesAgendaReceiptService
         }
 
         if ($agenda->status !== 'planned') {
-            throw new RuntimeException('Agenda yang sudah diproses tidak dapat diubah dari struk draft.');
+            throw new RuntimeException('Agenda yang sudah diproses tidak dapat diubah dari rencana draft.');
         }
 
         if ($this->submissionQuery($actor, CarbonImmutable::parse($agenda->scheduled_date))->exists()) {
-            throw new RuntimeException('Struk agenda sudah dikirim ke Koordinator. Agenda tidak dapat diubah.');
+            throw new RuntimeException('Rencana agenda sudah dikirim ke Koordinator. Agenda tidak dapat diubah.');
         }
     }
 

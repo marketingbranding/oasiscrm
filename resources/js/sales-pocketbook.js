@@ -153,6 +153,157 @@ export default function registerSalesPocketbook(Alpine) {
         },
     }));
 
+    Alpine.data('salesLeadStageSheet', () => ({
+        open: false,
+        saving: false,
+        error: '',
+        toast: '',
+        lead: {},
+        options: [],
+        selectedStage: '',
+        operationUuid: null,
+
+        stageOptions() {
+            const definitions = [
+                { key: 'dihubungi', label: 'Dihubungi', desc: 'Sudah ada balasan atau obrolan', order: 1 },
+                { key: 'tatap_muka', label: 'Tatap Muka', desc: 'Sudah bertemu langsung', order: 2 },
+                { key: 'survey', label: 'Survey', desc: 'Sudah cek lokasi', order: 3 },
+                { key: 'utj', label: 'UTJ', desc: 'Lead terkunci setelah UTJ', order: 4 },
+            ];
+
+            return definitions
+                .filter((option) => option.key !== 'utj' || this.lead.canUtj)
+                .map((option) => ({ ...option, disabled: option.order <= this.lead.currentOrder }));
+        },
+
+        selectedLabel() {
+            return this.options.find((option) => option.key === this.selectedStage)?.label || '';
+        },
+
+        openSheet(event) {
+            const button = event.currentTarget;
+            const data = button.dataset;
+            this.lead = {
+                id: data.stageLeadId || '',
+                name: data.stageLeadName || '',
+                currentKey: data.stageCurrentKey || 'lead_baru',
+                currentLabel: data.stageCurrentLabel || '',
+                currentOrder: Number.parseInt(data.stageCurrentOrder || '0', 10),
+                token: data.stageToken || '',
+                stageUrl: data.stageUrl || '',
+                utjUrl: data.utjUrl || '',
+                canUtj: data.canUtj === '1',
+            };
+            this.options = this.stageOptions();
+            this.selectedStage = this.options.find((option) => !option.disabled)?.key || '';
+            this.operationUuid = window.crypto?.randomUUID?.() || null;
+            this.error = '';
+            this.saving = false;
+            this.open = true;
+            this.$nextTick(() => this.$refs.stageSheetClose?.focus());
+        },
+
+        close() {
+            if (!this.saving) {
+                this.open = false;
+            }
+        },
+
+        updateCard(label, responseData = {}) {
+            const card = document.querySelector(`[data-lead-id="${CSS.escape(this.lead.id)}"]`);
+            if (!card) {
+                return;
+            }
+            const badge = card.querySelector('.crm-status-badge');
+            if (badge) {
+                badge.textContent = label;
+            }
+            const orderByKey = { lead_baru: 0, dihubungi: 1, tatap_muka: 2, survey: 3, utj: 4 };
+            const newOrder = orderByKey[this.selectedStage] ?? -1;
+            const trail = card.querySelector('[data-stage-trail]');
+            if (trail) {
+                trail.setAttribute('aria-label', `Tahap ${newOrder + 1} dari 5: ${label}`);
+                trail.querySelectorAll('li').forEach((item, index) => {
+                    item.classList.toggle('is-filled', index <= newOrder);
+                });
+            }
+            let note = card.querySelector('[data-lead-card-note]');
+            if (!note) {
+                note = document.createElement('p');
+                note.dataset.leadCardNote = '';
+                const actions = card.querySelector('.sales-lead-mobile-card-actions');
+                card.insertBefore(note, actions);
+            }
+            note.className = 'sales-lead-mobile-card-note is-contacted';
+            note.textContent = '✓ Sudah dihubungi hari ini';
+            const wa = card.querySelector('.sales-lead-card-wa');
+            if (wa) {
+                wa.classList.add('is-outline');
+                wa.textContent = 'Chat lagi';
+            }
+            const stageButton = card.querySelector('.sales-lead-card-stage');
+            if (stageButton) {
+                stageButton.dataset.stageCurrentKey = this.selectedStage;
+                stageButton.dataset.stageCurrentLabel = label;
+                stageButton.dataset.stageCurrentOrder = String(newOrder);
+                if (responseData.updated_at) {
+                    stageButton.dataset.stageToken = responseData.updated_at;
+                }
+            }
+            this.lead = {
+                ...this.lead,
+                currentKey: this.selectedStage,
+                currentLabel: label,
+                currentOrder: newOrder,
+                ...(responseData.updated_at ? { token: responseData.updated_at } : {}),
+            };
+            if (this.selectedStage === 'utj') {
+                stageButton?.remove();
+            }
+        },
+
+        async save() {
+            if (this.saving || !this.selectedStage) {
+                return;
+            }
+            this.saving = true;
+            this.error = '';
+            const isUtj = this.selectedStage === 'utj';
+            try {
+                const response = await fetch(isUtj ? this.lead.utjUrl : this.lead.stageUrl, {
+                    method: isUtj ? 'POST' : 'PATCH',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        Accept: 'application/json',
+                        'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || '',
+                    },
+                    body: JSON.stringify(isUtj
+                        ? { operation_uuid: this.operationUuid }
+                        : { stage: this.selectedStage, action: 'set', expected_updated_at: this.lead.token, operation_uuid: this.operationUuid }),
+                });
+                const data = await response.json().catch(() => ({}));
+                if (!response.ok) {
+                    this.error = Object.values(data.errors || {})[0]?.[0] || data.message || 'Tahap gagal disimpan.';
+                    return;
+                }
+                const label = this.selectedLabel();
+                this.updateCard(label, data);
+                this.open = false;
+                this.toast = `Tahap ${this.lead.name} dicatat: ${label}.`;
+                const toastText = this.toast;
+                window.setTimeout(() => {
+                    if (this.toast === toastText) {
+                        this.toast = '';
+                    }
+                }, 4000);
+            } catch (_) {
+                this.error = 'Tahap gagal disimpan. Periksa koneksi lalu coba lagi.';
+            } finally {
+                this.saving = false;
+            }
+        },
+    }));
+
     Alpine.data('salesLeadSubmit', () => ({
         submitting: false,
 

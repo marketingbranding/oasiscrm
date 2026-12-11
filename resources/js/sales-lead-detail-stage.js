@@ -29,6 +29,7 @@ export default function registerSalesLeadDetailStage(Alpine) {
                 controls,
                 reverse,
                 correction: button.dataset.correction === '1',
+                targetStage: button.dataset.stage,
                 label: button.dataset.label,
                 reason: '',
                 confirmed: false,
@@ -85,7 +86,7 @@ export default function registerSalesLeadDetailStage(Alpine) {
             }
 
             const payload = {
-                stage: button.dataset.stage,
+                stage: this.stageEdit.targetStage || button.dataset.stage,
                 action: needsConfirmation ? 'reverse' : 'set',
                 reason,
                 reversal_confirmed: needsConfirmation ? 1 : null,

@@ -18,11 +18,12 @@ test('wp223 daily reminder remembers dismissal today in localStorage with try/ca
     assert.ok((reminderSource.match(/try \{/g) || []).length >= 2);
 });
 
-test('wp223 lead progress labels do not break mid-word and are not duplicated', () => {
-    assert.match(appStyles, /\.sales-lead-detail-progress-steps span \{[^}]*white-space: nowrap !important;/s);
-    assert.match(appStyles, /\.sales-lead-stage-controls--progress strong,\s*\n\s*\.sales-lead-detail-progress \.sales-lead-stage-placeholder strong|\.sales-lead-stage-placeholder strong \{[^}]*white-space: nowrap !important;/s);
+test('wp224 lead detail is a view page: journey timeline without stage buttons', () => {
+    assert.match(leadDetailView, /Perjalanan lead/);
+    assert.match(leadDetailView, /Tahap dicatat dari daftar Lead Saya\./);
+    assert.match(leadDetailView, /Koreksi tahap/);
+    assert.doesNotMatch(leadDetailView, /class="stage-button/);
     assert.doesNotMatch(leadDetailView, /\$isCorrection \? 'Koreksi Data' : 'Catat'/);
-    assert.match(leadDetailView, /\$isCorrection \? 'Koreksi' : 'Catat'/);
     assert.doesNotMatch(leadDetailView, /sales-lead-detail-progress-steps">@foreach\(array_slice\(\\App\\Models\\SalesLead::STAGE_V3_ORDER/);
 });
 

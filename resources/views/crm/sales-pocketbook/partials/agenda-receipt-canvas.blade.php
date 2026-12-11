@@ -72,7 +72,7 @@
                         @csrf
                         <input type="hidden" name="scheduled_date" value="{{ $agendaDate->toDateString() }}">
                          <div class="sales-receipt-submit-help">{{ $isFreeDay ? ($isWeekend ? 'Akhir pekan bebas jam dan menit. Koordinator melihat tanda Akhir pekan.' : 'Hari libur bebas jam dan menit. Kegiatan tetap tersimpan untuk catatan.') : 'Minimal '.$receiptSummary['target_minutes'].' menit tercapai. Rencana siap dikirim ke koordinator.' }}</div>
-                        <button type="submit" class="crm-button crm-button--primary crm-button--lg" data-accent="sales">Sobek &amp; kirim ke Koordinator</button>
+                        <button type="submit" class="crm-button crm-button--primary crm-button--lg" data-accent="sales">Sobek dan kirim ke koordinator</button>
                     </form>
                 @elseif(! $daySubmission)
                     <div class="sales-receipt-submit-disabled">Rencana baru {{ $receiptSummary['normal_minutes'] }} dari {{ $receiptSummary['target_minutes'] }} menit. Tambah {{ $receiptSummary['remaining_minutes'] }} menit lagi untuk mengirim.</div>

@@ -61,6 +61,7 @@
                 <input type="hidden" name="duration_minutes" value="" data-duration-hidden>
                 <x-crm.field label="Lokasi" for="sales-agenda-location"><input id="sales-agenda-location" class="sales-input" name="location" value="{{ old('location') }}"></x-crm.field>
                 <div class="sales-receipt-form-actions"><button type="submit" class="crm-button crm-button--primary crm-button--md" data-accent="sales" x-ref="agendaFormSubmit" x-bind:disabled="submitting"><span data-agenda-submit-label x-show="!submitting">{{ $daySubmission ? 'Simpan agenda tambahan' : 'Tambahkan Rencana' }}</span><span x-show="submitting" x-cloak>Menyimpan...</span></button><span class="sr-only" aria-live="polite" x-text="submitting ? 'Agenda sedang disimpan.' : ''"></span></div>
+                <button type="button" class="sales-agenda-sheet-delete" x-show="editingAgenda" x-cloak x-bind:data-agenda-delete-url="editingAgenda?.deleteUrl || ''" x-bind:data-agenda-token="editingAgenda?.token || ''" x-bind:data-agenda-title="editingAgenda?.title || 'agenda ini'" x-bind:data-agenda-cancel="editingAgenda?.deleteCancel || ''" @click="requestAgendaDelete($event)" x-text="editingAgenda?.deleteCancel === 'true' ? 'Batalkan agenda' : 'Hapus agenda'">Hapus agenda</button>
             </form>
         </div>
     </div>

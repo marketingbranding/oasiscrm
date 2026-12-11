@@ -40,7 +40,7 @@
                         <label x-data="salesDuplicatePhone(@js(route('sales-leads.duplicate-phone')))" x-init="$nextTick(() => checkPhone($refs.phone.value))"><span class="sales-lead-label">No. WhatsApp / Telepon <span class="sales-required-mark" aria-hidden="true">*</span></span><input x-ref="phone" name="phone" value="{{ old('phone') }}" type="tel" autocomplete="tel" required @blur="checkPhone($event.target.value)" x-bind:aria-busy="duplicatePending"><div id="lead-saya-duplicate-status" class="sales-pocketbook-duplicate-status" aria-live="polite" aria-atomic="true"><p x-show="duplicatePending" x-cloak>Memeriksa nomor duplikat...</p><div x-show="!duplicatePending && duplicates.length" x-cloak><strong>Peringatan duplikat, lead tetap dapat disimpan.</strong><template x-for="item in duplicates" :key="item.id"><div x-text="`${item.sales} / ${item.branch} / ${item.project} / ${item.date}`"></div></template></div></div></label>
                     </div>
                     @if(\App\Support\FeatureFlag::enabledForBranch('lead_stages_v3', auth()->user()->branch_id))
-                        <p class="sales-lead-stage-note">Lead baru otomatis masuk tahap Lead baru. Tahap berikutnya diubah dari halaman detail lead.</p>
+                        <p class="sales-lead-stage-note">Lead baru otomatis masuk tahap Lead baru. Tahap berikutnya dicatat dari daftar Lead Saya.</p>
                     @endif
                 </fieldset>
                 <fieldset class="sales-lead-form-group sales-lead-source-group">

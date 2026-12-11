@@ -24,7 +24,6 @@ export default function registerSalesAgendaPaper() {
                 insertSubmittedStamp(receiptForm);
                 scheduleStampSound(0.28);
             }
-            playTearSound();
             const submit = () => HTMLFormElement.prototype.submit.call(receiptForm);
             if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
                 submit();
@@ -65,8 +64,10 @@ export default function registerSalesAgendaPaper() {
 
     function insertSubmittedStamp(form) {
         try {
-            const paper = form.closest('.sales-receipt-canvas')?.querySelector('.sales-receipt-paper')
-                || document.querySelector('.sales-receipt-paper');
+            const candidates = [...document.querySelectorAll('.sales-receipt-paper')];
+            const paper = candidates.find((candidate) => candidate.offsetParent !== null)
+                || form.closest('.sales-receipt-canvas')?.querySelector('.sales-receipt-paper')
+                || candidates[0];
             if (!paper || paper.querySelector('[data-sales-stamp="terkirim"]')) {
                 return;
             }

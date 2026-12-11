@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\AppSetting;
 use App\Models\Branch;
 use App\Models\ContentItem;
 use App\Models\LeadMaster;
@@ -91,13 +92,14 @@ class SalesUiCleanupWp223Test extends TestCase
         Carbon::setTestNow(Carbon::parse('2026-07-27 09:00:00', config('app.timezone')));
         [, $project, $sales] = $this->salesContext();
         $lead = $this->lead($sales, $project, 'Lead Kartu WP223', '2026-07-20');
-        $lead->update(['current_status' => 'face_to_face', 'met_at' => '2026-07-20 10:00:00']);
+        $lead->update(['current_status' => 'face_to_face', 'met_at' => '2026-07-20 10:00:00', 'lead_stage' => 'tatap_muka']);
+        AppSetting::create(['key' => 'lead_stages_v3', 'value' => true, 'group' => 'feature_flags']);
 
         $content = $this->actingAs($sales)->get(route('sales-agendas.index', ['tab' => 'leads']))
             ->assertOk()
             ->assertSee('Solo Project · 20/07/2026')
             ->assertSee('href="https://wa.me/6281234567890"', false)
-            ->assertSee('Detail', false)
+            ->assertSee('Catat tahap', false)
             ->assertDontSee('href="tel:', false)
             ->assertDontSee('>Edit lead</a>', false)
             ->getContent();

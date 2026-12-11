@@ -15,12 +15,14 @@ test('Lead Saya exposes shareable date filter controls with preserved status and
     assert.match(view, /Minggu ini/);
     assert.match(view, /Minggu lalu/);
     assert.match(view, /Bulan ini/);
-    assert.match(view, /Pilih tanggal/);
+    assert.match(view, /Hari ini/);
+    assert.match(view, /Dari – Sampai/);
+    assert.match(view, /sales-lead-period-sheet/);
 });
 
 test('Lead Saya date controls support touch targets and URL-first browser persistence', () => {
-    assert.match(css, /\.sales-lead-date-chips :is\(a, button\) \{[^}]*min-height: 44px/s);
-    assert.match(css, /\.sales-lead-date-chips \{[^}]*overflow-x: auto/s);
+    assert.match(css, /\.sales-lead-period-option \{[^}]*min-height: 48px/s);
+    assert.match(css, /\.sales-lead-filter-chip, \.sales-lead-period-button \{[^}]*min-height: 44px/s);
     assert.match(script, /new URLSearchParams\(window\.location\.search\)/);
     assert.match(script, /localStorage\.setItem/);
     assert.match(script, /salesLeadDateFilter/);

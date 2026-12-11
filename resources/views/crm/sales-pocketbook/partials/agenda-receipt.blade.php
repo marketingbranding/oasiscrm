@@ -109,7 +109,11 @@
         @include('crm.sales-pocketbook.partials.agenda-weekend-list', ['freeDayLabel' => $freeDayLabel])
     @else
         @if($daySubmission)
-            <div class="sales-submitted-plan {{ $isFreeDay ? 'is-weekend' : '' }}" data-tour-target="work-summary">
+            <div class="sales-submitted-plan {{ $isFreeDay ? 'is-weekend' : '' }}" data-tour-target="work-summary" data-sales-submitted-plan>
+                <div class="sales-receipt-stamp-host" data-sales-receipt-stamp-host data-stamp-date="{{ $agendaDate->toDateString() }}" aria-hidden="true">
+                    <span class="sales-receipt-stamp" data-sales-stamp="terkirim">TERKIRIM {{ rtrim(rtrim(number_format($receiptSummary['normal_minutes'] / 60, 1, '.', ''), '0'), '.') }} JAM</span>
+                    @if(! $isFreeDay && $receiptSummary['remaining_minutes'] <= 0)<span class="sales-receipt-stamp sales-receipt-stamp--target" data-sales-stamp="target">TARGET TERCAPAI</span>@endif
+                </div>
                  <div class="sales-submitted-meter"><strong>{{ $isFreeDay ? ucfirst($freeDayLabel).' · '.$formatHours($receiptSummary['normal_minutes']) : $formatHours($receiptSummary['normal_minutes']).' / '.$formatHours($receiptSummary['target_minutes']) }}</strong><span>{{ $isFreeDay ? 'Tersimpan langsung' : 'Terkirim ke Koordinator' }}</span>@if(! $isFreeDay && $receiptSummary['remaining_minutes'] > 0)<b>Rencana kurang {{ $formatHours($receiptSummary['remaining_minutes']) }}</b>@else<b>Target tercapai</b>@endif @if($isFreeDay)<b class="sales-weekend-inline-stamp">{{ strtoupper($freeDayLabel) }}</b>@endif</div>
                 <p class="sales-submitted-note">{{ $isFreeDay ? ucfirst($freeDayLabel).' bebas jam dan menit.' : 'Agenda hari ini dapat dikoreksi dengan alasan minimal 10 karakter. Perubahan tercatat dalam riwayat.' }}</p>
                 @if($receiptSummary['target_minutes'])<div class="sales-submitted-meter-track"><span style="width:100%"></span></div>@endif

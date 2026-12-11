@@ -58,8 +58,9 @@ class SalesPocketbookTest extends TestCase
 
         $this->actingAs($sales)->get(route('sales-agendas.index', ['tab' => 'leads']))
             ->assertOk()
-            ->assertSee('Data konsumen')
-            ->assertSee('Sumber dan proses')
+            ->assertSee('Calon konsumen')
+            ->assertSee('Asal lead')
+            ->assertDontSee('Sumber dan proses')
             ->assertSee('Catatan')
             ->assertSee('sales-lead-mobile-list', false)
             ->assertSee('Tambah lead');
@@ -74,7 +75,7 @@ class SalesPocketbookTest extends TestCase
             ->getContent();
 
         $this->assertStringContainsString('Data belum lengkap', $content);
-        $this->assertStringContainsString('sales-lead-mobile-card-attention">Perlu perhatian</p>', $content);
+        $this->assertStringContainsString('sales-lead-mobile-card-note is-attention">Belum dihubungi', $content);
         $this->assertStringContainsString('sales-lead-attention-badge">Data belum lengkap</span>', $content);
         $this->assertStringContainsString('sales-lead-mobile-card-top', $content);
         $this->assertStringContainsString('sales-lead-mobile-card-attention', $content);

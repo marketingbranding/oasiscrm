@@ -124,7 +124,7 @@ export default function registerSalesPocketbook(Alpine) {
 
             try {
                 const saved = JSON.parse(localStorage.getItem(this.storageKey) || 'null');
-                const validPeriods = ['this_week', 'last_week', 'this_month', 'custom'];
+                const validPeriods = ['today', 'this_week', 'last_week', 'this_month', 'custom'];
                 if (!validPeriods.includes(saved?.period)) return;
                 if (saved.period === 'custom' && (!saved.dateFrom || !saved.dateTo)) return;
 

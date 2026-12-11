@@ -13,9 +13,39 @@ export default function registerSalesAgendaPaper() {
         });
     });
 
+    const stampKey = 'wp223-sales-receipt-stamp';
+    const stampHost = document.querySelector('[data-sales-receipt-stamp-host]');
+    if (stampHost) {
+        try {
+            if (window.sessionStorage?.getItem(stampKey) === stampHost.dataset.stampDate) {
+                window.sessionStorage.removeItem(stampKey);
+                if (!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+                    const plan = document.querySelector('[data-sales-submitted-plan]');
+                    plan?.classList.add('is-stamp-press');
+                    stampHost.classList.add('is-stamping');
+                    window.setTimeout(() => {
+                        playStampSound();
+                        plan?.classList.remove('is-stamp-press');
+                    }, 280);
+                }
+                window.oasisToast?.('Rencana terkirim ke koordinator.', 'success');
+            }
+        } catch (_) {
+            // Animasi cap bersifat opsional; halaman terkirim tetap tampil.
+        }
+    }
+
     document.addEventListener('submit', (event) => {
         const receiptForm = event.target.closest('[data-receipt-submit]');
         if (receiptForm && receiptForm.dataset.submitting !== 'true') {
+            try {
+                const stampDate = receiptForm.querySelector('[name="scheduled_date"]')?.value;
+                if (stampDate) {
+                    window.sessionStorage?.setItem(stampKey, stampDate);
+                }
+            } catch (_) {
+                // Simpan penanda animasi bersifat opsional.
+            }
             event.preventDefault();
             receiptForm.dataset.submitting = 'true';
             receiptForm.closest('.sales-receipt-canvas')?.classList.add('is-tearing');
@@ -57,6 +87,29 @@ export default function registerSalesAgendaPaper() {
         item.addEventListener('animationend', submit, { once: true });
         window.setTimeout(submit, 850);
     });
+
+    function playStampSound() {
+        try {
+            const AudioCtor = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtor) {
+                return;
+            }
+            const context = new AudioCtor();
+            const oscillator = context.createOscillator();
+            const gain = context.createGain();
+            oscillator.type = 'sine';
+            oscillator.frequency.setValueAtTime(140, context.currentTime);
+            oscillator.frequency.exponentialRampToValueAtTime(42, context.currentTime + 0.25);
+            gain.gain.setValueAtTime(0.22, context.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, context.currentTime + 0.25);
+            oscillator.connect(gain).connect(context.destination);
+            oscillator.start();
+            oscillator.stop(context.currentTime + 0.25);
+            oscillator.addEventListener('ended', () => context.close(), { once: true });
+        } catch (_) {
+            // Bunyi cap gagal dimainkan; tidak ada tindakan lanjutan.
+        }
+    }
 
     function playTearSound() {
         if (window.localStorage?.getItem(soundKey) === 'false' || !window.AudioContext) {

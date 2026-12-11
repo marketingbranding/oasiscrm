@@ -34,16 +34,29 @@
                     @endif
                 </fieldset>
                 <fieldset class="sales-lead-form-group">
-                    <legend>Data konsumen</legend>
+                    <legend>Calon konsumen</legend>
                     <div class="sales-lead-form-grid">
                         <label><span class="sales-lead-label">Nama Calon Konsumen <span class="sales-required-mark" aria-hidden="true">*</span></span><input name="customer_name" value="{{ old('customer_name') }}" autocomplete="name" required></label>
                         <label x-data="salesDuplicatePhone(@js(route('sales-leads.duplicate-phone')))" x-init="$nextTick(() => checkPhone($refs.phone.value))"><span class="sales-lead-label">No. WhatsApp / Telepon <span class="sales-required-mark" aria-hidden="true">*</span></span><input x-ref="phone" name="phone" value="{{ old('phone') }}" type="tel" autocomplete="tel" required @blur="checkPhone($event.target.value)" x-bind:aria-busy="duplicatePending"><div id="lead-saya-duplicate-status" class="sales-pocketbook-duplicate-status" aria-live="polite" aria-atomic="true"><p x-show="duplicatePending" x-cloak>Memeriksa nomor duplikat...</p><div x-show="!duplicatePending && duplicates.length" x-cloak><strong>Peringatan duplikat, lead tetap dapat disimpan.</strong><template x-for="item in duplicates" :key="item.id"><div x-text="`${item.sales} / ${item.branch} / ${item.project} / ${item.date}`"></div></template></div></div></label>
                     </div>
+                    @if(\App\Support\FeatureFlag::enabledForBranch('lead_stages_v3', auth()->user()->branch_id))
+                        <p class="sales-lead-stage-note">Lead baru otomatis masuk tahap Lead baru. Tahap berikutnya diubah dari halaman detail lead.</p>
+                    @endif
                 </fieldset>
-                <details class="sales-lead-form-group sales-lead-optional-fields" @if($errors->hasAny(['source', 'platform', 'campaign_name', 'current_status', 'notes']) || old('source') !== null || old('platform') !== null || old('campaign_name') !== null || old('current_status') !== null || old('notes') !== null) open @endif>
-                    <summary>Sumber dan proses</summary>
+                <fieldset class="sales-lead-form-group sales-lead-source-group">
+                    <legend>Asal lead</legend>
+                    <div class="sales-lead-source-label">Sumber Lead <span class="sales-required-mark" aria-hidden="true">*</span></div>
+                    <div class="sales-lead-source-chips" role="radiogroup" aria-label="Sumber Lead">
+                        @foreach(\App\Support\SalesLeadMasterData::SOURCES as $sourceOption)
+                            <label class="sales-lead-source-chip">
+                                <input type="radio" name="source" value="{{ $sourceOption }}" required @checked(old('source') === $sourceOption)>
+                                <span>{{ $sourceOption }}</span>
+                            </label>
+                        @endforeach
+                    </div>
+                    @error('source')<p class="sales-lead-field-error">{{ $message }}</p>@enderror
                     <div class="sales-lead-form-grid">
-                        @foreach(['source' => ['Sumber Lead', \App\Support\SalesLeadMasterData::SOURCES], 'platform' => ['Kanal Masuk', \App\Support\SalesLeadMasterData::CHANNELS], 'campaign_name' => ['Aktivitas Lead', \App\Support\SalesLeadMasterData::ACTIVITIES]] as $name => [$label, $options])
+                        @foreach(['platform' => ['Kanal Masuk', \App\Support\SalesLeadMasterData::CHANNELS], 'campaign_name' => ['Aktivitas Lead', \App\Support\SalesLeadMasterData::ACTIVITIES]] as $name => [$label, $options])
                             <label><span class="sales-lead-label">{{ $label }} <span class="sales-required-mark" aria-hidden="true">*</span></span><select name="{{ $name }}" required><option value="">Pilih {{ strtolower($label) }}</option>@foreach($options as $option)<option value="{{ $option }}" @selected(old($name) === $option)>{{ $option }}</option>@endforeach</select></label>
                         @endforeach
                         @if(\App\Support\FeatureFlag::enabledForBranch('lead_stages_v3', auth()->user()->branch_id))
@@ -53,7 +66,7 @@
                         @endif
                         <label class="sales-lead-notes-field"><span class="sales-lead-label">Catatan</span><textarea name="notes">{{ old('notes') }}</textarea></label>
                     </div>
-                </details>
+                </fieldset>
             </div>
             <div class="sales-lead-form-actions"><button name="submit_action" value="save" class="crm-button crm-button--primary crm-button--md" data-accent="sales" x-bind:disabled="submitting"><span x-show="!submitting">Simpan</span><span x-show="submitting" x-cloak>Menyimpan...</span></button><button name="submit_action" value="add_another" class="crm-button crm-button--secondary crm-button--md" x-bind:disabled="submitting"><span x-show="!submitting">Simpan &amp; Tambah Lagi</span><span x-show="submitting" x-cloak>Menyimpan...</span></button><span class="sr-only" aria-live="polite" x-text="submitting ? 'Lead sedang disimpan.' : ''"></span></div>
         </form>

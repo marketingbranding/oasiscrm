@@ -86,7 +86,7 @@ class SalesUiCleanupWp223Test extends TestCase
             ->assertDontSee('untuk 10:00');
     }
 
-    public function test_wp223_lead_saya_mobile_card_has_tel_wa_detail_without_edit(): void
+    public function test_wp223_lead_saya_mobile_card_has_wa_detail_without_tel_or_edit(): void
     {
         Carbon::setTestNow(Carbon::parse('2026-07-27 09:00:00', config('app.timezone')));
         [, $project, $sales] = $this->salesContext();
@@ -95,14 +95,16 @@ class SalesUiCleanupWp223Test extends TestCase
         $content = $this->actingAs($sales)->get(route('sales-agendas.index', ['tab' => 'leads']))
             ->assertOk()
             ->assertSee('Solo Project · 20/07/2026')
-            ->assertSee('href="tel:081234567890"', false)
             ->assertSee('href="https://wa.me/6281234567890"', false)
-            ->assertSee('>Detail</a>', false)
+            ->assertSee('Detail', false)
+            ->assertDontSee('href="tel:', false)
             ->assertDontSee('>Edit lead</a>', false)
             ->getContent();
 
         $this->assertMatchesRegularExpression('/sales-lead-mobile-card-top.*Lead Kartu WP223.*crm-status-badge/s', $content);
         $this->assertStringContainsString(route('sales-leads.show', $lead), $content);
+        $this->assertStringContainsString('Belum dihubungi 7 hari', $content);
+        $this->assertStringContainsString('aria-label="Cara membaca kartu"', $content);
     }
 
     public function test_wp223_sales_css_has_no_times_new_roman_in_sales_rules(): void

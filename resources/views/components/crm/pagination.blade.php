@@ -19,7 +19,7 @@
     }
 @endphp
 <div class="crm-pagination flex items-center justify-between gap-3 px-4 py-3 border-t-2 border-black bg-white">
-    <div class="text-xs font-['Times_New_Roman']">
+    <div class="text-xs">
         @if(method_exists($collection, 'total'))
             {{ $collection->firstItem() }}–{{ $collection->lastItem() }} dari {{ $collection->total() }}
         @else
@@ -28,9 +28,9 @@
     </div>
     @if($showPerPage)
     <div class="flex items-center gap-2">
-        <span class="text-xs font-['Times_New_Roman']">Tampilkan</span>
+        <span class="text-xs">Tampilkan</span>
         <select onchange="window.location.href=this.value"
-                class="border border-black text-xs px-1 py-0.5 font-['Times_New_Roman'] bg-white">
+                class="border border-black text-xs px-1 py-0.5 bg-white">
             <option value="{{ request()->fullUrlWithQuery(['per_page' => 15]) }}" {{ ($perPage ?? '15') == '15' ? 'selected' : '' }}>15</option>
             <option value="{{ request()->fullUrlWithQuery(['per_page' => 30]) }}" {{ ($perPage ?? '15') == '30' ? 'selected' : '' }}>30</option>
             <option value="{{ request()->fullUrlWithQuery(['per_page' => 50]) }}" {{ ($perPage ?? '15') == '50' ? 'selected' : '' }}>50</option>

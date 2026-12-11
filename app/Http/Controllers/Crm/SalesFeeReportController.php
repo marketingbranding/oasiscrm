@@ -30,7 +30,7 @@ class SalesFeeReportController extends Controller
 
         return SalesFeeReportExport::toBrowser(
             $report['rows'],
-            "laporan-fee-sales-{$dateFrom}-sampai-{$dateTo}.xlsx",
+            "laporan-aktivitas-sales-{$dateFrom}-sampai-{$dateTo}.xlsx",
         );
     }
 

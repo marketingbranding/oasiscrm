@@ -12,6 +12,7 @@ use App\Models\SalesLeadStageHistory;
 use App\Models\User;
 use App\Services\AppSettingResolver;
 use App\Services\GoogleSheetsApiService;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Mockery;
@@ -87,7 +88,10 @@ class SalesFeeReportTest extends TestCase
         $response = $this->actingAs($this->actor)->get($this->indexUrl());
 
         $response->assertOk()
-            ->assertSee('Laporan Fee Sales')
+            ->assertSee('Laporan Aktivitas Sales')
+            ->assertSee('Minggu lalu')
+            ->assertSee('Minggu ini')
+            ->assertSee('Bulan ini')
             ->assertSee('Export Excel')
             ->assertSee(route('sales-fee-reports.export', ['branch_id' => $this->branch->id] + $this->period()))
             ->assertSee('Sales Sendiri')
@@ -150,6 +154,44 @@ class SalesFeeReportTest extends TestCase
             ->assertDontSee('Lead Di Luar')->assertDontSee('Lead Proyek Kedua');
     }
 
+    public function test_br10_report_counts_legacy_survey_history_when_site_visit_update_does_not_write_stage_history(): void
+    {
+        $lead = $this->lead($this->sales, $this->project, 'Lead Survey Legacy History', '2026-07-01');
+        $this->history($lead, SalesLeadStatus::SiteVisit, '2026-08-05 10:00:00', 'site-visit-update');
+
+        $this->actingAs($this->actor)
+            ->get(route('sales-fee-reports.show', [$this->sales, $this->project] + $this->period()))
+            ->assertViewHas('metrics', fn (array $metrics): bool => $metrics['site_visit'] === 1);
+    }
+
+    public function test_br10_report_deduplicates_legacy_and_canonical_history_per_lead_metric(): void
+    {
+        DB::table('app_settings')->updateOrInsert(['key' => 'lead_stages_v3'], [
+            'value' => json_encode(true, JSON_THROW_ON_ERROR), 'group' => 'feature_flags', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        app(AppSettingResolver::class)->forget('lead_stages_v3');
+        $lead = $this->lead($this->sales, $this->project, 'Lead Duplicate Survey History', '2026-07-01');
+        $this->history($lead, SalesLeadStatus::SiteVisit, '2026-08-05 09:00:00', 'legacy-survey');
+        SalesLeadStageHistory::create([
+            'sales_lead_id' => $lead->id, 'branch_id' => $lead->branch_id, 'to_stage' => 'survey',
+            'source' => 'web', 'changed_at' => '2026-08-05 10:00:00',
+        ]);
+
+        $this->actingAs($this->actor)
+            ->get(route('sales-fee-reports.show', [$this->sales, $this->project] + $this->period()))
+            ->assertViewHas('metrics', fn (array $metrics): bool => $metrics['site_visit'] === 1);
+    }
+
+    public function test_br10_report_counts_old_lead_when_utj_history_is_in_period(): void
+    {
+        $lead = $this->lead($this->sales, $this->project, 'Lead Lama UTJ', '2026-07-01');
+        $this->history($lead, SalesLeadStatus::Utj, '2026-08-13 09:00:00', 'utj-update');
+
+        $this->actingAs($this->actor)
+            ->get(route('sales-fee-reports.show', [$this->sales, $this->project] + $this->period()))
+            ->assertViewHas('metrics', fn (array $metrics): bool => $metrics['utj'] === 1);
+    }
+
     public function test_br10_v3_fee_report_counts_canonical_stage_and_renders_survey_label(): void
     {
         DB::table('app_settings')->updateOrInsert(['key' => 'lead_stages_v3'], [
@@ -191,7 +233,7 @@ class SalesFeeReportTest extends TestCase
         $this->actingAs($this->actor)
             ->get(route('sales-fee-reports.show', [$this->sales, $this->project] + $this->period()))
             ->assertOk()
-            ->assertViewHas('metrics', fn (array $metrics) => $metrics['face_to_face'] === 1 && $metrics['site_visit'] === 1 && $metrics['utj'] === 1);
+            ->assertViewHas('metrics', fn (array $metrics) => $metrics['face_to_face'] === 2 && $metrics['site_visit'] === 1 && $metrics['utj'] === 1);
     }
 
     public function test_authoritative_lifecycle_dates_count_backdated_progression_even_after_current_status_advances(): void
@@ -286,8 +328,9 @@ class SalesFeeReportTest extends TestCase
 
         $response->assertOk()
             ->assertHeader('content-type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-            ->assertDownload('laporan-fee-sales-2026-08-01-sampai-2026-08-31.xlsx');
+            ->assertDownload('laporan-aktivitas-sales-2026-08-01-sampai-2026-08-31.xlsx');
         $sheet = IOFactory::load($response->baseResponse->getFile()->getPathname())->getActiveSheet();
+        $this->assertSame('LAPORAN AKTIVITAS SALES', $sheet->getTitle());
         $rows = $sheet->toArray(null, true, true, true);
 
         $this->assertSame(['Sales', 'Koordinator', 'Proyek', 'Total Agenda', 'Agenda Selesai', 'Total Lead'], array_values($rows[1]));
@@ -442,6 +485,18 @@ class SalesFeeReportTest extends TestCase
         $this->actingAs($this->actor)->get(route('changelogs.index'))->assertOk()->assertSeeText($title);
     }
 
+    public function test_wp221_changelog_is_idempotent_and_visible(): void
+    {
+        $title = 'Laporan Aktivitas Sales';
+        $migration = require database_path('migrations/2026_12_11_170000_add_wp221_sales_activity_report_changelog.php');
+
+        $migration->up();
+        $migration->up();
+
+        $this->assertSame(1, DB::table('changelogs')->whereNull('version')->where('title', $title)->count());
+        $this->actingAs($this->actor)->get(route('changelogs.index'))->assertOk()->assertSeeText($title);
+    }
+
     public function test_excel_export_changelog_is_idempotent_and_visible(): void
     {
         $title = 'Export Excel Laporan Fee Sales';
@@ -464,6 +519,17 @@ class SalesFeeReportTest extends TestCase
 
         $this->assertSame(1, DB::table('changelogs')->whereNull('version')->where('title', $title)->count());
         $this->actingAs($this->actor)->get(route('changelogs.index'))->assertOk()->assertSeeText($title);
+    }
+
+    public function test_br10_default_period_is_previous_monday_to_sunday_in_jakarta(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-12-11 10:00:00', 'Asia/Jakarta'));
+
+        $this->actingAs($this->actor)
+            ->get(route('sales-fee-reports.index'))
+            ->assertOk()
+            ->assertSee('value="2026-11-30"', false)
+            ->assertSee('value="2026-12-06"', false);
     }
 
     public function test_dates_are_required_valid_and_ordered(): void

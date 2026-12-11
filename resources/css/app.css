@@ -1815,6 +1815,16 @@ body.sales-personal-page .crm-feedback-bubble {
 .sales-report-table .sales-report-number { text-align: right; }
 .sales-report-conversion { display: block; color: var(--oasis-text-muted); font: 9px/1.2 var(--oasis-font-controls); }
 .sales-report-table-empty { min-width: min(32rem, calc(100vw - 4rem)); white-space: normal; }
+.sales-report-agenda-table,
+.sales-report-lead-table { table-layout: fixed; }
+.sales-report-agenda-table .sales-report-date,
+.sales-report-lead-table .sales-report-date { width: 80px; white-space: nowrap; }
+.sales-report-agenda-table .sales-report-status,
+.sales-report-lead-table .sales-report-status { width: 70px; white-space: nowrap; }
+.sales-report-agenda-table th,
+.sales-report-agenda-table td,
+.sales-report-lead-table th,
+.sales-report-lead-table td { overflow-wrap: anywhere; }
 
 @media (max-width: 1199px) {
     .sales-report-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); }

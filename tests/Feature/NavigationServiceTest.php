@@ -144,7 +144,7 @@ class NavigationServiceTest extends TestCase
         $superadminNavigation = app(NavigationService::class)->forUser($this->user('superadmin'), 'sales-fee-reports.index');
         $supplementalNavigation = app(NavigationService::class)->forUser($supplementalAdmin->fresh('role.permissions'));
         $reports = collect($adminNavigation)->firstWhere('key', 'reports');
-        $feeReport = collect($reports['children'])->firstWhere('label', 'Laporan Fee Sales');
+        $feeReport = collect($reports['children'])->firstWhere('label', 'Laporan Aktivitas Sales');
 
         $this->assertSame('sales-fee-reports.index', $feeReport['route']);
         $this->assertSame('report', $feeReport['icon']);
@@ -153,8 +153,8 @@ class NavigationServiceTest extends TestCase
         $this->assertTrue($feeReport['active']);
         $this->assertTrue($reports['active']);
         $this->assertNotContains('Review Laporan', $this->labels($adminNavigation));
-        $this->assertContains('Laporan Fee Sales', $this->labels($superadminNavigation));
-        $this->assertNotContains('Laporan Fee Sales', $this->labels($supplementalNavigation));
+        $this->assertContains('Laporan Aktivitas Sales', $this->labels($superadminNavigation));
+        $this->assertNotContains('Laporan Aktivitas Sales', $this->labels($supplementalNavigation));
     }
 
     public function test_database_is_direct_group_and_sales_keeps_buku_saku_and_consumer_workspaces(): void

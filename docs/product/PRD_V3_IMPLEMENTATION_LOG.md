@@ -25,6 +25,15 @@ PRD sumber kebenaran: `docs/product/PRD_OASIS_CRM_V3.md` versi 3.3 (D30–D33)
 - WP-2.15: baseline sebelum perubahan pada parent `1bf0794` adalah 2.370 tes, 2.369 lulus, 1 skip, 15.962 assertions; angka 16.002 pada `09f0f57` tidak dapat direkonstruksi dari repository karena selisih tersebut hanya berasal dari `composer.lock` pada rentang commit.
 
 
+## WP-2.21 — Laporan Aktivitas Sales
+
+- Implementasi berada pada branch `prd-v3/wp-2.21-laporan-aktivitas`; route dan scope lama dipertahankan.
+- Periode default menjadi minggu sebelumnya (Senin–Minggu, `Asia/Jakarta`), dengan tautan Minggu lalu, Minggu ini, dan Bulan ini. Default cabang hanya berubah untuk superadmin ke cabang pertama yang memiliki Sales; admin cabang tetap cabang utama; role pusat tidak diubah.
+- Metrik Tatap Muka, Survey, dan UTJ membaca `SalesLeadStageHistory` dan `SalesLeadStatusHistory` tanpa flag feature, mengambil event dalam periode dan menghitung satu kali per Lead per metrik. Kolom legacy `met_at`, `surveyed_at`, dan `utj_at` tetap dibaca untuk kompatibilitas data lama.
+- Audit jalur yang belum menulis `SalesLeadStageHistory`: `SalesLeadLifecycleService::updateSiteVisit()`, `convertToConsumer()`, jalur legacy `SalesLeadService::setStage()`/`reverseStage()`, inisialisasi `lead_baru` dari Sheet, dan backfill migrasi. Tidak diubah; menjadi pekerjaan lanjutan lifecycle.
+- Label tampilan dan nama file ekspor menjadi `Laporan Aktivitas Sales` dan `laporan-aktivitas-sales-<from>-sampai-<to>.xlsx`. Detail/cetak memakai layout tabel tetap dan header berulang.
+- Regresi ditambahkan untuk histori legacy/canonical, deduplikasi, Lead lama dengan UTJ dalam periode, label, ekspor, navigasi, dan akses scope.
+
 ## WP-2.19.3 — hotfix encoding struk agenda
 
 - `agenda-receipt.blade.php` dipulihkan dari basis `bb0a9982` lalu hanya perubahan logika kartu "Rencana hari ini" diterapkan ulang. Karakter rusak (tanda pisah, titik tengah, centang, tanda plus) dan sisa escape literal dari commit `efe81d68` hilang; file tersimpan UTF-8 tanpa BOM.

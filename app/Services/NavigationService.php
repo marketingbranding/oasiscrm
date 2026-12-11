@@ -82,7 +82,7 @@ class NavigationService
                 ($user->isAdminCabang() || $user->isSuperadmin())
                     && $user->hasPermission('sales_pocketbook.export')
                     && $user->hasScopedPermission('sales_pocketbook', 'export')
-                    ? $this->item('Laporan Fee Sales', 'sales-fee-reports.index', 'report', 'reports', ['sales-fee-reports.*'], $routeName, null, $moduleMaintenance)
+                    ? $this->item('Laporan Aktivitas Sales', 'sales-fee-reports.index', 'report', 'reports', ['sales-fee-reports.*'], $routeName, null, $moduleMaintenance)
                     : null,
             ]),
             $this->group('administration', 'Administrasi', 'administration', [

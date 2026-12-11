@@ -209,7 +209,7 @@ export default function registerSalesPocketbook(Alpine) {
             }
         },
 
-        updateCard(label) {
+        updateCard(label, responseData = {}) {
             const card = document.querySelector(`[data-lead-id="${CSS.escape(this.lead.id)}"]`);
             if (!card) {
                 return;
@@ -241,8 +241,24 @@ export default function registerSalesPocketbook(Alpine) {
                 wa.classList.add('is-outline');
                 wa.textContent = 'Chat lagi';
             }
+            const stageButton = card.querySelector('.sales-lead-card-stage');
+            if (stageButton) {
+                stageButton.dataset.stageCurrentKey = this.selectedStage;
+                stageButton.dataset.stageCurrentLabel = label;
+                stageButton.dataset.stageCurrentOrder = String(newOrder);
+                if (responseData.updated_at) {
+                    stageButton.dataset.stageToken = responseData.updated_at;
+                }
+            }
+            this.lead = {
+                ...this.lead,
+                currentKey: this.selectedStage,
+                currentLabel: label,
+                currentOrder: newOrder,
+                ...(responseData.updated_at ? { token: responseData.updated_at } : {}),
+            };
             if (this.selectedStage === 'utj') {
-                card.querySelector('.sales-lead-card-stage')?.remove();
+                stageButton?.remove();
             }
         },
 
@@ -271,7 +287,7 @@ export default function registerSalesPocketbook(Alpine) {
                     return;
                 }
                 const label = this.selectedLabel();
-                this.updateCard(label);
+                this.updateCard(label, data);
                 this.open = false;
                 this.toast = `Tahap ${this.lead.name} dicatat: ${label}.`;
                 const toastText = this.toast;

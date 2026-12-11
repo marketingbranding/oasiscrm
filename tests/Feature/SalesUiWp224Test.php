@@ -43,7 +43,7 @@ class SalesUiWp224Test extends TestCase
         $this->assertStringContainsString(route('sales-leads.show', $lead), $content);
         $this->assertStringNotContainsString('sales-lead-card-detail', $content);
         $this->assertStringContainsString('Catat tahap', $content);
-        $this->assertStringContainsString('Salah catat? Minta koordinator mengoreksi dari detail lead.', $content);
+        $this->assertStringContainsString('Salah catat? Koreksi dari detail lead.', $content);
         $this->assertStringContainsString('Sudah ada balasan atau obrolan', file_get_contents(resource_path('js/sales-pocketbook.js')));
     }
 

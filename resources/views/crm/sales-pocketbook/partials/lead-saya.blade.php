@@ -205,7 +205,7 @@
                 </div>
                 <button type="submit" class="crm-button crm-button--primary crm-button--md sales-lead-stage-submit" :disabled="saving || !selectedStage">Simpan: <span x-text="selectedLabel()"></span></button>
             </form>
-            <p class="sales-lead-stage-sheet-note">Salah catat? Minta koordinator mengoreksi dari detail lead.</p>
+            <p class="sales-lead-stage-sheet-note">Salah catat? Koreksi dari detail lead.</p>
         </div>
     </div>
     <div class="sales-lead-stage-toast" x-show="toast" x-cloak x-text="toast" role="status"></div>

@@ -39,8 +39,8 @@ class SalesLeadSiteVisitResultsTest extends TestCase
             ->assertSeeText('Konsumen Detail Mobile')
             ->assertSeeText($project->project_name)
             ->assertSeeText($lead->branch->name)
-            ->assertSeeText('Informasi')
-            ->assertSeeText('Riwayat hasil')
+            ->assertSeeText('Data lead')
+            ->assertSeeText('Riwayat')
             ->assertSeeText('081299900007')
             ->assertSeeText('Referensi')
             ->assertSeeText('13/08/2026')
@@ -70,7 +70,7 @@ class SalesLeadSiteVisitResultsTest extends TestCase
         $this->assertNull($lead->fresh()->lead_stage);
     }
 
-    public function test_br14_lead_detail_stage_control_is_visible_to_owned_sales_and_forwards_stage(): void
+    public function test_br14_lead_detail_is_view_only_for_owned_sales_and_stage_endpoint_still_forwards(): void
     {
         [$sales, $lead] = $this->context();
         $this->enableLeadStagesV3();
@@ -78,10 +78,10 @@ class SalesLeadSiteVisitResultsTest extends TestCase
 
         $this->actingAs($sales)->get(route('sales-leads.show', $lead))
             ->assertOk()
-            ->assertSee('sales-lead-stage-controls--progress', false)
-            ->assertSee('data-stage="dihubungi"', false)
-            ->assertDontSee('sales-lead-stage-step', false)
-            ->assertSee('Ubah tahap ke <strong x-text="stageEdit.label"></strong>?', false);
+            ->assertDontSee('sales-lead-stage-controls--progress', false)
+            ->assertDontSee('stage-button', false)
+            ->assertSeeText('Perjalanan lead')
+            ->assertSee('Koreksi tahap', false);
 
         $this->actingAs($sales)->patchJson(route('sales-leads.stage.update', $lead), [
             'stage' => 'dihubungi',
@@ -117,7 +117,8 @@ class SalesLeadSiteVisitResultsTest extends TestCase
         $this->actingAs($viewer)->get(route('sales-leads.show', $lead))
             ->assertOk()
             ->assertDontSee('sales-lead-stage-controls--progress', false)
-            ->assertSeeText('PROGRES LEAD');
+            ->assertDontSee('Koreksi tahap', false)
+            ->assertSeeText('Perjalanan lead');
     }
 
     public function test_br14_lead_detail_stage_control_is_visible_to_coordinator_only_for_current_team(): void
@@ -133,8 +134,8 @@ class SalesLeadSiteVisitResultsTest extends TestCase
 
         $this->actingAs($coordinator)->get(route('sales-leads.show', $lead))
             ->assertOk()
-            ->assertSee('sales-lead-stage-controls--progress', false)
-            ->assertSee('data-stage="dihubungi"', false);
+            ->assertDontSee('sales-lead-stage-controls--progress', false)
+            ->assertSee('Koreksi tahap', false);
         $this->actingAs($coordinator)->patchJson(route('sales-leads.stage.update', $lead), [
             'stage' => 'dihubungi',
             'action' => 'set',

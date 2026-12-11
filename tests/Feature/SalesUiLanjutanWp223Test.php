@@ -200,7 +200,8 @@ class SalesUiLanjutanWp223Test extends TestCase
 
         $this->actingAs($sales)->get(route('sales-agendas.index', ['tab' => 'agenda']))
             ->assertOk()
-            ->assertSee('1 lead dihubungi');
+            ->assertSee('lead dihubungi')
+            ->assertSee('<strong>1</strong><span>lead dihubungi</span>', false);
     }
 
     public function test_wp223_weekday_streak_continues_from_friday_to_monday(): void

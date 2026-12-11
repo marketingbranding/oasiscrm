@@ -208,6 +208,8 @@ export default function registerSalesAgendaWorkspace(Alpine) {
                 start: button.dataset.agendaStart || '',
                 end: button.dataset.agendaEnd || '',
                 location: button.dataset.agendaLocation || '',
+                deleteUrl: button.dataset.agendaDeleteUrl || '',
+                deleteCancel: button.dataset.agendaCancel || '',
             });
         },
 

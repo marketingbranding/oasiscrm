@@ -421,9 +421,10 @@ class SalesAgendaWorkspaceRenderTest extends TestCase
             ->assertOk()
             ->assertSeeText('Draft rencana tersimpan')
             ->assertSeeText('09.00–10.00')
-            ->assertSeeText('Follow-up · 1 jam')
+            ->assertSeeText('09.00–10.00 · 1 jam')
+            ->assertSeeText('Follow-up')
             ->assertSeeText('Ubah')
-            ->assertSeeText('Hapus')
+            ->assertSeeText('Hapus agenda')
             ->assertSeeText('+ Tambah agenda')
             ->assertDontSeeText('Belum ada rencana hari ini');
 
@@ -575,7 +576,8 @@ class SalesAgendaWorkspaceRenderTest extends TestCase
             ]))
             ->assertOk()
             ->assertSee('data-week-day="'.$today->addDay()->toDateString().'"', false)
-            ->assertSee('class="sales-week-navigation-day is-active"', false);
+            ->assertSee('sales-week-navigation-day', false)
+            ->assertSee('is-active', false);
     }
 
     public function test_weekly_navigation_renders_monday_to_sunday_with_selected_date(): void
@@ -652,7 +654,7 @@ class SalesAgendaWorkspaceRenderTest extends TestCase
             ->assertOk();
 
         $html = $response->getContent();
-        $this->assertStringContainsString('class="sales-week-navigation-day is-active" data-week-day="'.$today->toDateString().'"', $html);
+        $this->assertMatchesRegularExpression('/class="sales-week-navigation-day[^"]*is-active[^"]*" data-week-day="'.$today->toDateString().'"/', $html);
         $this->assertSame(1, substr_count($html, 'aria-current="date"'));
     }
 
@@ -1119,7 +1121,7 @@ class SalesAgendaWorkspaceRenderTest extends TestCase
             ->assertSee('openAgendaSheet($event)', false)
             ->assertDontSee('sales-receipt-canvas', false)
             ->assertDontSee('sales-receipt-submit-form', false)
-            ->assertDontSee('Sobek &amp; kirim ke Koordinator', false);
+            ->assertDontSee('Sobek dan kirim ke koordinator', false);
     }
 
     public function test_break_agenda_renders_distinct_status_label(): void
@@ -1247,7 +1249,7 @@ class SalesAgendaWorkspaceRenderTest extends TestCase
             ->getContent();
 
         $this->assertMatchesRegularExpression(
-            '/<div id="agenda-input"[^>]*>.*?<form[^>]*sales-receipt-submit-form--workspace[^>]*>.*?Sobek &amp; kirim ke Koordinator.*?<\/form>.*?<\/div>/s',
+            '/<div id="agenda-input"[^>]*>.*?<form[^>]*sales-receipt-submit-form--workspace[^>]*>.*?Sobek dan kirim ke koordinator.*?<\/form>.*?<\/div>/s',
             $html,
         );
     }
@@ -1303,7 +1305,7 @@ class SalesAgendaWorkspaceRenderTest extends TestCase
             ->assertSee('Terkirim ke Koordinator')
             ->assertSee('data-agenda-submitted="true"', false)
             ->assertSee($extra->title)
-            ->assertDontSee('Sobek &amp; kirim ke Koordinator', false);
+            ->assertDontSee('Sobek dan kirim ke koordinator', false);
 
         $this->assertSame(0, substr_count($response->getContent(), 'Rencana kurang'));
     }
@@ -1352,7 +1354,7 @@ class SalesAgendaWorkspaceRenderTest extends TestCase
 
         $this->assertStringContainsString('@click="openAgendaSheet($event)"', $html);
         $this->assertStringContainsString('aria-controls="sales-agenda-create-sheet"', $html);
-        $this->assertStringContainsString('+ Tambah rencana hari ini', $html);
+        $this->assertStringContainsString('+ Tambah agenda tambahan', $html);
         $this->assertStringContainsString('Simpan agenda tambahan', $html);
     }
 
@@ -1376,7 +1378,7 @@ class SalesAgendaWorkspaceRenderTest extends TestCase
             ->assertSee('AKHIR PEKAN')
             ->assertSee('TOTAL 30 menit')
             ->assertSee('TANPA TARGET')
-            ->assertSee('+ Tambah rencana akhir pekan')
+            ->assertSee('+ Tambah agenda tambahan')
             ->assertSee('sales-agenda-create-sheet', false)
             ->assertSee('openAgendaSheet($event)', false)
             ->assertDontSee('data-agenda-receipt-preview', false)

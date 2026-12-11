@@ -21,6 +21,8 @@ test('cap terkirim disisipkan di halaman lama saat submit dan dug tepat saat cap
     assert.match(paperSource, /insertSubmittedStamp\(receiptForm\)/);
     assert.match(paperSource, /dataset\.receiptStampHours/);
     assert.match(paperSource, /scheduleStampSound\(0\.28\)/);
+    assert.doesNotMatch(paperSource, /\n\s+playTearSound\(\);\n/);
+    assert.match(paperSource, /candidate\.offsetParent !== null/);
     assert.match(paperSource, /oscillator\.type = 'triangle'/);
     assert.match(paperSource, /setValueAtTime\(220, startAt\)/);
     assert.match(paperSource, /exponentialRampToValueAtTime\(90, startAt \+ 0\.15\)/);

@@ -76,7 +76,7 @@ class SalesPocketbookTest extends TestCase
             ->getContent();
 
         $this->assertStringContainsString('Data belum lengkap', $content);
-        $this->assertStringContainsString('sales-lead-mobile-card-note is-attention">Belum ada tindak lanjut', $content);
+        $this->assertStringContainsString('sales-lead-mobile-card-note is-attention" data-lead-card-note>Belum ada tindak lanjut', $content);
         $this->assertStringContainsString('sales-lead-attention-badge">Data belum lengkap</span>', $content);
         $this->assertStringContainsString('sales-lead-mobile-card-top', $content);
         $this->assertStringContainsString('sales-lead-mobile-card-attention', $content);

@@ -63,6 +63,14 @@
         ->filter(fn ($item) => $item['date'] !== null)
         ->sortByDesc(fn ($item) => $item['date']->timestamp)
         ->values();
+    $stageJourneyDates = collect([
+        'lead_baru' => $lead->lead_date,
+        'dihubungi' => $lead->contacted_at,
+        'tatap_muka' => $lead->met_at,
+        'survey' => $lead->surveyed_at,
+        'utj' => $lead->utj_at,
+    ])->map(fn ($date, string $stage) => $lead->stageHistories->firstWhere('to_stage', $stage)?->changed_at ?? $date);
+    $currentStageKey = $stageV3 ? $lead->resolveStageV3() : \App\Models\SalesLead::stageV3FromLegacy($lead->current_status);
 @endphp
 
 <div class="sales-pocketbook-workspace sales-lead-detail-page">
@@ -70,41 +78,36 @@
     <nav aria-label="Breadcrumb" class="sales-lead-detail-back"><a href="{{ route('sales-agendas.index', ['tab' => 'leads']) }}"><span aria-hidden="true">‹</span> Lead Saya</a></nav>
 
     <header class="sales-lead-detail-mobile-header">
-        <p>{{ $lead->branch?->name ?: '-' }} <span aria-hidden="true">·</span> {{ $lead->project?->project_name ?: '-' }}</p>
+        <p>{{ $lead->project?->project_name ?: '-' }} <span aria-hidden="true">·</span> {{ $lead->branch?->name ?: '-' }}</p>
         <h1>{{ $lead->customer_name }}</h1>
         <x-crm.status-badge :variant="$statusVariant">{{ $stageV3 ? $lead->stageV3Label() : $lead->current_status->label() }}</x-crm.status-badge>
         @if($lead->completed_at)<span class="sales-lead-detail-independent-status">Selesai</span>@endif
         @if($lead->current_status === \App\Enums\SalesLeadStatus::Freelance)<span class="sales-lead-detail-independent-status">Freelance</span>@endif
-        @if($leadPhone || Auth::user()->can('update', $lead))
+        @if($leadPhone)
             <div class="sales-lead-detail-contact-actions">
-                @if($leadPhone)<a class="crm-button crm-button--primary crm-button--md" data-accent="sales" href="tel:{{ $leadPhone }}">Telepon</a><a class="crm-button crm-button--secondary crm-button--md" href="https://wa.me/{{ $leadWaPhone }}">WA</a>@endif
-                @if(Auth::user()->can('update', $lead))<a class="crm-button crm-button--text crm-button--sm" href="{{ route('sales-leads.edit', $lead) }}">Edit lead</a>@endif
+                <a class="crm-button crm-button--primary crm-button--md sales-lead-detail-wa" href="https://wa.me/{{ $leadWaPhone }}">WhatsApp</a><a class="crm-button crm-button--secondary crm-button--md" href="tel:{{ $leadPhone }}">Telepon</a>
             </div>
         @endif
     </header>
 
-    <section class="sales-lead-detail-progress" aria-label="Progres lead" data-current-step="{{ $currentStep }}">
-        <div class="sales-lead-detail-progress-label"><strong>PROGRES LEAD</strong><span>LANGKAH {{ $currentStep }} DARI 5</span></div>
+    <section class="sales-lead-detail-progress sales-lead-journey" aria-label="Perjalanan lead" data-current-step="{{ $currentStep }}">
+        <h2>Perjalanan lead</h2>
         @if($stageV3)
+            @php($journeyStages = array_slice(\App\Models\SalesLead::STAGE_V3_ORDER, 0, 5))
+            @php($journeyCurrentIndex = array_search($currentStageKey, \App\Models\SalesLead::STAGE_V3_ORDER, true))
             @can('updateStageV3', $lead)
                 <div x-data="salesLeadDetailStage()" data-lead-stage-detail>
-                <div class="sales-lead-stage-controls sales-lead-stage-controls--progress" data-token="{{ app(\App\Services\OptimisticLockService::class)->token($lead) }}" role="group" aria-label="Pilih tahap lead">
-                    @foreach(array_slice(\App\Models\SalesLead::STAGE_V3_ORDER, 0, 5) as $stage)
-                        @php
-                            $label = \App\Models\SalesLead::STAGE_V3_LABELS[$stage];
-                            $currentStage = $lead->resolveStageV3();
-                            $isCorrection = array_search($currentStage, \App\Models\SalesLead::STAGE_V3_ORDER, true) > array_search($stage, \App\Models\SalesLead::STAGE_V3_ORDER, true);
-                            $isCurrent = $currentStage === $stage;
-                            $isTerminal = in_array($currentStage, ['utj', 'gugur'], true);
-                        @endphp
-                        @if($stage !== 'gugur' && ! $isTerminal)
-                            <button type="button" class="stage-button {{ array_search($currentStage, \App\Models\SalesLead::STAGE_V3_ORDER, true) >= array_search($stage, \App\Models\SalesLead::STAGE_V3_ORDER, true) ? 'done' : '' }} {{ $isCurrent ? 'is-current' : '' }}" data-url="{{ route('sales-leads.stage.update', $lead) }}" data-stage="{{ $stage }}" data-label="{{ $label }}" data-correction="{{ $isCorrection ? '1' : '0' }}" @click="stage($event)" aria-label="{{ $isCurrent ? 'Tahap saat ini '.$label : ($isCorrection ? 'Koreksi Data ke '.$label : 'Catat tahap '.$label) }}">
-                                <span>{{ $isCurrent ? 'Saat ini' : ($isCorrection ? 'Koreksi' : 'Catat') }}</span><strong>{{ $label }}</strong>
-                            </button>
-                        @else
-                            <span class="sales-lead-stage-placeholder {{ $isCurrent ? 'is-current' : '' }}" aria-label="{{ $label }}{{ $isCurrent ? ', saat ini' : '' }}"><span>{{ $isCurrent ? 'Saat ini' : 'Tahap' }}</span><strong>{{ $label }}</strong></span>
-                        @endif
-                    @endforeach
+                <div data-token="{{ app(\App\Services\OptimisticLockService::class)->token($lead) }}">
+                    <ol class="sales-lead-journey-timeline">
+                        @foreach($journeyStages as $stageIndex => $stage)
+                            @php($stageDate = $stageJourneyDates->get($stage))
+                            <li class="{{ $stageIndex < $journeyCurrentIndex ? 'is-done' : '' }} {{ $stageIndex === $journeyCurrentIndex ? 'is-current' : '' }}">
+                                <strong>{{ \App\Models\SalesLead::STAGE_V3_LABELS[$stage] }}@if($stageIndex === $journeyCurrentIndex) (sekarang)@endif</strong>
+                                <time>{{ $stageDate ? \Carbon\CarbonImmutable::parse($stageDate)->format('d/m/Y') : '-' }}</time>
+                            </li>
+                        @endforeach
+                    </ol>
+                    <button type="button" class="sales-lead-detail-correction-link" data-url="{{ route('sales-leads.stage.update', $lead) }}" data-stage="{{ $currentStageKey }}" data-label="{{ \App\Models\SalesLead::STAGE_V3_LABELS[$currentStageKey] ?? $currentStageKey }}" data-correction="1" @click="stage($event)">Koreksi tahap</button>
                 </div>
                 <div x-show="stageModalOpen" x-cloak class="sales-pocketbook-dialog-backdrop" @keydown.escape.window="closeStageModal()">
                     <div x-ref="stageDialog" role="dialog" aria-modal="true" aria-labelledby="lead-detail-stage-dialog-title" aria-describedby="lead-detail-stage-dialog-description" class="sales-pocketbook-dialog sales-pocketbook-dialog--stage" :aria-busy="stageSaving" @click.outside="closeStageModal()" @keydown.tab="trapFocus($event, $refs.stageDialog)">
@@ -114,8 +117,14 @@
                         </div>
                         <div x-ref="stageError" x-show="stageValidationError" x-text="stageValidationError" class="sales-pocketbook-dialog-error" role="alert" tabindex="-1"></div>
                         <form x-ref="stageForm" data-conflict-form @submit.prevent="saveStage()">
-                            <p class="mb-3 text-sm"><strong x-text="stageEdit.label"></strong></p>
-                            <p x-show="!stageEdit.correction && !stageEdit.reverse" class="mb-3 text-sm">Ubah tahap ke <strong x-text="stageEdit.label"></strong>?</p>
+                            <template x-if="stageEdit.correction">
+                                <fieldset class="sales-lead-correction-stages">
+                                    <legend>Tahap hasil koreksi</legend>
+                                    @foreach($journeyStages as $stage)
+                                        <label><input type="radio" name="lead_correction_stage" value="{{ $stage }}" x-model="stageEdit.targetStage"> <span>{{ \App\Models\SalesLead::STAGE_V3_LABELS[$stage] }}</span></label>
+                                    @endforeach
+                                </fieldset>
+                            </template>
                             <template x-if="stageEdit.correction || stageEdit.reverse">
                                 <x-crm.field label="Alasan perubahan" for="lead-detail-stage-reason" required hint="Perubahan mundur tahap dicatat untuk audit."><textarea id="lead-detail-stage-reason" class="sales-input" rows="3" x-model="stageEdit.reason" required></textarea></x-crm.field>
                             </template>
@@ -131,13 +140,17 @@
                 </div>
             </div>
             @else
-                <ol>
-                    @foreach(['Lead Baru', 'Dihubungi', 'Tatap Muka', 'Survey', 'UTJ'] as $index => $stepLabel)
-                        <li class="{{ $currentStep >= $index + 1 ? 'is-active' : '' }}" aria-label="{{ $stepLabel }}{{ $currentStep === $index + 1 ? ', saat ini' : '' }}"></li>
+                <ol class="sales-lead-journey-timeline">
+                    @foreach($journeyStages as $stageIndex => $stage)
+                        @php($stageDate = $stageJourneyDates->get($stage))
+                        <li class="{{ $stageIndex < $journeyCurrentIndex ? 'is-done' : '' }} {{ $stageIndex === $journeyCurrentIndex ? 'is-current' : '' }}">
+                            <strong>{{ \App\Models\SalesLead::STAGE_V3_LABELS[$stage] }}@if($stageIndex === $journeyCurrentIndex) (sekarang)@endif</strong>
+                            <time>{{ $stageDate ? \Carbon\CarbonImmutable::parse($stageDate)->format('d/m/Y') : '-' }}</time>
+                        </li>
                     @endforeach
                 </ol>
-                <div class="sales-lead-detail-progress-steps">@foreach(['Lead Baru', 'Dihubungi', 'Tatap Muka', 'Survey', 'UTJ'] as $stepLabel)<span>{{ $stepLabel }}</span>@endforeach</div>
             @endcan
+            <p class="sales-lead-journey-note">Tahap dicatat dari daftar Lead Saya.</p>
         @else
             <ol>
                 @foreach(['No Respon', 'Diskusi', 'Cek Lokasi', 'Cek SLIK', 'Akad'] as $index => $stepLabel)
@@ -148,24 +161,26 @@
         @endif
     </section>
 
-    <section class="sales-lead-detail-information" aria-labelledby="sales-lead-transfer-history-title"><h2 id="sales-lead-transfer-history-title">Riwayat alih Lead</h2>@forelse($lead->transfers as $transfer)<p class="mt-2 text-sm">{{ $transfer->created_at?->format('d/m/Y H:i') }} · {{ $transfer->fromSales?->name ?? '-' }} → {{ $transfer->toSales?->name ?? '-' }} · {{ $transfer->reason }}</p>@empty<p class="mt-2 text-sm">Belum ada riwayat alih.</p>@endforelse</section>
+    @if($lead->transfers->isNotEmpty())
+        <section class="sales-lead-detail-information" aria-labelledby="sales-lead-transfer-history-title"><h2 id="sales-lead-transfer-history-title">Riwayat alih lead</h2>@foreach($lead->transfers as $transfer)<p class="mt-2 text-sm">{{ $transfer->created_at?->format('d/m/Y H:i') }} · {{ $transfer->fromSales?->name ?? '-' }} → {{ $transfer->toSales?->name ?? '-' }} · {{ $transfer->reason }}</p>@endforeach</section>
+    @endif
 
     <section class="sales-lead-detail-information" aria-labelledby="sales-lead-information-title">
-        <h2 id="sales-lead-information-title">Informasi</h2>
-        @if($stageV3)
-            <p class="mt-2 text-sm"><strong>Keterangan transaksi:</strong> {{ $documentsComplete ? 'Data lengkap' : 'Data belum lengkap' }}; {{ $akad ? 'Akad tercatat dari transaksi tertaut' : 'Akad belum tercatat' }}.</p>
-        @endif
+        <h2 id="sales-lead-information-title">Data lead</h2>
         <dl>
             <div><dt>Telepon</dt><dd>{{ $lead->phone ?: '-' }}</dd></div>
+            <div><dt>Tanggal lead</dt><dd>{{ $lead->lead_date->format('d/m/Y') }}</dd></div>
             <div><dt>Sumber</dt><dd>{{ $lead->effective_source ?: '-' }}</dd></div>
-            <div><dt>Tanggal Lead</dt><dd>{{ $lead->lead_date->format('d/m/Y') }}</dd></div>
+            <div><dt>Kanal masuk</dt><dd>{{ $lead->platform ?: '-' }}</dd></div>
+            <div><dt>Aktivitas lead</dt><dd>{{ $lead->campaign_name ?: '-' }}</dd></div>
             <div><dt>Sales</dt><dd>{{ $lead->sales?->name ?: '-' }}</dd></div>
+            <div><dt>Catatan</dt><dd>{{ $lead->notes ?: '-' }}</dd></div>
         </dl>
-        @if($lead->notes)<p class="sales-lead-detail-note">{{ $lead->notes }}</p>@endif
+        @if($canEditLead)<p class="mt-2 text-sm"><a href="{{ route('sales-leads.edit', $lead) }}">Ubah data lead</a></p>@endif
     </section>
 
     <section class="sales-lead-detail-history" aria-labelledby="sales-lead-history-title">
-        <h2 id="sales-lead-history-title">Riwayat hasil</h2>
+        <h2 id="sales-lead-history-title">Riwayat</h2>
         @if($historyFeed->isNotEmpty())
             <ol data-lead-history-list>
                 @foreach($historyFeed as $item)
@@ -175,19 +190,13 @@
         @else
             <p class="sales-lead-detail-empty">Belum ada riwayat hasil.</p>
         @endif
-        @if($canRecord && $lead->shouldShowSiteVisitResults())
-            <x-crm.button type="button" variant="secondary" class="mt-3 w-full" @click="$dispatch('oasis:modal-open', { name: 'lead-mobile-site-visit' })">{{ $latestVisit && !$latestVisit->is_completed ? 'Lengkapi Hasil Cek Lokasi' : 'Isi Hasil Cek Lokasi' }}</x-crm.button>
-        @endif
     </section>
 
     <div class="sales-lead-detail-actions" aria-label="Aksi lead">
-        @if(!$stageV3 && $canUpdateLifecycle && $lead->current_status->isManual())
-            <x-crm.button type="button" variant="primary" accent="sales" @click="$dispatch('oasis:modal-open', { name: 'lead-update-result' })">Update hasil</x-crm.button>
-        @endif
         @if($lead->completed_at)
             <span class="sales-lead-detail-completed">Lead selesai</span>
         @elseif($canComplete)
-            <form method="POST" action="{{ route('sales-leads.complete', $lead) }}" class="sales-lead-complete-form">@csrf @method('PATCH')<input type="hidden" name="expected_updated_at" value="{{ app(\App\Services\OptimisticLockService::class)->token($lead) }}"><x-crm.button type="submit" variant="secondary" size="sm" class="sales-lead-complete-action">Tandai selesai</x-crm.button></form>
+            <form method="POST" action="{{ route('sales-leads.complete', $lead) }}" class="sales-lead-complete-form">@csrf @method('PATCH')<input type="hidden" name="expected_updated_at" value="{{ app(\App\Services\OptimisticLockService::class)->token($lead) }}"><button type="submit" class="sales-lead-complete-link">Tandai lead ini selesai</button></form>
         @endif
         @if(Auth::user()->isSuperadmin())
             <form method="POST" action="{{ route('sales-leads.destroy', $lead) }}" onsubmit="return confirm('Hapus lead ini? Lead tidak akan lagi muncul di data operasional.')">@csrf @method('DELETE')<x-crm.button type="submit" variant="danger">Hapus Lead</x-crm.button></form>

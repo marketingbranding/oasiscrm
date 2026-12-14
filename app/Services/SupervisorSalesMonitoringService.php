@@ -451,6 +451,7 @@ class SupervisorSalesMonitoringService
         }
         $sales = User::query()->whereIn('id', $canonical['sales']->pluck('id'))
             ->with([
+                'role:id,slug',
                 'branch:id,name',
                 'assignedProjects' => fn ($query) => $query->whereIn('lead_master.id', $scope['project_ids'])
                     ->where('lead_master.is_active', true)
@@ -459,7 +460,7 @@ class SupervisorSalesMonitoringService
                     ->where(fn ($query) => $query->whereNull('project_user.assignment_end_date')->orWhereDate('project_user.assignment_end_date', '>=', today()->toDateString()))
                     ->orderByDesc('project_user.is_primary')
                     ->orderBy('lead_master.project_name'),
-            ])->orderBy('name')->get(['id', 'name', 'branch_id', 'phone']);
+            ])->orderBy('name')->get(['id', 'name', 'branch_id', 'phone', 'is_active', 'account_status', 'supervisor_user_id', 'role_id']);
         $directSalesIds = array_values(array_intersect($directSalesIds, $sales->pluck('id')->map(fn ($id): int => (int) $id)->all()));
         if ($actor->hasPrimaryRole('branch_manager')) {
             $supervisorIds = $canonical['supervisors']->pluck('id')->map(fn ($id): int => (int) $id)->all();
@@ -508,7 +509,8 @@ class SupervisorSalesMonitoringService
             ->where('is_active', true)
             ->where('account_status', AccountStatus::Active)
             ->whereHas('role', fn (Builder $query) => $query->where('slug', 'sales'))
-            ->get(['id', 'name', 'branch_id', 'supervisor_user_id']);
+            ->with('role:id,slug')
+            ->get(['id', 'name', 'branch_id', 'supervisor_user_id', 'is_active', 'account_status', 'role_id']);
         $salesIds = $sales->pluck('id')->map(fn ($id): int => (int) $id)->all();
 
         $mappings = $salesIds === [] ? collect() : SalesCoordinatorSales::query()

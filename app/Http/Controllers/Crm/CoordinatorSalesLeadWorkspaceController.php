@@ -16,6 +16,7 @@ use App\Services\CoordinatorAgendaReminderService;
 use App\Services\CoordinatorLeadPushService;
 use App\Services\CoordinatorLeadTeamService;
 use App\Services\CoordinatorSalesMonitoringService;
+use App\Services\FallbackCoordinatorService;
 use App\Services\PromoOptionService;
 use App\Services\SalesAgendaReceiptService;
 use App\Services\SalesLeadTargetService;
@@ -47,6 +48,7 @@ class CoordinatorSalesLeadWorkspaceController extends Controller
         private readonly WorkspaceAccessService $workspaceAccess,
         private readonly SalesLeadTargetService $leadTargets,
         private readonly SalesLeadTransferService $transfers,
+        private readonly FallbackCoordinatorService $fallback,
     ) {}
 
     public function transfer(Request $request): JsonResponse|RedirectResponse
@@ -381,21 +383,27 @@ class CoordinatorSalesLeadWorkspaceController extends Controller
     public function changeRequest(Request $request, ContentItem $agenda): RedirectResponse
     {
         $user = $request->user();
-        abort_unless($this->teams->isCoordinator($user), 403);
         abort_unless($this->monitoring->canViewAgenda($user, $agenda), 403);
         abort_if((int) $agenda->created_by === (int) $user->id, 422, 'Kegiatan buatan sendiri tidak memerlukan permintaan ubah.');
         $data = $request->validate(['catatan' => ['required', 'string', 'min:10', 'max:200']]);
+        $sender = $user->name.' ('.$this->fallback->positionLabel($user).')';
 
         UserNotification::create([
             'user_id' => $agenda->owner_user_id,
             'type' => 'coordinator_change_request',
             'title' => 'Minta ubah kegiatan',
-            'message' => $user->name.' meminta Anda mengubah "'.$agenda->title.'": '.$data['catatan'],
+            'message' => $sender.' meminta Anda mengubah "'.$agenda->title.'": '.$data['catatan'],
             'action_url' => route('sales-agendas.show', $agenda),
             'related_type' => 'content_item',
             'related_id' => $agenda->id,
             'actor_user_id' => $user->id,
-            'data' => ['agenda_id' => $agenda->id, 'catatan' => $data['catatan'], 'coordinator_user_id' => $user->id],
+            'data' => [
+                'agenda_id' => $agenda->id,
+                'catatan' => $data['catatan'],
+                'coordinator_user_id' => $user->id,
+                'actor_name' => $user->name,
+                'actor_position' => $this->fallback->positionLabel($user),
+            ],
         ]);
 
         return back()->with('success', 'Permintaan ubah terkirim ke Sales.');

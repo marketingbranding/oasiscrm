@@ -100,6 +100,7 @@ test('wp225 supervisor monitoring css: ruler, four numbers, detail panel, mobile
 
 const coordinatorView = readFileSync(new URL('../../resources/views/crm/sales-pocketbook/coordinator-leads.blade.php', import.meta.url), 'utf8');
 const coordinatorPanel = readFileSync(new URL('../../resources/views/crm/sales-pocketbook/partials/coordinator-sales-panel.blade.php', import.meta.url), 'utf8');
+const teamActionSheets = readFileSync(new URL('../../resources/views/crm/sales-pocketbook/partials/team-action-sheets.blade.php', import.meta.url), 'utf8');
 const reminderBand = readFileSync(new URL('../../resources/views/crm/sales-pocketbook/partials/coordinator-reminder-band.blade.php', import.meta.url), 'utf8');
 const datePickerJs = readFileSync(new URL('../../resources/js/team-date-picker.js', import.meta.url), 'utf8');
 
@@ -132,21 +133,21 @@ test('wp227 calendar popover: month nav, weekday header, status dots, disabled f
 });
 
 test('wp227 reminder sheet: WA only when phone exists and notes max 200', () => {
-    assert.match(coordinatorView, /x-show="waLink\(id\)"/);
-    assert.match(coordinatorView, /maxlength="200"/);
-    assert.match(coordinatorView, /reason: 'plan'/);
-    assert.match(coordinatorView, /reason: 'result'/);
+    assert.match(teamActionSheets, /x-show="waLink\(id\)"/);
+    assert.match(teamActionSheets, /maxlength="200"/);
+    assert.match(teamActionSheets, /reminderReason: 'plan'/);
+    assert.match(teamActionSheets, /detail\.reason \|\| 'result'/);
 });
 
 test('wp227 coordinator activity sheet: times, duration bumps, ruler slots', () => {
-    assert.match(coordinatorView, /name="start_time"/);
-    assert.match(coordinatorView, /name="end_time"/);
-    assert.match(coordinatorView, /\+30 mnt/);
-    assert.match(coordinatorView, /\+4 jam/);
-    assert.match(coordinatorView, /coordinator-activity-ruler/);
-    assert.match(coordinatorView, /coordinator-activity-slots/);
-    assert.match(coordinatorView, /Isi <span/);
-    assert.match(coordinatorView, /Dari koordinator\. Sales tetap mengisi hasil dan bukti\./);
+    assert.match(teamActionSheets, /name="start_time"/);
+    assert.match(teamActionSheets, /name="end_time"/);
+    assert.match(teamActionSheets, /\+30 mnt/);
+    assert.match(teamActionSheets, /\+4 jam/);
+    assert.match(teamActionSheets, /coordinator-activity-ruler/);
+    assert.match(teamActionSheets, /coordinator-activity-slots/);
+    assert.match(teamActionSheets, /Isi <span/);
+    assert.match(teamActionSheets, /Dari atasan\. Sales tetap mengisi hasil dan bukti\./);
 });
 
 test('wp227 panel and band: remind/activity actions, change request, dismiss one hour', () => {

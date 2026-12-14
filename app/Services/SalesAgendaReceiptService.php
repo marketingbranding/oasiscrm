@@ -19,6 +19,7 @@ class SalesAgendaReceiptService
         private readonly CrmAuthorizationService $authorization,
         private readonly SalesWorkCalendarService $calendar,
         private readonly CollaborationNotificationService $notifications,
+        private readonly FallbackCoordinatorService $fallback,
     ) {}
 
     /**
@@ -408,7 +409,8 @@ class SalesAgendaReceiptService
         }
 
         $isOwnCoordinatorAgenda = (int) $agenda->created_by === (int) $actor->id
-            && $actor->hasPermission('sales_pocketbook.manage_team')
+            && $agenda->owner !== null
+            && $this->fallback->canActFor($actor, $agenda->owner)
             && blank($agenda->activity_result)
             && ! $agenda->evidence()->whereNull('purged_at')->exists();
 

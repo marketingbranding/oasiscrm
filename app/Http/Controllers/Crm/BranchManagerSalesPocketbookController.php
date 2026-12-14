@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\LeadMaster;
 use App\Models\User;
 use App\Services\BranchManagerSalesPocketbookService;
+use App\Services\CoordinatorActionContextService;
+use App\Services\FallbackCoordinatorService;
 use App\Services\SupervisorSalesMonitoringService;
 use App\Services\TeamDayMonitoringPresenter;
 use App\Services\TeamDayStatusCalendarService;
@@ -19,6 +21,8 @@ class BranchManagerSalesPocketbookController extends Controller
     public function __construct(
         private readonly SupervisorSalesMonitoringService $monitoring,
         private readonly BranchManagerSalesPocketbookService $summary,
+        private readonly FallbackCoordinatorService $fallback,
+        private readonly CoordinatorActionContextService $actionContext,
     ) {}
 
     public function index(Request $request): View|Response
@@ -105,6 +109,15 @@ class BranchManagerSalesPocketbookController extends Controller
                 fn (User $user): array => [(int) $user->id => $data['coordinatorNamesBySalesId'][$user->id] ?? []]
             );
             $data['dayBoard'] = $this->dayBoard($user, $data, $monitoringFilters);
+            $data['fallbackSalesIds'] = collect($data['salesUsers'])
+                ->filter(fn (User $sales): bool => $this->fallback->canActFor($user, $sales))
+                ->pluck('id')
+                ->map(fn ($id): int => (int) $id)
+                ->values()
+                ->all();
+            $data['actionSalesUsers'] = collect($data['salesUsers'])->whereIn('id', $data['fallbackSalesIds'])->values();
+            $data['monitorDateValue'] = $data['dayBoard']['date']->toDateString();
+            $data = array_merge($data, $this->actionContext->for($data['actionSalesUsers'], $data['dayBoard']['date']));
             $data['calendar'] = app(TeamDayStatusCalendarService::class)->month(
                 $data['dayBoard']['date'],
                 $data['salesUsers'],

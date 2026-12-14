@@ -46,7 +46,9 @@ class CoordinatorReminderBandService
     private function bandFor(User $sales, UserNotification $notification): ?array
     {
         $data = is_array($notification->data) ? $notification->data : [];
-        $coordinator = $notification->actor?->name ?? 'Koordinator';
+        $actorName = (string) ($data['actor_name'] ?? $notification->actor?->name ?? 'Atasan');
+        $actorPosition = (string) ($data['actor_position'] ?? 'Koordinator');
+        $sender = $actorName.' ('.$actorPosition.')';
         $time = $notification->created_at?->format('H.i') ?? '';
 
         if ($notification->type === CoordinatorAgendaReminderService::TYPE_PLAN) {
@@ -61,7 +63,7 @@ class CoordinatorReminderBandService
 
             return [
                 'type' => $notification->type,
-                'title' => 'Pengingat dari '.$coordinator.' (koordinator) · '.$time,
+                'title' => 'Pengingat dari '.$sender.' · '.$time,
                 'message' => $notification->message,
                 'action_label' => 'Susun rencana',
                 'action_url' => route('sales-agendas.index', ['tab' => 'agenda', 'work_date' => $date]),
@@ -77,7 +79,7 @@ class CoordinatorReminderBandService
 
             return [
                 'type' => $notification->type,
-                'title' => 'Pengingat dari '.$coordinator.' (koordinator) · '.$time,
+                'title' => 'Pengingat dari '.$sender.' · '.$time,
                 'message' => $notification->message,
                 'action_label' => 'Lengkapi hasil',
                 'action_url' => route('sales-agendas.index', ['tab' => 'agenda']),
@@ -97,8 +99,8 @@ class CoordinatorReminderBandService
 
         return [
             'type' => $notification->type,
-            'title' => 'Minta ubah "'.$agenda->title.'"'.($tanggal !== '' ? ' · '.$tanggal : '').' — dari '.$coordinator.' (koordinator)',
-            'message' => (string) ($data['catatan'] ?? 'Koordinator meminta Anda mengubah kegiatan.'),
+            'title' => 'Minta ubah "'.$agenda->title.'"'.($tanggal !== '' ? ' · '.$tanggal : '').' — dari '.$sender,
+            'message' => (string) ($data['catatan'] ?? 'Atasan meminta Anda mengubah kegiatan.'),
             'action_label' => 'Ubah kegiatan',
             'action_url' => route('sales-agendas.index', ['tab' => 'agenda', 'work_date' => $agenda->scheduled_date?->toDateString()]),
             'dismiss_key' => $notification->type.'-'.$notification->id,

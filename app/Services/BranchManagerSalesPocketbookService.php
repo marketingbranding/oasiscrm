@@ -41,7 +41,8 @@ class BranchManagerSalesPocketbookService
         $salesIds = $sales->pluck('id')->map(fn ($id): int => (int) $id)->all();
         $coordinatorNames = $team['coordinator_names_by_sales_id'];
         $directLabel = SupervisorSalesMonitoringService::DIRECT_COORDINATOR_LABEL;
-        $directLabels = [$directLabel, SupervisorSalesMonitoringService::BM_DIRECT_LABEL];
+        $directBmLabel = SupervisorSalesMonitoringService::BM_DIRECT_LABEL;
+        $directLabels = [$directLabel, $directBmLabel];
         $salesProjects = $sales->mapWithKeys(fn (User $user): array => [
             (int) $user->id => $this->resolvedProjectId($user),
         ]);
@@ -159,6 +160,12 @@ class BranchManagerSalesPocketbookService
             $directSalesCount = $projectSales->filter(
                 fn (User $user): bool => array_intersect($directLabels, $coordinatorNames[$user->id] ?? []) !== []
             )->count();
+            $directSpvCount = $projectSales->filter(
+                fn (User $user): bool => in_array($directLabel, $coordinatorNames[$user->id] ?? [], true)
+            )->count();
+            $directBmCount = $projectSales->filter(
+                fn (User $user): bool => in_array($directBmLabel, $coordinatorNames[$user->id] ?? [], true)
+            )->count();
             $projectSubmitted = $projectSalesIds === [] ? 0 : $projectSales->filter(
                 fn (User $user): bool => ($todayRows[$user->id]['submitted'] ?? false) && ($todayRows[$user->id]['requires_target'] ?? false)
             )->count();
@@ -179,6 +186,8 @@ class BranchManagerSalesPocketbookService
                     ->values()
                     ->all(),
                 'direct_sales_count' => $directSalesCount,
+                'direct_spv_count' => $directSpvCount,
+                'direct_bm_count' => $directBmCount,
                 'lead_count' => $projectLeadCount,
                 'target' => $projectTarget,
                 'pace' => $pace,
@@ -224,7 +233,12 @@ class BranchManagerSalesPocketbookService
             }
             foreach ($projectSales as $salesUser) {
                 if (($lastWeekMinutes[$salesUser->id] ?? 0) > 0 && ($lastWeekPlans[$salesUser->id] ?? 0) === 0) {
-                    $activityWithoutPlan[] = ['name' => $salesUser->name, 'user_id' => (int) $salesUser->id, 'project_id' => (int) $project->id];
+                    $activityWithoutPlan[] = [
+                        'name' => $salesUser->name,
+                        'first_name' => explode(' ', trim((string) $salesUser->name))[0],
+                        'user_id' => (int) $salesUser->id,
+                        'project_id' => (int) $project->id,
+                    ];
                 }
             }
         }
@@ -265,7 +279,7 @@ class BranchManagerSalesPocketbookService
                 'title' => $row['name'].': '.$hours.' jam kegiatan, 0 dari 5 rencana terkirim',
                 'detail' => 'Minggu lalu',
                 'tag' => null,
-                'label' => 'Lihat '.$row['name'],
+                'label' => 'Lihat '.$row['first_name'],
                 'url' => route('sales-pocketbook.index', ['tab' => 'today', 'project_id' => $row['project_id'], 'detail_sales_id' => $row['user_id']]),
             ];
         }
@@ -343,6 +357,7 @@ class BranchManagerSalesPocketbookService
                 'today_label' => $today->locale('id')->translatedFormat('j F Y'),
             ],
             'supervisors' => $supervisorBoxes,
+            'has_direct_to_bm' => collect($supervisorBoxes)->contains(fn (array $box): bool => ($box['direct'] ?? false) && $box['name'] === SupervisorSalesMonitoringService::BM_DIRECT_LABEL),
             'projects' => $projectCards,
             'projects_without_sales' => $projectsWithoutSales,
             'decisions' => $decisionItems,

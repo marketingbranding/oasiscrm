@@ -199,8 +199,11 @@ class SalesAgendaEvidenceCleanupTest extends TestCase
             if ($view === 'coordinator-leads.blade.php') {
                 // WP-2.27: koordinator membuat agenda lewat store, tidak pernah
                 // mengisi hasil (update) — perubahan lewat Minta ubah di partial.
-                $this->assertStringContainsString("route('sales-agendas.store')", $contents);
+                // WP-2.29: lembar aksi dipindah ke partial agar SPV/BM memakai ulang.
+                $sheets = file_get_contents(resource_path('views/crm/sales-pocketbook/partials/team-action-sheets.blade.php'));
+                $this->assertStringContainsString("route('sales-agendas.store')", $sheets);
                 $this->assertStringNotContainsString('route(\'sales-agendas.update\', $agenda)', $contents);
+                $this->assertStringNotContainsString('route(\'sales-agendas.update\', $agenda)', $sheets);
             } else {
                 $this->assertStringNotContainsString("route('sales-agendas.store')", $contents);
                 $this->assertStringNotContainsString("route('sales-agendas.update')", $contents);

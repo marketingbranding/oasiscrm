@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\AllPermissionsMiddleware;
+use App\Http\Middleware\AnyPermissionMiddleware;
 use App\Http\Middleware\CheckBranch;
 use App\Http\Middleware\CheckRole;
 use App\Http\Middleware\EnforceCrmReadOnly;
@@ -37,6 +38,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'module.maintenance' => EnforceModuleMaintenance::class,
             'permission' => PermissionMiddleware::class,
             'permissions.all' => AllPermissionsMiddleware::class,
+            'permissions.any' => AnyPermissionMiddleware::class,
             'not.impersonating' => RejectImpersonatedRequest::class,
             'sales.access' => RestrictSalesModuleAccess::class,
             'workspace.v2' => EnsureWorkspaceV2Enabled::class,

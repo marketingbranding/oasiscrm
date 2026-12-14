@@ -4,6 +4,7 @@ namespace App\Http\Requests\Crm;
 
 use App\Models\ContentItem;
 use App\Services\CoordinatorSalesMonitoringService;
+use App\Services\FallbackCoordinatorService;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Validator;
 
@@ -15,7 +16,9 @@ class DeleteSalesAgendaPlanRequest extends FormRequest
         $agenda = $this->route('agenda');
 
         // WP-2.27 G7: koordinator hanya menghapus kegiatan buatannya sendiri.
-        if ($user !== null && $agenda instanceof ContentItem && $user->hasPrimaryRole('sales_coordinator')) {
+        if ($user !== null && $agenda instanceof ContentItem
+            && ! $user->isSales()
+            && app(FallbackCoordinatorService::class)->isLeader($user)) {
             return app(CoordinatorSalesMonitoringService::class)->canManageAgenda($user, $agenda);
         }
 

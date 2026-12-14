@@ -4,6 +4,7 @@ namespace App\Http\Requests\Crm;
 
 use App\Models\ContentItem;
 use App\Services\CoordinatorSalesMonitoringService;
+use App\Services\FallbackCoordinatorService;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -16,8 +17,10 @@ class UpdateSubmittedSalesAgendaRequest extends FormRequest
         $user = $this->user();
         $agenda = $this->route('agenda');
 
-        if ($user !== null && $agenda instanceof ContentItem && $user->hasPrimaryRole('sales_coordinator')) {
-            // WP-2.27 G7: koordinator hanya mengubah kegiatan buatannya sendiri.
+        if ($user !== null && $agenda instanceof ContentItem
+            && ! $user->isSales()
+            && app(FallbackCoordinatorService::class)->isLeader($user)) {
+            // WP-2.27 G7: atasan hanya mengubah kegiatan buatannya sendiri.
             return app(CoordinatorSalesMonitoringService::class)->canManageAgenda($user, $agenda);
         }
 

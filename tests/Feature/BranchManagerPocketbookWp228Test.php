@@ -173,6 +173,8 @@ class BranchManagerPocketbookWp228Test extends TestCase
 
     public function test_wp228_report_groups_by_project_without_changing_other_team_tables(): void
     {
+        $this->lead($this->sales, 'Lead Minggu Ini', '2026-12-14');
+
         $bm = $this->actingAs($this->branchManager)
             ->get(route('sales-pocketbook.index', ['tab' => 'report']))
             ->assertOk()
@@ -184,6 +186,14 @@ class BranchManagerPocketbookWp228Test extends TestCase
         $perfRows = collect($bm->viewData('performanceRows'));
         $this->assertGreaterThan(0, $perfRows->count());
         $this->assertTrue($perfRows->every(fn (array $row): bool => filled($row['project_name'] ?? null)));
+        $this->assertSame(
+            $perfRows->pluck('project_name')->unique()->count(),
+            substr_count($bm->getContent(), 'class="bm-perf-subtotal"')
+        );
+
+        $soloRows = $perfRows->where('project_name', 'Proyek Solo');
+        $bm->assertSee($soloRows->sum('submitted_days').'/'.$soloRows->sum('workdays').' hari')
+            ->assertSee($soloRows->sum('new_leads').'</td>', false);
 
         $spv = $this->actingAs($this->supervisor)
             ->get(route('sales-pocketbook.index', ['view' => 'kinerja', 'period' => 'week']))

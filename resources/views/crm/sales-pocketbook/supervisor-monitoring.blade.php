@@ -121,6 +121,7 @@
                 'query' => $query,
                 'detailSalesId' => $detailSalesId,
                 'mode' => 'spv',
+                'actionSalesIds' => $fallbackSalesIds ?? [],
             ])
 
             <aside class="spv-day-attention" aria-label="Yang perlu ditindaklanjuti">
@@ -131,7 +132,13 @@
                     <p class="spv-attention-safe">Semua aman hari ini.</p>
                 @else
                     @if($belumKirimRows->isNotEmpty())
-                        <div class="spv-attention-item is-red"><strong>Ingatkan kirim rencana</strong><span>{{ $belumKirimRows->take(3)->pluck('name')->implode(', ') }}{{ $moreSuffix($belumKirimRows->count()) }}</span></div>
+                        @php($belumKirimAllowed = $belumKirimRows->whereIn('id', $fallbackSalesIds ?? [])->values())
+                        <div class="spv-attention-item is-red">
+                            <strong>Ingatkan kirim rencana</strong><span>{{ $belumKirimRows->take(3)->pluck('name')->implode(', ') }}{{ $moreSuffix($belumKirimRows->count()) }}</span>
+                            @if($belumKirimAllowed->isNotEmpty())
+                                <button type="button" @click="$dispatch('team-remind', { ids: @js($belumKirimAllowed->pluck('id')->values()), reason: 'plan' })">Ingatkan {{ $belumKirimAllowed->count() }} sales</button>
+                            @endif
+                        </div>
                     @endif
                     @if($kurangRows->isNotEmpty())
                         <div class="spv-attention-item is-amber"><strong>Rencana kurang dari target</strong><span>{{ $kurangRows->take(3)->map(fn (array $row) => $row['name'].' ('.substr($row['status'], 7).')')->implode(', ') }}{{ $moreSuffix($kurangRows->count()) }}</span></div>
@@ -197,5 +204,11 @@
             <button type="submit" class="spv-filter-sheet-submit">Tampilkan</button>
         </form>
     </div>
+
+    @include('crm.sales-pocketbook.partials.team-action-sheets', [
+        'salesUsers' => $actionSalesUsers,
+        'canCreateActivity' => $actionSalesUsers->isNotEmpty(),
+        'monitorDateValue' => $monitorDateValue,
+    ])
 </div>
 @endsection

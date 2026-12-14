@@ -167,6 +167,33 @@
                     </ol>
                 @endif
             </section>
+
+            @if(in_array((int) $detailSalesId, $fallbackSalesIds ?? [], true))
+                <section class="spv-detail-box">
+                    <h3>Aksi untuk sales</h3>
+                    <p class="spv-detail-box-desc">Hanya untuk sales yang tidak punya koordinator aktif.</p>
+                    <div class="team-day-row-actions">
+                        <button type="button" @click="$dispatch('team-remind', { ids: [{{ (int) $detailSalesId }}], reason: '{{ ($selectedSalesRow['status'] ?? '') === 'Belum kirim' ? 'plan' : 'result' }}' })">Ingatkan</button>
+                        <button type="button" @click="$dispatch('team-activity', { salesId: {{ (int) $detailSalesId }} })">+ Kegiatan</button>
+                    </div>
+                    @php($changeableAgendas = $detailAgendas->filter(fn ($agenda) => (int) $agenda->created_by !== (int) auth()->id()))
+                    @if($changeableAgendas->isNotEmpty())
+                        <h3>Minta ubah kegiatan</h3>
+                        <p class="spv-detail-box-desc">Atasan tidak mengubah kegiatan buatan Sales. Kirim catatan agar Sales memperbaikinya.</p>
+                        @foreach($changeableAgendas as $agenda)
+                            <details class="team-change-request">
+                                <summary>Minta ubah "{{ $agenda->title }}"</summary>
+                                <form method="POST" action="{{ route('coordinator-agendas.change-request', $agenda) }}" class="team-change-request-form">
+                                    @csrf
+                                    <label for="spv-change-note-{{ $agenda->id }}">Catatan untuk Sales (10–200 karakter)</label>
+                                    <textarea id="spv-change-note-{{ $agenda->id }}" name="catatan" minlength="10" maxlength="200" rows="2" required placeholder="Contoh: Jam selesai keliru, mohon sesuaikan."></textarea>
+                                    <button type="submit">Kirim permintaan</button>
+                                </form>
+                            </details>
+                        @endforeach
+                    @endif
+                </section>
+            @endif
         @endif
     </aside>
 @endif

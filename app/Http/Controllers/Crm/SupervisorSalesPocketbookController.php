@@ -5,6 +5,9 @@ namespace App\Http\Controllers\Crm;
 use App\Exports\SupervisorSalesAgendaExport;
 use App\Exports\SupervisorSalesLeadExport;
 use App\Http\Controllers\Controller;
+use App\Models\User;
+use App\Services\CoordinatorActionContextService;
+use App\Services\FallbackCoordinatorService;
 use App\Services\SupervisorSalesMonitoringService;
 use App\Services\TeamDayMonitoringPresenter;
 use App\Services\TeamDayStatusCalendarService;
@@ -17,7 +20,11 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class SupervisorSalesPocketbookController extends Controller
 {
-    public function __construct(private readonly SupervisorSalesMonitoringService $monitoring) {}
+    public function __construct(
+        private readonly SupervisorSalesMonitoringService $monitoring,
+        private readonly FallbackCoordinatorService $fallback,
+        private readonly CoordinatorActionContextService $actionContext,
+    ) {}
 
     public function index(Request $request): View|Response
     {
@@ -50,6 +57,15 @@ class SupervisorSalesPocketbookController extends Controller
             ->filter(fn ($lead): bool => in_array($lead->resolveStageV3(), ['tatap_muka', 'survey'], true))
             ->count();
         $data['dayBoard'] = $dayBoard;
+        $data['fallbackSalesIds'] = $data['salesUsers']
+            ->filter(fn (User $sales): bool => $this->fallback->canActFor($request->user(), $sales))
+            ->pluck('id')
+            ->map(fn ($id): int => (int) $id)
+            ->values()
+            ->all();
+        $data['actionSalesUsers'] = $data['salesUsers']->whereIn('id', $data['fallbackSalesIds'])->values();
+        $data['monitorDateValue'] = $dayBoard['date']->toDateString();
+        $data = array_merge($data, $this->actionContext->for($data['actionSalesUsers'], $dayBoard['date']));
         $data['teamMonitoring'] = ThemeResolver::tintaEnabledFor($request->user()) ? $dayBoard : null;
         $data['calendar'] = app(TeamDayStatusCalendarService::class)->month(
             isset($filters['calendar'])

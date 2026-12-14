@@ -209,6 +209,39 @@ class FallbackCoordinatorWp229Test extends TestCase
             ->assertRedirect();
     }
 
+    public function test_wp229_spv_ui_shows_coordinator_actions_only_for_direct_sales(): void
+    {
+        $direct = $this->salesUnderSupervisor('Sales Langsung SPV');
+        $coordinated = $this->salesUnderSupervisor('Sales Berkoordinator');
+        SalesCoordinatorSales::create(['coordinator_user_id' => $this->coordinator->id, 'sales_user_id' => $coordinated->id]);
+        $this->agendaAt($direct, 'Kegiatan milik sales langsung', '08:00', '09:00');
+
+        $this->actingAs($this->supervisor)
+            ->get(route('sales-pocketbook.index', ['view' => 'harian', 'monitor_date' => '2026-08-11']))
+            ->assertOk()
+            ->assertSee('Ingatkan 1 sales')
+            ->assertSee('team-activity', false);
+
+        $this->actingAs($this->supervisor)
+            ->get(route('sales-pocketbook.index', [
+                'view' => 'harian',
+                'monitor_date' => '2026-08-11',
+                'detail_sales_id' => $direct->id,
+            ]))
+            ->assertOk()
+            ->assertSee('Aksi untuk sales')
+            ->assertSee('Minta ubah kegiatan');
+
+        $this->actingAs($this->supervisor)
+            ->get(route('sales-pocketbook.index', [
+                'view' => 'harian',
+                'monitor_date' => '2026-08-11',
+                'detail_sales_id' => $coordinated->id,
+            ]))
+            ->assertOk()
+            ->assertDontSee('Aksi untuk sales');
+    }
+
     private function salesUnderSupervisor(string $name, bool $noSupervisor = false): User
     {
         $sales = $this->user('sales', $name);

@@ -312,6 +312,9 @@ class CoordinatorTeamWorkspaceWp227Test extends TestCase
         $band = app(CoordinatorReminderBandService::class)->forSales($this->sales);
         $this->assertNotNull($band);
         $this->assertSame('coordinator_change_request', $band['type']);
+        $this->assertStringContainsString('"'.$agenda->title.'"', $band['title']);
+        $this->assertStringContainsString($agenda->scheduled_date->locale('id')->translatedFormat('D j M'), $band['title']);
+        $this->assertStringContainsString('work_date='.$agenda->scheduled_date->toDateString(), $band['action_url']);
 
         // Sales mengubah kegiatan → pita hilang.
         $notification->forceFill(['created_at' => now()->subHour()])->save();

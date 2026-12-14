@@ -193,6 +193,80 @@ test('load more appends lead rows and refreshes the next page link without repla
     assert.equal(more.getAttribute('href'), '/buku-saku-sales?lead_page=3');
 });
 
+test('post form inside the panel submits natively instead of becoming a GET', () => {
+    let prevented = false;
+    let fetched = false;
+    const form = makeNode({
+        getAttribute(name) {
+            return name === 'method' ? 'post' : null;
+        },
+        closest(selector) {
+            return selector === '#sales-detail form' ? form : null;
+        },
+    });
+    const root = makeNode({ querySelector: () => null });
+    const doc = { querySelector: () => null, querySelectorAll: () => [] };
+    const win = {
+        location: { href: 'http://localhost/buku-saku-sales?detail_sales_id=7' },
+        fetch: async () => {
+            fetched = true;
+
+            return { ok: true, text: async () => '' };
+        },
+        history: { pushState() {} },
+        addEventListener() {},
+    };
+    const controller = createPanelController({ root, doc, win });
+
+    controller.onSubmit({ target: form, preventDefault() { prevented = true; } });
+
+    assert.equal(prevented, false, 'Form POST harus submit normal, bukan dicegat.');
+    assert.equal(fetched, false, 'Form POST tidak boleh diubah menjadi pemuatan panel.');
+});
+
+test('get form inside the panel still loads through the panel', async () => {
+    const requests = [];
+    let prevented = false;
+    const form = makeNode({
+        getAttribute(name) {
+            if (name === 'method') return 'get';
+            if (name === 'action') return 'http://localhost/buku-saku-sales?detail_sales_id=7';
+
+            return null;
+        },
+        querySelector: () => null,
+        closest(selector) {
+            return selector === '#sales-detail form' ? form : null;
+        },
+    });
+    const root = makeNode({ querySelector: () => null });
+    const doc = { querySelector: () => null, querySelectorAll: () => [] };
+    const win = {
+        location: { href: 'http://localhost/buku-saku-sales?detail_sales_id=7' },
+        FormData: class {
+            entries() {
+                return [['catatan', ' Mohon ubah ']];
+            }
+        },
+        fetch: async (url, options) => {
+            requests.push({ url, options });
+
+            return { ok: true, text: async () => '<div id="sales-detail"></div>' };
+        },
+        history: { pushState() {} },
+        addEventListener() {},
+    };
+    const controller = createPanelController({ root, doc, win });
+
+    controller.onSubmit({ target: form, preventDefault() { prevented = true; } });
+    await flush();
+
+    assert.equal(prevented, true);
+    assert.equal(requests.length, 1);
+    assert.match(requests[0].url, /catatan=Mohon\+ubah/);
+    assert.doesNotMatch(requests[0].url, /_token=/);
+});
+
 test('failed panel fetch shows the retry message', async () => {
     const link = makeNode({
         getAttribute(name) {

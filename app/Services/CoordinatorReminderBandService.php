@@ -93,12 +93,14 @@ class CoordinatorReminderBandService
             return null;
         }
 
+        $tanggal = $agenda->scheduled_date?->locale('id')->translatedFormat('D j M') ?? '';
+
         return [
             'type' => $notification->type,
-            'title' => 'Minta ubah dari '.$coordinator.' (koordinator) · '.$time,
+            'title' => 'Minta ubah "'.$agenda->title.'"'.($tanggal !== '' ? ' · '.$tanggal : ''),
             'message' => (string) ($data['catatan'] ?? 'Koordinator meminta Anda mengubah kegiatan.'),
             'action_label' => 'Ubah kegiatan',
-            'action_url' => route('sales-agendas.show', $agenda),
+            'action_url' => route('sales-agendas.index', ['tab' => 'agenda', 'work_date' => $agenda->scheduled_date?->toDateString()]),
             'dismiss_key' => $notification->type.'-'.$notification->id,
         ];
     }

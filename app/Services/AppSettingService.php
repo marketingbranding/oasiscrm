@@ -52,11 +52,17 @@ class AppSettingService
                     continue;
                 }
 
-                $setting->fill([
-                    'value' => $value,
-                    'group' => $definition['group'],
-                    'updated_by' => $actor->id,
-                ])->save();
+                if ($value === null) {
+                    // Nullable settings (mis. target bawaan) use absence of a row
+                    // for "belum diatur"; the resolver falls back to the null default.
+                    $setting->delete();
+                } else {
+                    $setting->fill([
+                        'value' => $value,
+                        'group' => $definition['group'],
+                        'updated_by' => $actor->id,
+                    ])->save();
+                }
 
                 ActivityLog::query()->create([
                     'causer_id' => $actor->id,

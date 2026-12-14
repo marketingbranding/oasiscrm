@@ -154,6 +154,23 @@ class BranchManagerPocketbookWp228Test extends TestCase
         ])->assertForbidden();
     }
 
+    public function test_wp228_today_grouped_by_project_and_panel_without_actions(): void
+    {
+        $response = $this->actingAs($this->branchManager)
+            ->get(route('sales-pocketbook.index', ['tab' => 'today']))
+            ->assertOk()
+            ->assertSee('Proyek Solo · 0 dari 1 kirim')
+            ->assertSee('Proyek Kedua · 0 dari 1 kirim')
+            ->assertSee('Koordinator Solo')
+            ->assertSee('Sales Solo')
+            ->assertDontSee('Ingatkan')
+            ->assertDontSee('+ Kegiatan');
+
+        $panel = $this->actingAs($this->branchManager)
+            ->get(route('sales-pocketbook.index', ['tab' => 'today', 'detail_sales_id' => $this->sales->id]), ['X-Spv-Panel' => '1']);
+        $panel->assertOk()->assertDontSee('id="crm-sidebar"', false);
+    }
+
     public function test_wp228_summary_project_stale_and_funnel_match_existing_services(): void
     {
         $stale = $this->lead($this->sales, 'Lead Tanpa Kabar', '2026-12-02');

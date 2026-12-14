@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Crm;
 
 use App\Http\Controllers\Controller;
 use App\Models\LeadMaster;
+use App\Models\User;
 use App\Services\BranchManagerSalesPocketbookService;
 use App\Services\SupervisorSalesMonitoringService;
 use App\Services\TeamDayMonitoringPresenter;
@@ -97,6 +98,9 @@ class BranchManagerSalesPocketbookController extends Controller
         $data = array_merge($data, $this->monitoring->resolve($user, $monitoringFilters));
 
         if ($view === 'harian') {
+            $data['salesProjectNames'] = collect($data['salesUsers'])->mapWithKeys(
+                fn (User $user): array => [(int) $user->id => $user->resolved_project_name ?? 'Proyek belum ditentukan']
+            );
             $data['dayBoard'] = $this->dayBoard($user, $data, $monitoringFilters);
             $data['calendar'] = app(TeamDayStatusCalendarService::class)->month(
                 $data['dayBoard']['date'],

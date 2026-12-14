@@ -187,11 +187,12 @@
         @include('crm.sales-pocketbook.partials.team-day-numbers', ['dayBoard' => $dayBoard])
 
         <div class="spv-day-main">
-            @include('crm.sales-pocketbook.partials.team-day-board', [
+            @include('crm.sales-pocketbook.partials.bm-day-board', [
                 'dayBoard' => $dayBoard,
                 'query' => $url,
                 'detailSalesId' => $detailSalesId,
-                'mode' => 'spv',
+                'salesProjectNames' => $salesProjectNames ?? collect(),
+                'rowUrl' => fn (array $row): string => $url(['detail_sales_id' => $row['id'], 'detail_tab' => 'ringkasan']),
             ])
 
             <aside class="spv-day-attention" aria-label="Yang perlu ditindaklanjuti">

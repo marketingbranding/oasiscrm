@@ -97,7 +97,7 @@ class CoordinatorReminderBandService
 
         return [
             'type' => $notification->type,
-            'title' => 'Minta ubah "'.$agenda->title.'"'.($tanggal !== '' ? ' · '.$tanggal : ''),
+            'title' => 'Minta ubah "'.$agenda->title.'"'.($tanggal !== '' ? ' · '.$tanggal : '').' — dari '.$coordinator.' (koordinator)',
             'message' => (string) ($data['catatan'] ?? 'Koordinator meminta Anda mengubah kegiatan.'),
             'action_label' => 'Ubah kegiatan',
             'action_url' => route('sales-agendas.index', ['tab' => 'agenda', 'work_date' => $agenda->scheduled_date?->toDateString()]),

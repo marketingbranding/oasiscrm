@@ -314,6 +314,7 @@ class CoordinatorTeamWorkspaceWp227Test extends TestCase
         $this->assertSame('coordinator_change_request', $band['type']);
         $this->assertStringContainsString('"'.$agenda->title.'"', $band['title']);
         $this->assertStringContainsString($agenda->scheduled_date->locale('id')->translatedFormat('D j M'), $band['title']);
+        $this->assertStringContainsString('— dari '.$this->coordinator->name.' (koordinator)', $band['title']);
         $this->assertStringContainsString('work_date='.$agenda->scheduled_date->toDateString(), $band['action_url']);
 
         // Sales mengubah kegiatan → pita hilang.

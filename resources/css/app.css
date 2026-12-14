@@ -7334,7 +7334,7 @@ body.sales-personal-page #agenda-input.sales-receipt-bottom-bar .sales-receipt-a
 .spv-tabs-sentence { margin: 0; font-size: 13px; font-weight: 600; color: #333; }
 .spv-date-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .spv-date-meta { margin: 0; font-size: 12px; font-weight: 700; color: #55503f; }
-.spv-date-today { display: inline-flex; align-items: center; justify-content: center; height: 36px; padding: 0 12px; border: 2px solid #111; background: #fff; color: #111; font-weight: 800; text-decoration: none; font-size: 13px; box-sizing: border-box; }
+.spv-date-nav a.spv-date-today { display: inline-flex; align-items: center; justify-content: center; width: auto; min-width: 0; height: 36px; padding: 0 12px; border: 2px solid #111; background: #fff; color: #111; font-size: 13px; font-weight: 800; text-decoration: none; white-space: nowrap; box-sizing: border-box; }
 .spv-date-today.is-today { background: #fcc20f; }
 .spv-day-numbers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .spv-day-number { background: #fff; border: 2px solid #111; border-top-width: 8px; padding: 12px 14px; display: grid; gap: 2px; }
@@ -7352,7 +7352,10 @@ body.sales-personal-page #agenda-input.sales-receipt-bottom-bar .sales-receipt-a
 .spv-day-group.is-kurang h2 { background: #fff3b0; }
 .spv-day-group.is-tercapai h2 { background: #e6f4ec; }
 .spv-day-group.is-bebas h2 { background: #e8e3d6; }
+.spv-day-group { --spv-day-meta-width: 96px; }
 .spv-day-ruler-head { display: grid; grid-template-columns: minmax(140px, 220px) minmax(0, 1fr) auto; gap: 12px; margin-bottom: 4px; padding: 0 2px; }
+.spv-day-row-main { grid-template-columns: minmax(140px, 220px) minmax(0, 1fr) auto; }
+.spv-day-ruler-head > span:last-child { min-width: var(--spv-day-meta-width); }
 .spv-ruler-head-scale { position: relative; display: block; height: 14px; font-size: 10px; font-weight: 700; color: #6b6659; }
 .spv-ruler-head-scale span { position: absolute; transform: translateX(-50%); }
 .spv-ruler-head-scale span:first-child { transform: none; }

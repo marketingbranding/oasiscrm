@@ -133,7 +133,7 @@
                     @if($groupBox['key'] !== 'bebas' || $groupBox['rows']->isNotEmpty())
                         <section class="spv-day-group is-{{ $groupBox['key'] }}" aria-label="{{ $groupBox['title'] }}">
                             <h2>{{ $groupBox['title'] }}</h2>
-                            <div class="spv-ruler-head spv-day-ruler-head"><span></span><span class="spv-ruler-head-scale">@foreach(range(7, 19, 2) as $hour)<span style="left:{{ (($hour - 7) / 12) * 100 }}%">{{ sprintf('%02d', $hour) }}</span>@endforeach</span><span></span></div>
+                            <div class="spv-ruler-head spv-day-ruler-head"><span></span><span class="spv-ruler-head-scale">@foreach(range(7, 19, 2) as $hour)<span style="left:{{ (($hour - 7) / 12) * 100 }}%">{{ sprintf('%02d', $hour) }}</span>@endforeach</span><span class="spv-ruler-head-meta"></span></div>
                             @if($groupBox['rows']->isEmpty())
                                 <p class="spv-day-group-empty">Tidak ada</p>
                             @else

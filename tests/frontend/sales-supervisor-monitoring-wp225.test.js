@@ -34,6 +34,12 @@ test('wp226 UAT contract: date button, shared ruler scale, performance groups, m
     assert.match(appStyles, /\.spv-day-number small \{ display: none; }/);
 });
 
+test('wp226 UAT final: hari ini button overrides arrow sizing and ruler header reserves row meta column', () => {
+    assert.match(appStyles, /\.spv-date-nav a\.spv-date-today \{[^}]*width: auto;[^}]*min-width: 0;[^}]*height: 36px;[^}]*padding: 0 12px;[^}]*font-size: 13px;[^}]*font-weight: 800;[^}]*white-space: nowrap/s);
+    assert.match(appStyles, /\.spv-day-ruler-head \{[^}]*grid-template-columns: minmax\(140px, 220px\) minmax\(0, 1fr\) auto/s);
+    assert.match(view, /spv-ruler-head-meta/);
+});
+
 test('wp225 supervisor monitoring css: ruler, four numbers, detail panel, mobile order', () => {
     assert.match(appStyles, /\.spv-mon-numbers \{ display: grid; grid-template-columns: repeat\(4,/s);
     assert.match(appStyles, /\.spv-mon-number\.is-yellow \{ border-left-color: #fcc20f/);

@@ -210,8 +210,31 @@
                 @endif
             </section>
              @if($hasCompletedAgendas)
-                  <div class="sales-reference-empty sales-reference-complete-list" data-tour-target="agenda-row" role="status"><div class="sales-reference-empty-mark" aria-hidden="true">✓</div><strong>Rencana hari ini</strong><span>Semua kegiatan sudah selesai. Kirim ke koordinator bila target tercapai.</span><ol>@foreach($agendas as $agenda)<li><span><b>{{ str_replace(':', '.', substr((string) $agenda->start_time, 0, 5)) }}–{{ str_replace(':', '.', substr((string) $agenda->end_time, 0, 5)) }}</b><strong>{{ $agenda->title }}</strong></span><x-crm.status-badge variant="success">Selesai</x-crm.status-badge></li>@endforeach</ol></div>
-              @elseif($hasDraftAgendas)
+                  <div class="sales-reference-empty sales-reference-complete-list sales-agenda-rows-box" data-tour-target="agenda-row" role="status">
+                      <div class="sales-agenda-rows-box-heading"><strong>Rencana hari ini</strong><span>Semua kegiatan sudah selesai. Kirim ke koordinator bila target tercapai.</span></div>
+                      <ol>
+                          @foreach($buildTimelineRows($agendas) as $timelineRow)
+                              @if($timelineRow['type'] === 'agenda')
+                                  @include('crm.sales-pocketbook.partials.agenda-row', [
+                                      'agenda' => $timelineRow['agenda'],
+                                      'showStatus' => true,
+                                      'statusLabel' => 'Selesai',
+                                      'statusClass' => 'is-done',
+                                      'canEdit' => $agendaService->canEditDraft(auth()->user(), $timelineRow['agenda'], false),
+                                      'updateUrl' => route('sales-agendas.plan.update', $timelineRow['agenda']),
+                                      'deleteUrl' => route('sales-agendas.plan.destroy', $timelineRow['agenda']),
+                                      'deleteCancel' => $timelineRow['agenda']->status === 'done' || filled($timelineRow['agenda']->activity_result) || $timelineRow['agenda']->hasActiveEvidence() ? 'true' : 'false',
+                                  ])
+                              @elseif($timelineRow['type'] === 'break')
+                                  <li class="sales-agenda-break-row">Istirahat {{ sprintf('%02d.%02d–%02d.%02d', intdiv($timelineRow['start'], 60), $timelineRow['start'] % 60, intdiv($timelineRow['end'], 60), $timelineRow['end'] % 60) }}</li>
+                              @else
+                                  @include('crm.sales-pocketbook.partials.agenda-gap-row', ['gapStart' => $timelineRow['start'], 'gapEnd' => $timelineRow['end'], 'withFillButton' => true])
+                              @endif
+                          @endforeach
+                      </ol>
+                      <button type="button" class="sales-draft-add-trigger" @click="openAgendaSheet($event)" aria-haspopup="dialog" aria-controls="sales-agenda-create-sheet"><span>+ Tambah agenda</span></button>
+                  </div>
+             @elseif($hasDraftAgendas)
                   <div class="sales-reference-empty sales-reference-draft-list sales-agenda-rows-box" data-tour-target="agenda-row" role="status">
                       <div class="sales-agenda-rows-box-heading"><strong>Draft rencana</strong><span>{{ $draftAgendas->count() }} kegiatan, belum dikirim</span></div>
                       <ol>

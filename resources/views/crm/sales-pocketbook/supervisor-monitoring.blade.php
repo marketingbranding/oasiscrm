@@ -103,7 +103,7 @@
                 <strong class="spv-date-full">{{ $monitorDate->locale('id')->translatedFormat('l, d F Y') }}</strong>
                 <strong class="spv-date-short">{{ $monitorDate->locale('id')->translatedFormat('D, d M') }}</strong>
                 <a href="{{ route('sales-pocketbook.index', $query(['monitor_date' => $monitorDate->addDay()->toDateString(), 'view' => 'harian'])) }}" aria-label="Hari berikutnya">›</a>
-                <a class="spv-date-today" href="{{ route('sales-pocketbook.index', $query(['monitor_date' => $todayJakarta->toDateString(), 'view' => 'harian'])) }}">Hari ini</a>
+                <a class="spv-date-today {{ $monitorDate->isSameDay($todayJakarta) ? 'is-today' : '' }}" href="{{ route('sales-pocketbook.index', $query(['monitor_date' => $todayJakarta->toDateString(), 'view' => 'harian'])) }}">Hari ini</a>
             </div>
             <p class="spv-date-meta">Diperbarui {{ $dayBoard['now']->format('H.i') }} · Target hari ini {{ $dayBoard['target_label'] }}</p>
         </div>
@@ -133,7 +133,7 @@
                     @if($groupBox['key'] !== 'bebas' || $groupBox['rows']->isNotEmpty())
                         <section class="spv-day-group is-{{ $groupBox['key'] }}" aria-label="{{ $groupBox['title'] }}">
                             <h2>{{ $groupBox['title'] }}</h2>
-                            <div class="spv-ruler-head spv-day-ruler-head"><span></span><span class="spv-ruler-head-labels">@foreach(range(7, 19, 2) as $hour)<span>{{ sprintf('%02d', $hour) }}</span>@endforeach</span><span></span></div>
+                            <div class="spv-ruler-head spv-day-ruler-head"><span></span><span class="spv-ruler-head-scale">@foreach(range(7, 19, 2) as $hour)<span style="left:{{ (($hour - 7) / 12) * 100 }}%">{{ sprintf('%02d', $hour) }}</span>@endforeach</span><span></span></div>
                             @if($groupBox['rows']->isEmpty())
                                 <p class="spv-day-group-empty">Tidak ada</p>
                             @else
@@ -219,8 +219,8 @@
         <div class="spv-perf-table-wrap">
             <table class="spv-perf-table">
                 <thead>
-                    <tr><th rowspan="2">Sales</th><th colspan="2">Disiplin rencana</th><th colspan="6">Lead yang bergerak dalam periode</th><th rowspan="2">Perlu dicek</th></tr>
-                    <tr><th>Hari kirim</th><th>Jam kegiatan total</th><th>Lead baru</th><th>Dihubungi</th><th>Tatap muka</th><th>Survey</th><th>UTJ</th><th>Lead tanpa kabar</th></tr>
+                    <tr><th rowspan="2">Sales</th><th colspan="2" class="spv-perf-group-discipline">Disiplin rencana</th><th colspan="5" class="spv-perf-group-movement">Lead yang bergerak dalam periode</th><th rowspan="2" class="spv-perf-group-check">Perlu dicek</th></tr>
+                    <tr><th class="spv-perf-group-discipline">Hari kirim</th><th class="spv-perf-group-discipline">Jam kegiatan total</th><th class="spv-perf-group-movement">Lead baru</th><th class="spv-perf-group-movement">Dihubungi</th><th class="spv-perf-group-movement">Tatap muka</th><th class="spv-perf-group-movement">Survey</th><th class="spv-perf-group-movement">UTJ</th><th class="spv-perf-group-check">Lead tanpa kabar</th></tr>
                 </thead>
                 <tbody>
                     @forelse($perfRows as $perfRow)
@@ -283,6 +283,7 @@
         @php($submittedLastFive = $lastFiveWorkDays->where('submitted', true)->count())
         @php($todayWeekMinutes = (int) ($selectedDays->last()['minutes'] ?? 0))
         @php($movementWeek = $selectedSalesWeekMovement ?? [])
+        @php($detailPeriodLabel = $viewMode === 'kinerja' ? (['week' => 'Minggu ini', 'last_week' => 'Minggu lalu', 'month' => 'Bulan ini', 'custom' => 'Rentang'][$filters['period'] ?? 'week'] ?? 'Rentang').' ('.$periodRangeLabel.')' : 'Minggu ini')
         <div class="spv-detail-backdrop" @click="window.location = @js($detailCloseUrl)" @keydown.escape.window="window.location = @js($detailCloseUrl)" aria-hidden="true"></div>
         <aside id="sales-detail" class="spv-sales-detail">
             <div class="spv-detail-topbar">
@@ -296,7 +297,7 @@
             @endif
 
             <div class="spv-detail-summary-box">
-                Kirim rencana {{ $submittedLastFive }} dari {{ $lastFiveWorkDays->count() }} hari kerja terakhir. Hari ini {{ $fmtHours($todayWeekMinutes) }} jam. Minggu ini {{ $movementWeek['tatap_muka'] ?? 0 }} lead naik ke Tatap muka, {{ $movementWeek['utj'] ?? 0 }} UTJ.
+                Kirim rencana {{ $submittedLastFive }} dari {{ $lastFiveWorkDays->count() }} hari kerja terakhir. Hari ini {{ $fmtHours($todayWeekMinutes) }} jam. {{ $detailPeriodLabel }} {{ $movementWeek['tatap_muka'] ?? 0 }} lead naik ke Tatap muka, {{ $movementWeek['utj'] ?? 0 }} UTJ.
             </div>
 
             <nav class="spv-detail-tabs" aria-label="Tab detail sales">
@@ -309,7 +310,7 @@
                     @foreach(['view' => $viewMode, 'period' => $filters['period'] ?? null, 'date_from' => $filters['date_from'] ?? null, 'date_to' => $filters['date_to'] ?? null, 'coordinator_id' => $filters['coordinator_id'] ?? null, 'sales_id' => $filters['sales_id'] ?? null, 'detail_sales_id' => $detailSalesId, 'detail_tab' => 'lead', 'lead_stage' => $leadStageFilter ?? 'semua', 'monitor_date' => $monitorDate->toDateString()] as $hiddenName => $hiddenValue)
                         @if(filled($hiddenValue))<input type="hidden" name="{{ $hiddenName }}" value="{{ $hiddenValue }}">@endif
                     @endforeach
-                    <label><span class="sr-only">Cari nama atau nomor HP lead</span><input type="search" name="lead_q" value="{{ $leadQ ?? '' }}" placeholder="Cari nama atau nomor HP" maxlength="100"></label>
+                    <label><span class="sr-only">Cari nama atau nomor HP lead</span><input type="search" name="lead_q" value="{{ $leadQ ?? '' }}" placeholder="Cari nama / HP" maxlength="100"></label>
                     <button type="submit">Cari</button>
                 </form>
                 <div class="spv-detail-lead-chips">
@@ -338,7 +339,7 @@
                             @else
                                 <span>Belum dihubungi</span>
                             @endif
-                            <em>{{ \App\Models\SalesLead::STAGE_V3_LABELS[$detailLeadStage] ?? $detailLeadStage }}</em>
+                            <em class="spv-lead-stage-badge is-{{ $detailLeadStage }}">{{ \App\Models\SalesLead::STAGE_V3_LABELS[$detailLeadStage] ?? $detailLeadStage }}</em>
                         </li>
                     @empty
                         <li>Tidak ada lead pada filter ini.</li>

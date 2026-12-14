@@ -7334,7 +7334,8 @@ body.sales-personal-page #agenda-input.sales-receipt-bottom-bar .sales-receipt-a
 .spv-tabs-sentence { margin: 0; font-size: 13px; font-weight: 600; color: #333; }
 .spv-date-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .spv-date-meta { margin: 0; font-size: 12px; font-weight: 700; color: #55503f; }
-.spv-date-today { display: inline-flex; align-items: center; min-height: 40px; padding: 8px 14px; border: 2px solid #111; background: #fff; color: #111; font-weight: 800; text-decoration: none; font-size: 13px; }
+.spv-date-today { display: inline-flex; align-items: center; justify-content: center; height: 36px; padding: 0 12px; border: 2px solid #111; background: #fff; color: #111; font-weight: 800; text-decoration: none; font-size: 13px; box-sizing: border-box; }
+.spv-date-today.is-today { background: #fcc20f; }
 .spv-day-numbers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .spv-day-number { background: #fff; border: 2px solid #111; border-top-width: 8px; padding: 12px 14px; display: grid; gap: 2px; }
 .spv-day-number strong { font-size: 30px; font-weight: 900; line-height: 1; }
@@ -7351,8 +7352,11 @@ body.sales-personal-page #agenda-input.sales-receipt-bottom-bar .sales-receipt-a
 .spv-day-group.is-kurang h2 { background: #fff3b0; }
 .spv-day-group.is-tercapai h2 { background: #e6f4ec; }
 .spv-day-group.is-bebas h2 { background: #e8e3d6; }
-.spv-day-ruler-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; margin-bottom: 4px; }
-.spv-ruler-head-labels { display: flex; justify-content: space-between; min-width: 240px; font-size: 10px; font-weight: 700; color: #6b6659; }
+.spv-day-ruler-head { display: grid; grid-template-columns: minmax(140px, 220px) minmax(0, 1fr) auto; gap: 12px; margin-bottom: 4px; padding: 0 2px; }
+.spv-ruler-head-scale { position: relative; display: block; height: 14px; font-size: 10px; font-weight: 700; color: #6b6659; }
+.spv-ruler-head-scale span { position: absolute; transform: translateX(-50%); }
+.spv-ruler-head-scale span:first-child { transform: none; }
+.spv-ruler-head-scale span:last-child { transform: translateX(-100%); }
 .spv-day-rows { list-style: none; margin: 0; padding: 0; }
 .spv-day-row { border-top: 1px solid #dedcd4; }
 .spv-day-row:first-child { border-top: 0; }
@@ -7376,6 +7380,9 @@ body.sales-personal-page #agenda-input.sales-receipt-bottom-bar .sales-receipt-a
 .spv-perf-table th, .spv-perf-table td { padding: 9px 10px; border-bottom: 1px solid #dedcd4; text-align: center; vertical-align: middle; }
 .spv-perf-table th { font-size: 11px; }
 .spv-perf-table thead th { background: #fbf7ec; border-bottom: 2px solid #111; }
+.spv-perf-table .spv-perf-group-movement { border-left: 3px solid #111; }
+.spv-perf-table .spv-perf-group-check { border-left: 3px solid #111; }
+.spv-perf-table tbody td:nth-child(4), .spv-perf-table tbody td:nth-child(9), .spv-perf-table tfoot td:nth-child(4), .spv-perf-table tfoot td:nth-child(9) { border-left: 3px solid #111; }
 .spv-perf-table td:first-child, .spv-perf-table th:first-child { text-align: left; }
 .spv-perf-table tbody tr.is-selected { background: #fff3b0; }
 .spv-perf-table td a { color: #111; font-weight: 800; text-decoration: none; }
@@ -7421,18 +7428,33 @@ body.sales-personal-page #agenda-input.sales-receipt-bottom-bar .sales-receipt-a
 .spv-detail-leads li span.is-stale { color: #c0392b; }
 .spv-detail-leads li span.is-contacted { color: #1e7b45; }
 .spv-detail-leads li em { font-style: normal; font-size: 11px; font-weight: 800; }
+.spv-detail-leads li { position: relative; padding-right: 86px; }
+.spv-detail-leads li .spv-lead-stage-badge { position: absolute; top: 10px; right: 0; border: 1.5px solid #111; padding: 2px 5px; font-size: 11px; font-weight: 800; line-height: 1.1; }
+.spv-detail-leads li .spv-lead-stage-badge.is-tatap_muka, .spv-detail-leads li .spv-lead-stage-badge.is-survey, .spv-detail-leads li .spv-lead-stage-badge.is-utj { background: #fff3b0; }
 .spv-detail-leads-more { display: flex; align-items: center; justify-content: center; min-height: 44px; margin-top: 12px; border: 2px solid #111; background: #fff; color: #111; font-weight: 800; text-decoration: none; }
 .spv-detail-lead-note { color: #6b6659; font-size: 12px; font-weight: 600; margin-top: 10px; }
 @media (max-width: 1023.98px) {
     .spv-day-main { display: flex; flex-direction: column; }
     .spv-day-attention { width: 100%; box-sizing: border-box; order: 2; }
     .spv-day-groups { width: 100%; }
+    .spv-day-ruler-head { grid-template-columns: minmax(0, 1fr) auto; gap: 0; }
+    .spv-day-ruler-head > span:first-child { display: none; }
+    .spv-day-ruler-head > span:last-child { display: none; }
+    .spv-day-ruler-head .spv-ruler-head-scale { grid-column: 1; }
     .spv-day-row-main { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name meta" "ruler ruler"; }
     .spv-day-row-name { grid-area: name; }
     .spv-day-row-meta { grid-area: meta; }
     .spv-day-row-main .spv-ruler { grid-area: ruler; min-width: 0; }
     .spv-perf-table-wrap { display: none; }
     .spv-perf-cards { display: grid; gap: 10px; }
+    .spv-day-number small { display: none; }
+    .spv-day-number span { font-size: 12px; }
+    .spv-day-number.is-belum span { font-size: 0; }
+    .spv-day-number.is-belum span::after { content: 'belum kirim'; font-size: 12px; }
+    .spv-day-number.is-kurang span { font-size: 0; }
+    .spv-day-number.is-kurang span::after { content: 'kurang dari target'; font-size: 12px; }
+    .spv-day-number.is-tercapai span { font-size: 0; }
+    .spv-day-number.is-tercapai span::after { content: 'tercapai'; font-size: 12px; }
     .spv-perf-card { display: block; border: 2px solid #111; background: #fff; padding: 12px 14px; color: #111; text-decoration: none; }
     .spv-perf-card-top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
     .spv-perf-card-top strong { font-size: 16px; font-weight: 900; }

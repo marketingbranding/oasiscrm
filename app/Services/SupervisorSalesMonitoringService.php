@@ -350,10 +350,14 @@ class SupervisorSalesMonitoringService
             $monitorDateForDetail = isset($filters['monitor_date'])
                 ? CarbonImmutable::createFromFormat('Y-m-d', $filters['monitor_date'], config('app.timezone'))
                 : CarbonImmutable::today(config('app.timezone'));
+            $detailMovementPeriod = (($filters['view'] ?? 'harian') === 'kinerja') ? $period : [
+                'from' => $monitorDateForDetail->startOfWeek(),
+                'to' => $monitorDateForDetail->endOfWeek(),
+            ];
             $selectedSalesWeekMovement = app(SalesFeeReportService::class)->stageMovementCounts(
                 [$detailId],
-                $monitorDateForDetail->startOfWeek()->startOfDay(),
-                $monitorDateForDetail->endOfWeek()->endOfDay(),
+                $detailMovementPeriod['from']->startOfDay(),
+                $detailMovementPeriod['to']->endOfDay(),
             )[$detailId] ?? $selectedSalesWeekMovement;
             if ($detailTab === 'lead') {
                 $allDetailLeads = $this->leadAttention->decorate(SalesLead::query()->where('sales_user_id', $detailId)->whereIn('branch_id', $scope['branch_ids'])->whereIn('project_id', $scope['project_ids'])->activeForLeadViews())

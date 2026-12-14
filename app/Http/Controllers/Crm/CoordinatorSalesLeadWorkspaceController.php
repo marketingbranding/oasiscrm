@@ -5,19 +5,24 @@ namespace App\Http\Controllers\Crm;
 use App\Enums\SalesLeadStatus;
 use App\Exports\CoordinatorSalesLeadExport;
 use App\Http\Controllers\Controller;
+use App\Models\ContentItem;
 use App\Models\LeadMaster;
 use App\Models\SalesLead;
 use App\Models\SalesLeadUnownedQueue;
 use App\Models\User;
+use App\Models\UserNotification;
 use App\Services\AppSettingResolver;
 use App\Services\CoordinatorAgendaReminderService;
 use App\Services\CoordinatorLeadPushService;
 use App\Services\CoordinatorLeadTeamService;
 use App\Services\CoordinatorSalesMonitoringService;
 use App\Services\PromoOptionService;
+use App\Services\SalesAgendaReceiptService;
 use App\Services\SalesLeadTargetService;
 use App\Services\SalesLeadTransferService;
 use App\Services\TeamDayMonitoringPresenter;
+use App\Services\TeamDayStatusCalendarService;
+use App\Services\TeamPerformanceService;
 use App\Services\WorkspaceAccessService;
 use App\Support\FeatureFlag;
 use App\Support\SalesLeadMasterData;
@@ -27,6 +32,8 @@ use DateTimeImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Support\Collection;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
@@ -49,36 +56,59 @@ class CoordinatorSalesLeadWorkspaceController extends Controller
 
         return $request->expectsJson()
             ? response()->json(['transferred' => $count])
-            : redirect()->back()->with('success', $count.' Lead berhasil dialihkan.');
+            : redirect()->back()->with('success', $count.' lead dialihkan ke '.User::query()->find($data['target_user_id'])?->name.'.');
     }
 
-    public function index(Request $request): View
+    public function index(Request $request): View|Response
     {
         $filters = $request->validate([
             'tab' => ['nullable', 'in:today,lead,agenda,report'],
-            'q' => ['nullable', 'string', 'max:100'],
             'view' => ['nullable', 'in:today,plans,updates,detail'],
-            'plan_day' => ['nullable', 'in:tomorrow,saturday,sunday'],
-            'period' => ['nullable', 'in:today,week,month,custom'],
+            'q' => ['nullable', 'string', 'max:100'],
+            'lead_chip' => ['nullable', 'in:attention,unowned,all'],
+            'period' => ['nullable', 'in:today,week,last_week,month,custom'],
             'date_from' => ['nullable', 'required_if:period,custom', 'date'],
             'date_to' => ['nullable', 'required_if:period,custom', 'date', 'after_or_equal:date_from'],
             'sales_id' => ['nullable', 'integer'],
             'detail_date' => ['nullable', 'date_format:Y-m-d'],
+            'detail_sales_id' => ['nullable', 'integer', 'min:1'],
             'target_month' => ['nullable', 'date_format:Y-m'],
             'stale_days' => ['nullable', 'integer', 'between:1,14'],
             'focus' => ['nullable', 'in:attention,stale'],
             'monitor_date' => ['nullable', 'date_format:Y-m-d'],
             'monitor_status' => ['nullable', 'in:all,belum_kirim,kurang,tercapai'],
             'monitor_coordinator_id' => ['nullable', 'integer', 'min:1'],
+            'calendar' => ['nullable', 'date_format:Y-m'],
+            'picker' => ['nullable', 'boolean'],
         ]);
         $tab = $filters['tab'] ?? 'today';
-        $todayView = $filters['view'] ?? 'today';
-        $planDayKey = $filters['plan_day'] ?? 'tomorrow';
+        if ($tab === 'agenda') {
+            $tab = 'report';
+        }
+        $detailSalesId = isset($filters['detail_sales_id']) ? (int) $filters['detail_sales_id'] : null;
+        $legacyDetail = ($filters['view'] ?? null) === 'detail';
+        if ($legacyDetail && isset($filters['sales_id'])) {
+            $detailSalesId = (int) $filters['sales_id'];
+        }
         unset($filters['tab']);
-
+        $leadChip = $filters['lead_chip'] ?? 'all';
+        if ($leadChip === 'attention') {
+            $filters['focus'] = $filters['focus'] ?? 'attention';
+        } elseif (($filters['focus'] ?? null) === 'attention') {
+            unset($filters['focus']);
+        }
         $data = $this->monitoring->resolve($request->user(), $filters);
-        $targetMonthValue = $request->query('target_month', now(config('app.timezone'))->format('Y-m'));
-        $targetMonth = CarbonImmutable::createFromFormat('Y-m-d', $targetMonthValue.'-01', config('app.timezone'));
+        $timezone = config('app.timezone');
+        $today = CarbonImmutable::today($timezone);
+        $monitorDate = isset($filters['monitor_date'])
+            ? CarbonImmutable::createFromFormat('Y-m-d', $filters['monitor_date'], $timezone)
+            : $today;
+        $detailDate = isset($filters['detail_date'])
+            ? CarbonImmutable::createFromFormat('Y-m-d', $filters['detail_date'], $timezone)
+            : $monitorDate;
+
+        $targetMonthValue = $request->query('target_month', now($timezone)->format('Y-m'));
+        $targetMonth = CarbonImmutable::createFromFormat('Y-m-d', $targetMonthValue.'-01', $timezone);
         $data['targetMonth'] = $targetMonth;
         $data['targetSummaries'] = $tab === 'report'
             ? $data['salesUsers']->mapWithKeys(fn (User $sales) => [$sales->id => $this->leadTargets->summary($sales, $targetMonth)])
@@ -122,52 +152,118 @@ class CoordinatorSalesLeadWorkspaceController extends Controller
             && config('services.google_sheets.sales_lead_sync_enabled')
             && $request->user()->hasPermission('sales_pocketbook.sync');
         $data['tab'] = $tab;
-        $data['todayView'] = $todayView;
-        $data['planDayKey'] = $planDayKey;
+        $data['monitorDate'] = $monitorDate;
+        $data['monitorDateValue'] = $monitorDate->toDateString();
+        $data['detailDate'] = $detailDate;
+        $data['todayJakarta'] = $today;
+        $data['detailSalesId'] = $detailSalesId;
         $data['themeTintaEnabled'] = ThemeResolver::tintaEnabledFor($request->user());
-        $data['teamMonitoring'] = $data['themeTintaEnabled'] && $tab === 'today' && $todayView === 'today'
-            ? app(TeamDayMonitoringPresenter::class)->present(
-                $request->user(),
-                $this->monitoring->teamGroupsFor($request->user(), $filters),
-                isset($filters['monitor_date'])
-                    ? CarbonImmutable::createFromFormat('Y-m-d', $filters['monitor_date'], config('app.timezone'))
-                    : CarbonImmutable::today(config('app.timezone')),
-                $filters,
-            )
+        $teamGroups = $this->monitoring->teamGroupsFor($request->user(), $filters);
+        $teamMonitoring = $tab === 'today' || $detailSalesId !== null
+            ? app(TeamDayMonitoringPresenter::class)->present($request->user(), $teamGroups, $monitorDate, $filters)
             : null;
+        $data['teamMonitoring'] = $teamMonitoring;
+        $data['daySchedule'] = app(SalesAgendaReceiptService::class)->schedule($monitorDate);
+        $data['calendar'] = app(TeamDayStatusCalendarService::class)->month(
+            isset($filters['calendar']) ? CarbonImmutable::createFromFormat('Y-m-d', $filters['calendar'].'-01', $timezone) : $monitorDate,
+            $data['salesUsers'],
+            $monitorDate,
+        );
+        $data['calendarOpen'] = $request->boolean('picker');
         $data['todayWorkspace'] = $tab === 'today'
-            ? $this->monitoring->todayWorkspace(
-                $request->user(),
-                null,
-                isset($filters['sales_id']) ? (int) $filters['sales_id'] : null,
-            )
-            : ['date' => CarbonImmutable::today(config('app.timezone')), 'cards' => collect(), 'submitted_count' => 0, 'sales_count' => 0, 'completed_agenda_count' => 0, 'agenda_count' => 0, 'incomplete_agendas' => collect(), 'incomplete_count' => 0];
-        if ($tab === 'today' && $todayView === 'detail') {
-            abort_unless(isset($filters['sales_id']), 422, 'Sales harus dipilih.');
-            $data['salesDetail'] = $this->monitoring->salesDetail(
-                $request->user(),
-                (int) $filters['sales_id'],
-                isset($filters['detail_date']) ? CarbonImmutable::createFromFormat('Y-m-d', $filters['detail_date'], config('app.timezone')) : null,
-            );
+            ? $this->monitoring->todayWorkspace($request->user(), $monitorDate)
+            : ['date' => $monitorDate, 'cards' => collect(), 'submitted_count' => 0, 'sales_count' => 0, 'completed_agenda_count' => 0, 'agenda_count' => 0, 'incomplete_agendas' => collect(), 'incomplete_count' => 0];
+        $data['salesDetail'] = null;
+        if ($detailSalesId !== null) {
+            $data['salesDetail'] = $this->monitoring->salesDetail($request->user(), $detailSalesId, $detailDate);
+            $data['salesDetail']['week'] = collect($data['salesDetail']['week'])->map(fn (array $day) => [
+                ...$day,
+                'label' => CarbonImmutable::parse($day['date'])->locale('id')->translatedFormat('D'),
+            ])->all();
         }
-        $today = CarbonImmutable::today(config('app.timezone'));
-        $saturdayOffset = (6 - $today->dayOfWeekIso + 7) % 7 ?: 7;
-        $sundayOffset = (7 - $today->dayOfWeekIso + 7) % 7 ?: 7;
-        $planDate = match ($planDayKey) {
-            'saturday' => $today->addDays($saturdayOffset),
-            'sunday' => $today->addDays($sundayOffset),
-            default => $today->addDay(),
-        };
-        $data['upcomingPlans'] = collect();
-        if ($tab === 'today' && $todayView === 'plans') {
-            $planWorkspace = $this->monitoring->todayWorkspace($request->user(), $planDate);
-            $data['upcomingPlans'] = [[
-                'date' => $planDate,
-                'items' => $planWorkspace['cards'],
-            ]];
+        $data['lastReminded'] = app(CoordinatorAgendaReminderService::class)->lastReminded(
+            $data['salesUsers']->pluck('id')->map(fn ($id) => (int) $id)->all(),
+        );
+        $data['attention'] = $this->attention($data, $teamMonitoring);
+
+        $data['leadChip'] = $leadChip;
+        $data['unownedCount'] = $data['unownedQueue']->count();
+        $data['canViewAllBranches'] = $request->user()->canViewAllBranches();
+
+        $data['performanceRows'] = [];
+        $data['performanceWorkdays'] = 0;
+        if ($tab === 'report') {
+            $performance = app(TeamPerformanceService::class)->forSales(
+                $data['salesUsers'],
+                $data['period'],
+                $request->user(),
+            );
+            $data['performanceRows'] = $performance['rows'];
+            $data['performanceWorkdays'] = $performance['workdays'];
+        }
+        $data['activityAgendasBySales'] = $this->activityBlocks($data['salesUsers'], $monitorDate);
+        $data['scheduleBySales'] = $data['salesUsers']->mapWithKeys(function (User $sales) use ($monitorDate): array {
+            $schedule = app(SalesAgendaReceiptService::class)->schedule($monitorDate, $sales->branch_id !== null ? (int) $sales->branch_id : null);
+
+            return [(string) $sales->id => $schedule];
+        });
+
+        if ($request->header('X-Spv-Panel') === '1' && $data['salesDetail'] !== null) {
+            return response()->view('crm.sales-pocketbook.partials.coordinator-sales-panel', $data);
         }
 
         return view('crm.sales-pocketbook.coordinator-leads', $data);
+    }
+
+    private function attention(array $data, ?array $teamMonitoring): array
+    {
+        $rows = collect($teamMonitoring['groups_all'] ?? [])->flatMap(fn (array $group) => $group['rows']);
+        $belumKirim = $rows->filter(fn (array $row): bool => $row['status'] === 'Belum kirim')->values();
+        $kurang = $rows->filter(fn (array $row): bool => str_starts_with($row['status'], 'Kurang '))->values();
+        $missingResultSales = collect($data['todayWorkspace']['incomplete_agendas'] ?? [])->keys()->map(fn ($id) => (int) $id)->values();
+        // Sumber sama dengan badge/chip: LeadAttentionService::contactStaleLeads()
+        // sudah menyaring tahap Tatap muka/Survey.
+        $staleLeads = collect($teamMonitoring['attention']['stale_leads'] ?? [])->values();
+
+        return [
+            'belum_kirim' => $belumKirim,
+            'kurang' => $kurang,
+            'missing_result_ids' => $missingResultSales,
+            'missing_result_count' => $missingResultSales->count(),
+            'unowned_count' => (int) ($data['unownedQueue']->count() ?? 0),
+            'stale_leads' => $staleLeads,
+            'stale_count' => $staleLeads->count(),
+            'all_clear' => $belumKirim->isEmpty() && $missingResultSales->isEmpty() && (int) ($data['unownedQueue']->count() ?? 0) === 0 && $staleLeads->isEmpty(),
+        ];
+    }
+
+    /**
+     * @param  Collection<int, User>  $sales
+     * @return array<string, array<int, array{start: string, end: string, title: string}>>
+     */
+    private function activityBlocks($sales, CarbonImmutable $date): array
+    {
+        $ids = $sales->pluck('id')->map(fn ($id) => (int) $id)->all();
+        if ($ids === []) {
+            return [];
+        }
+
+        return ContentItem::query()
+            ->where('item_type', 'agenda')
+            ->where('agenda_type', ContentItem::SALES_AGENDA_TYPE)
+            ->whereIn('owner_user_id', $ids)
+            ->whereDate('scheduled_date', $date->toDateString())
+            ->whereNotIn('status', ['cancelled', 'rescheduled'])
+            ->whereNotNull('start_time')
+            ->whereNotNull('end_time')
+            ->get(['owner_user_id', 'title', 'start_time', 'end_time'])
+            ->groupBy(fn (ContentItem $agenda): string => (string) $agenda->owner_user_id)
+            ->map(fn ($items) => $items->map(fn (ContentItem $agenda): array => [
+                'start' => substr((string) $agenda->start_time, 0, 5),
+                'end' => substr((string) $agenda->end_time, 0, 5),
+                'title' => $agenda->title,
+            ])->values()->all())
+            ->all();
     }
 
     private function normalizeLeadDate(mixed $value): string
@@ -220,7 +316,7 @@ class CoordinatorSalesLeadWorkspaceController extends Controller
         abort_unless($user->hasPermission('sales_pocketbook.export_team'), 403);
 
         $filters = $request->validate([
-            'period' => ['nullable', 'in:today,week,month,custom'],
+            'period' => ['nullable', 'in:today,week,last_week,month,custom'],
             'date_from' => ['nullable', 'required_if:period,custom', 'date'],
             'date_to' => ['nullable', 'required_if:period,custom', 'date', 'after_or_equal:date_from'],
             'sales_id' => ['nullable', 'integer'],
@@ -254,23 +350,54 @@ class CoordinatorSalesLeadWorkspaceController extends Controller
         $data = $request->validate([
             'sales_ids' => ['required', 'array', 'min:1', 'max:100'],
             'sales_ids.*' => ['required', 'integer', 'distinct', 'exists:users,id'],
+            'reason' => ['required', 'in:plan,result'],
+            'notes' => ['nullable', 'string', 'max:200'],
+            'date' => ['nullable', 'date_format:Y-m-d'],
             'confirm_recent' => ['sometimes', 'boolean'],
         ]);
         $result = $reminders->send(
             $request->user(),
             array_map('intval', $data['sales_ids']),
             (bool) ($data['confirm_recent'] ?? false),
+            $data['reason'],
+            $data['notes'] ?? null,
+            $data['date'] ?? null,
         );
 
         if ($result['needs_confirmation'] !== []) {
-            return redirect()->route('sales-pocketbook.index', ['tab' => 'today', 'view' => 'updates'])
+            return back()
                 ->with('coordinator_reminder_confirmation', [
                     'sales_ids' => $result['needs_confirmation'],
+                    'reason' => $data['reason'],
+                    'notes' => $data['notes'] ?? null,
+                    'date' => $data['date'] ?? null,
                 ])
                 ->with('coordinator_reminder_sent', $result['sent']);
         }
 
-        return redirect()->route('sales-pocketbook.index', ['tab' => 'today', 'view' => 'updates'])
-            ->with('success', $result['sent'].' Sales menerima pengingat.');
+        return back()->with('success', $result['sent'].' sales menerima pengingat.');
+    }
+
+    public function changeRequest(Request $request, ContentItem $agenda): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($this->teams->isCoordinator($user), 403);
+        abort_unless($this->monitoring->canViewAgenda($user, $agenda), 403);
+        abort_if((int) $agenda->created_by === (int) $user->id, 422, 'Kegiatan buatan sendiri tidak memerlukan permintaan ubah.');
+        $data = $request->validate(['catatan' => ['required', 'string', 'min:10', 'max:200']]);
+
+        UserNotification::create([
+            'user_id' => $agenda->owner_user_id,
+            'type' => 'coordinator_change_request',
+            'title' => 'Minta ubah kegiatan',
+            'message' => $user->name.' meminta Anda mengubah "'.$agenda->title.'": '.$data['catatan'],
+            'action_url' => route('sales-agendas.show', $agenda),
+            'related_type' => 'content_item',
+            'related_id' => $agenda->id,
+            'actor_user_id' => $user->id,
+            'data' => ['agenda_id' => $agenda->id, 'catatan' => $data['catatan'], 'coordinator_user_id' => $user->id],
+        ]);
+
+        return back()->with('success', 'Permintaan ubah terkirim ke Sales.');
     }
 }

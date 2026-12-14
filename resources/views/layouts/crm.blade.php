@@ -74,7 +74,7 @@
                 @foreach($navigation as $group)
                     @if($group['direct'])
                         @php($child = $group['children'][0])
-                        <a href="{{ route($child['route']) }}" @click="closeMobileNavigation(false)" class="crm-nav-item {{ $child['active'] ? 'is-active' : '' }}"
+                        <a href="{{ route($child['route'], $child['query'] ?? []) }}" @click="closeMobileNavigation(false)" class="crm-nav-item {{ $child['active'] ? 'is-active' : '' }}"
                            style="--nav-accent: var(--oasis-accent-{{ $child['accent'] }})" title="{{ $child['label'] }}"
                            @if($child['active']) aria-current="page" @endif>
                             <x-crm.nav-icon :name="$child['icon']" />
@@ -94,7 +94,7 @@
                             </button>
                             <div id="crm-nav-children-{{ $group['key'] }}" class="crm-nav-children" x-show="isGroupOpen('{{ $group['key'] }}')" x-cloak>
                                 @foreach($group['children'] as $child)
-                                    <a href="{{ route($child['route']) }}" @click="closeMobileNavigation(false)" class="crm-nav-item {{ $child['active'] ? 'is-active' : '' }}"
+                                    <a href="{{ route($child['route'], $child['query'] ?? []) }}" @click="closeMobileNavigation(false)" class="crm-nav-item {{ $child['active'] ? 'is-active' : '' }}"
                                        style="--nav-accent: var(--oasis-accent-{{ $child['accent'] }})" title="{{ $child['label'] }}"
                                        @if($child['active']) aria-current="page" @endif>
                                         <x-crm.nav-icon :name="$child['icon']" class="size-[18px]" />

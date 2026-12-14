@@ -322,7 +322,7 @@ class CoordinatorLocalFirstLeadTest extends TestCase
         $this->actingAs($coordinator)->get(route('sales-pocketbook.index'))
             ->assertOk()
             ->assertSeeText('Hari ini')
-            ->assertSeeText('rencana terkirim')
+            ->assertSeeText('belum kirim rencana')
             ->assertSeeText('Lead')
             ->assertSeeText('Laporan')
             ->assertDontSee('SYNC KE SPREADSHEET');

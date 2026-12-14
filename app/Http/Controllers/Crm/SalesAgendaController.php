@@ -14,6 +14,7 @@ use App\Models\LeadMaster;
 use App\Models\SalesAgendaDaySubmission;
 use App\Models\SalesLead;
 use App\Models\User;
+use App\Models\UserNotification;
 use App\Services\CoordinatorLeadTeamService;
 use App\Services\CoordinatorSalesMonitoringService;
 use App\Services\CrmAuthorizationService;
@@ -490,8 +491,9 @@ class SalesAgendaController extends Controller
         $prepared = $uploads->prepare($request->file('photos', []), 'photos');
         $result = filled($data['activity_result'] ?? null) ? $data['activity_result'] : null;
 
+        $createdAgenda = null;
         try {
-            DB::transaction(function () use ($request, $owner, $project, $data, $result, $prepared, $uploads, $duration, $outsideSchedule, $operationUuid, $operationPayloadHash) {
+            DB::transaction(function () use ($request, $owner, $project, $data, $result, $prepared, $uploads, $duration, $outsideSchedule, $operationUuid, $operationPayloadHash, &$createdAgenda) {
                 $agenda = ContentItem::create([
                     'branch_id' => $project->branch_id,
                     'project_name' => $project->project_name,
@@ -520,6 +522,7 @@ class SalesAgendaController extends Controller
                     $agenda->logActivity('agenda_result_recorded', ['status' => 'done']);
                 }
                 $uploads->persist($agenda, $prepared, $request->user());
+                $createdAgenda = $agenda;
             });
         } catch (UniqueConstraintViolationException $exception) {
             $uploads->cleanup($prepared);
@@ -537,6 +540,23 @@ class SalesAgendaController extends Controller
         } catch (\Throwable $exception) {
             $uploads->cleanup($prepared);
             throw $exception;
+        }
+
+        if ($createdAgenda !== null && (int) $request->user()->id !== (int) $owner->id) {
+            $timeRange = ($data['start_time'] ?? null) && ($data['end_time'] ?? null)
+                ? str_replace(':', '.', substr((string) $data['start_time'], 0, 5)).'–'.str_replace(':', '.', substr((string) $data['end_time'], 0, 5))
+                : 'fleksibel';
+            UserNotification::create([
+                'user_id' => $owner->id,
+                'type' => 'coordinator_agenda_added',
+                'title' => 'Kegiatan baru dari koordinator',
+                'message' => $request->user()->name.' menambahkan kegiatan '.$data['title'].' '.$timeRange,
+                'action_url' => route('sales-agendas.index', ['tab' => 'agenda', 'work_date' => $data['scheduled_date']]),
+                'related_type' => 'content_item',
+                'related_id' => $createdAgenda->id,
+                'actor_user_id' => $request->user()->id,
+                'data' => ['agenda_id' => $createdAgenda->id, 'coordinator_user_id' => $request->user()->id],
+            ]);
         }
 
         return $this->successRedirect(
@@ -634,6 +654,12 @@ class SalesAgendaController extends Controller
     public function update(CompleteSalesAgendaRequest $request, ContentItem $agenda)
     {
         $this->authorizeAgenda($request, $agenda);
+        // WP-2.27 G7: koordinator tidak pernah mengisi hasil/foto agenda.
+        // Pengecualian hanya grant edit khusus per subjek (BR-53).
+        if ($request->user()->hasPrimaryRole('sales_coordinator')
+            && ! $this->coordinatorMonitoring->hasAgendaEditGrant($request->user(), $agenda)) {
+            abort(403, 'Koordinator tidak mengisi hasil kegiatan. Hasil dan bukti diisi Sales.');
+        }
         $data = $request->validated();
         $result = $this->optimisticLock->execute($request, $agenda, $data['expected_updated_at'], function (ContentItem $current) use ($request, $data) {
             $this->authorizeAgenda($request, $current);
@@ -705,7 +731,13 @@ class SalesAgendaController extends Controller
 
     public function deletePlan(DeleteSalesAgendaPlanRequest $request, ContentItem $agenda): RedirectResponse|Response
     {
-        $this->authorize('deleteSalesAgendaPlan', $agenda);
+        // WP-2.27 G7: koordinator hanya menghapus kegiatan buatannya sendiri
+        // lewat canManageAgenda; sales tetap lewat policy deleteSalesAgendaPlan.
+        if ($request->user()->isSales()) {
+            $this->authorize('deleteSalesAgendaPlan', $agenda);
+        } else {
+            $this->authorizeAgenda($request, $agenda);
+        }
         $data = $request->validated();
 
         try {

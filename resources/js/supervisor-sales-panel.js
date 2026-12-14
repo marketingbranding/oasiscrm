@@ -218,6 +218,9 @@ export function createPanelController({ root, doc = document, win = window }) {
     function onSubmit(event) {
         const form = event.target.closest ? event.target.closest('#sales-detail form') : null;
         if (!form || !canEnhance()) return;
+        // Hanya form GET yang diubah menjadi pemuatan panel. Form POST/PUT/DELETE
+        // (mis. "Minta ubah") harus submit normal agar tidak menjadi 405.
+        if ((form.getAttribute('method') || 'get').toLowerCase() !== 'get') return;
         event.preventDefault();
         const url = urlOf(form.getAttribute('action') || win.location.href);
         for (const [key, value] of new win.FormData(form).entries()) {

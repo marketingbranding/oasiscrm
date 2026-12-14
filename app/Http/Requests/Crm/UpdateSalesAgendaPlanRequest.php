@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Crm;
 
 use App\Models\ContentItem;
+use App\Services\CoordinatorSalesMonitoringService;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -12,7 +13,15 @@ class UpdateSalesAgendaPlanRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()?->can('updateSalesAgenda', $this->route('agenda')) === true;
+        $user = $this->user();
+        $agenda = $this->route('agenda');
+
+        // WP-2.27 G7: koordinator hanya mengubah kegiatan buatannya sendiri.
+        if ($user !== null && $agenda instanceof ContentItem && $user->hasPrimaryRole('sales_coordinator')) {
+            return app(CoordinatorSalesMonitoringService::class)->canManageAgenda($user, $agenda);
+        }
+
+        return $user?->can('updateSalesAgenda', $agenda) === true;
     }
 
     public function rules(): array

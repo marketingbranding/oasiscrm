@@ -7,6 +7,7 @@ use App\Exports\SupervisorSalesLeadExport;
 use App\Http\Controllers\Controller;
 use App\Services\SupervisorSalesMonitoringService;
 use App\Services\TeamDayMonitoringPresenter;
+use App\Services\TeamDayStatusCalendarService;
 use App\Support\ThemeResolver;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
@@ -50,6 +51,14 @@ class SupervisorSalesPocketbookController extends Controller
             ->count();
         $data['dayBoard'] = $dayBoard;
         $data['teamMonitoring'] = ThemeResolver::tintaEnabledFor($request->user()) ? $dayBoard : null;
+        $data['calendar'] = app(TeamDayStatusCalendarService::class)->month(
+            isset($filters['calendar'])
+                ? CarbonImmutable::createFromFormat('Y-m-d', $filters['calendar'].'-01', config('app.timezone'))
+                : $dayBoard['date'],
+            $data['salesUsers'],
+            $dayBoard['date'],
+        );
+        $data['calendarOpen'] = $request->boolean('picker');
 
         if ($request->header('X-Spv-Panel') === '1') {
             return response()->view('crm.sales-pocketbook.partials.supervisor-sales-panel', $data);
@@ -99,6 +108,8 @@ class SupervisorSalesPocketbookController extends Controller
             'monitor_date' => ['nullable', 'date_format:Y-m-d'],
             'monitor_status' => ['nullable', 'in:all,belum_kirim,kurang,tercapai'],
             'monitor_coordinator_id' => ['nullable', 'integer', 'min:1'],
+            'calendar' => ['nullable', 'date_format:Y-m'],
+            'picker' => ['nullable', 'boolean'],
         ]);
     }
 

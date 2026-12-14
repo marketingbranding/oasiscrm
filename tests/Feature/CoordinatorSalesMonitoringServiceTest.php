@@ -148,7 +148,8 @@ class CoordinatorSalesMonitoringServiceTest extends TestCase
         $this->assertSame('custom', $data['period']['key']);
         $this->assertSame('2026-08-05', $data['period']['from']->toDateString());
         $this->assertSame('2026-08-07', $data['period']['to']->toDateString());
-        $this->assertSame(['Dalam Rentang'], $data['leads']->pluck('customer_name')->all());
+        // WP-2.27.1 A2: daftar Lead tim tidak difilter tanggal/periode.
+        $this->assertEqualsCanonicalizing(['Dalam Rentang', 'Di Luar Rentang'], $data['leads']->pluck('customer_name')->all());
         $this->assertSame(['Agenda Dalam Rentang'], $data['agendas']->pluck('title')->all());
         $this->assertSame(1, $data['kpi']['lead_new']);
         $this->assertSame(1, $data['kpi']['face_to_face']);
@@ -333,7 +334,7 @@ class CoordinatorSalesMonitoringServiceTest extends TestCase
         $agenda = $this->agenda($distantSales, 'Agenda Koordinator Rahasia', $this->branch, $this->project, '2026-08-10');
         $agenda->update(['status' => 'done', 'location' => 'Lokasi Koordinator Rahasia', 'activity_result' => 'Hasil Koordinator Rahasia']);
 
-        $screen = $this->actingAs($this->coordinator)->get(route('sales-pocketbook.index', ['tab' => 'lead', 'period' => 'today']));
+        $screen = $this->actingAs($this->coordinator)->get(route('sales-pocketbook.index', ['tab' => 'lead', 'lead_chip' => 'all', 'period' => 'today']));
         $screen->assertOk()->assertSee('Lead Koordinator Jauh')
             ->assertDontSee('089999888777')->assertDontSee('Catatan koordinator rahasia');
 
@@ -342,7 +343,7 @@ class CoordinatorSalesMonitoringServiceTest extends TestCase
         ]));
         $agendaScreen->assertOk()->assertDontSee('Agenda Koordinator Rahasia')
             ->assertDontSee('Lokasi Koordinator Rahasia')->assertDontSee('Hasil Koordinator Rahasia')
-            ->assertSee('Ringkasan kegiatan');
+            ->assertSee('Laporan Aktivitas Sales');
 
         $response = $this->actingAs($this->coordinator)->get(route('coordinator-leads.export', ['period' => 'today']));
         $response->assertOk();
@@ -654,14 +655,16 @@ class CoordinatorSalesMonitoringServiceTest extends TestCase
             app(AppSettingResolver::class)->forget($key);
         }
 
+        // WP-2.27: koordinator memakai penggaris bersama SPV (07–19, langkah 2 jam),
+        // bukan layar tema tinta dan bukan jam kerja dari Pengaturan.
         $this->actingAs($this->coordinator)->get(route('sales-pocketbook.index', ['tab' => 'today', 'monitor_date' => '2026-08-11']))
             ->assertOk()
-            ->assertSee('data-tinta-screen="monitoring-tim"', false)
-            ->assertSee('08.00')
-            ->assertSee('12.00')
-            ->assertSee('16.00')
-            ->assertSee('21.00')
-            ->assertDontSee('20.00');
+            ->assertDontSee('data-tinta-screen="monitoring-tim"', false)
+            ->assertSee('>07<', false)
+            ->assertSee('>09<', false)
+            ->assertSee('>13<', false)
+            ->assertSee('>19<', false)
+            ->assertSee('spv-ruler-head-scale', false);
     }
 
     public function test_wp41b_monitoring_theme_is_gated_for_coordinator(): void
@@ -674,12 +677,13 @@ class CoordinatorSalesMonitoringServiceTest extends TestCase
         ]);
         app(AppSettingResolver::class)->forget('theme_tinta');
 
+        // WP-2.27: layar koordinator adalah Buku Saku Tim tema lama; tema tinta
+        // tidak lagi dipakai untuk koordinator baik flag aktif maupun tidak.
         $this->actingAs($this->coordinator)->get(route('sales-pocketbook.index', ['tab' => 'today', 'monitor_date' => '2026-08-11']))
             ->assertOk()
-            ->assertSee('data-tinta-screen="monitoring-tim"', false)
-            ->assertSee('Monitoring tim')
-            ->assertSee('view=detail', false)
-            ->assertSee('sales_id='.$this->sales->id, false)
+            ->assertDontSee('data-tinta-screen="monitoring-tim"', false)
+            ->assertSee('Buku Saku Tim')
+            ->assertSee('detail_sales_id='.$this->sales->id, false)
             ->assertSee('detail_date=2026-08-11', false);
 
         DB::table('app_settings')->where('key', 'theme_tinta')->delete();
@@ -687,21 +691,25 @@ class CoordinatorSalesMonitoringServiceTest extends TestCase
 
         $this->actingAs($this->coordinator)->get(route('sales-pocketbook.index', ['tab' => 'today']))
             ->assertOk()
-            ->assertDontSee('data-tinta-screen="monitoring-tim"', false);
+            ->assertDontSee('data-tinta-screen="monitoring-tim"', false)
+            ->assertSee('Buku Saku Tim');
     }
 
     public function test_wp23_actionable_lead_link_uses_supported_attention_focus(): void
     {
         $view = file_get_contents(resource_path('views/crm/sales-pocketbook/coordinator-leads.blade.php'));
 
-        $this->assertStringContainsString("'focus' => 'attention'", $view);
+        // WP-2.27: chip "Perlu tindakan" membawa focus=attention yang didukung
+        // resolver, bukan focus=stale lama.
+        $this->assertStringContainsString("'lead_chip' => \$chip", $view);
+        $this->assertStringContainsString("'focus' => \$chip === 'attention' ? 'attention' : null", $view);
         $this->assertStringNotContainsString("'focus' => 'stale'", $view);
     }
 
     public function test_wp23_coordinator_lead_screen_shows_attention_badge_and_focus_filter(): void
     {
         $stale = $this->lead($this->sales, 'Lead Perhatian', '2026-08-01', $this->project, $this->branch);
-        $stale->forceFill(['current_status_changed_at' => Carbon::parse('2026-08-01 09:00:00')])->save();
+        $stale->forceFill(['lead_stage' => 'tatap_muka', 'met_at' => Carbon::parse('2026-08-01 09:00:00')])->save();
         $fresh = $this->lead($this->sales, 'Lead Aktif', '2026-08-10', $this->project, $this->branch);
         $fresh->forceFill(['current_status_changed_at' => Carbon::parse('2026-08-11 09:00:00')])->save();
 
@@ -710,10 +718,11 @@ class CoordinatorSalesMonitoringServiceTest extends TestCase
         $this->actingAs($this->coordinator)
             ->get(route('sales-pocketbook.index', ['tab' => 'lead', ...$period]))
             ->assertOk()
-            ->assertSeeText('Perlu perhatian');
+            ->assertSeeText('Perlu tindakan');
 
+        // WP-2.27.1 A2: chip Perlu tindakan hanya Tatap muka/Survey tanpa kabar.
         $this->actingAs($this->coordinator)
-            ->get(route('sales-pocketbook.index', ['tab' => 'lead', 'focus' => 'attention', ...$period]))
+            ->get(route('sales-pocketbook.index', ['tab' => 'lead', 'lead_chip' => 'attention', ...$period]))
             ->assertOk()
             ->assertSeeText('Lead Perhatian')
             ->assertDontSeeText('Lead Aktif');

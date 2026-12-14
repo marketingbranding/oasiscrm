@@ -9,7 +9,7 @@
         <small class="sales-agenda-row-time">{{ $rowTimeLabel }} · {{ $rowDurationLabel }}</small>
         <strong>{{ $agenda->title }}</strong>
         <span class="sales-agenda-row-meta">
-            <small>{{ $agenda->sales_activity_category ?: 'Lainnya' }}{{ isset($categorySuffix) && filled($categorySuffix) ? ' · '.$categorySuffix : '' }}</small>
+            <small>{{ $agenda->sales_activity_category ?: 'Lainnya' }}{{ isset($categorySuffix) && filled($categorySuffix) ? ' · '.$categorySuffix : '' }}@if((int) $agenda->created_by !== (int) $agenda->owner_user_id && $agenda->creator?->hasPrimaryRole('sales_coordinator')) · Dari koordinator @endif</small>
             @if($showStatus ?? false)<span class="sales-agenda-row-status {{ $statusClass ?? '' }}">{{ $statusLabel ?? '' }}</span>@endif
         </span>
     </span>

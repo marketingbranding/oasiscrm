@@ -145,7 +145,6 @@ class SalesPocketbookScopeMatrixTest extends TestCase
             ]))
             ->assertOk()
             ->assertViewHas('tab', 'today')
-            ->assertViewHas('todayView', 'detail')
             ->assertViewHas('salesDetail.agendas', fn ($agendas): bool => $agendas->contains('title', 'Agenda Tim Baru'))
             ->assertSee('Agenda Tim Baru');
 
@@ -167,30 +166,33 @@ class SalesPocketbookScopeMatrixTest extends TestCase
 
         $this->assertDatabaseMissing('content_items', ['title' => 'Agenda Luar Tim']);
 
+        // WP-2.27 G7: koordinator tidak pernah mengisi hasil agenda, termasuk
+        // agenda buatannya sendiri. Sales yang menyelesaikan.
         $this->actingAs($context['coordinator'])
             ->patch(route('sales-agendas.update', $agenda), [
                 'activity_result' => 'Belum ada foto',
                 'expected_updated_at' => app(OptimisticLockService::class)->token($agenda),
             ])
-            ->assertSessionHasErrors('photo');
+            ->assertForbidden();
         $this->assertSame('planned', $agenda->fresh()->status);
 
         $this->actingAs($context['sales'])->post(route('sales-agendas.evidence.store', $agenda), [
             'photo' => UploadedFile::fake()->image('team-scope.jpg'),
         ])->assertRedirect();
 
-        $updatedResponse = $this->actingAs($context['coordinator'])
+        $this->actingAs($context['coordinator'])
             ->patch(route('sales-agendas.update', $agenda), [
                 'activity_result' => 'Hasil agenda tim',
                 'expected_updated_at' => app(OptimisticLockService::class)->token($agenda),
-            ]);
+            ])
+            ->assertForbidden();
 
-        $updatedResponse->assertRedirect(route('sales-pocketbook.index', [
-            'tab' => 'today',
-            'view' => 'detail',
-            'sales_id' => $context['sales']->id,
-            'detail_date' => today()->toDateString(),
-        ]));
+        $this->actingAs($context['sales'])
+            ->patch(route('sales-agendas.update', $agenda), [
+                'activity_result' => 'Hasil agenda tim',
+                'expected_updated_at' => app(OptimisticLockService::class)->token($agenda),
+            ])
+            ->assertRedirect(route('sales-agendas.index', ['work_date' => today()->toDateString()]));
 
         $this->actingAs($context['coordinator'])
             ->get(route('sales-pocketbook.index', [
@@ -201,7 +203,6 @@ class SalesPocketbookScopeMatrixTest extends TestCase
             ]))
             ->assertOk()
             ->assertViewHas('tab', 'today')
-            ->assertViewHas('todayView', 'detail')
             ->assertViewHas('salesDetail.agendas', fn ($agendas): bool => $agendas->contains('activity_result', 'Hasil agenda tim'))
             ->assertSee('Hasil agenda tim');
 
@@ -322,7 +323,7 @@ class SalesPocketbookScopeMatrixTest extends TestCase
         $this->lead($context['foreignSales'], $context['project'], 'Lead Luar Tim');
 
         $this->actingAs($context['coordinator'])
-            ->get(route('sales-pocketbook.index', ['tab' => 'lead', 'q' => 'Lead']))
+            ->get(route('sales-pocketbook.index', ['tab' => 'lead', 'lead_chip' => 'all', 'q' => 'Lead']))
             ->assertOk()
             ->assertSee('Lead Tim Dicari')
             ->assertDontSee('Lead Luar Tim')
@@ -431,9 +432,9 @@ class SalesPocketbookScopeMatrixTest extends TestCase
         $context = $this->context();
 
         $this->actingAs($context['coordinator'])
-            ->get(route('sales-pocketbook.index', ['tab' => 'lead']))
+            ->get(route('sales-pocketbook.index', ['tab' => 'lead', 'lead_chip' => 'all']))
             ->assertOk()
-            ->assertSee('Alih Lead')
+            ->assertSee('Alihkan ke')
             ->assertSee('name="target_user_id"', false)
             ->assertSee('type="checkbox"', false);
     }

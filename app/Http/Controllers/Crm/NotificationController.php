@@ -7,6 +7,8 @@ use App\Models\User;
 use App\Models\UserNotification;
 use App\Services\CommentableAccessService;
 use App\Services\CommentService;
+use App\Services\CoordinatorAgendaReminderService;
+use App\Services\CoordinatorReminderBandService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -91,6 +93,11 @@ class NotificationController extends Controller
         return UserNotification::query()->where('user_id', $user->id)
             ->when($user->isSales(), fn (Builder $query) => $query->where(function (Builder $query) {
                 $query->where('type', 'feedback_status_changed')
+                    ->orWhereIn('type', [
+                        CoordinatorAgendaReminderService::TYPE_PLAN,
+                        CoordinatorAgendaReminderService::TYPE_RESULT,
+                        CoordinatorReminderBandService::TYPE_CHANGE_REQUEST,
+                    ])
                     ->orWhereIn('related_type', ['content_item', 'sales_lead']);
             }));
     }
@@ -98,6 +105,10 @@ class NotificationController extends Controller
     private function actionUrlFor(User $user, UserNotification $notification): ?string
     {
         if (! $user->isSales() || $this->isCommentNotification($notification)) {
+            return $notification->action_url;
+        }
+
+        if (str_starts_with((string) $notification->type, 'coordinator_')) {
             return $notification->action_url;
         }
 

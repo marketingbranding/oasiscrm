@@ -36,6 +36,9 @@
                          @endif
                          @if($breakAgenda)
                              @php($agendaLabels[] = 'Kegiatan jam istirahat')
+                          @endif
+                          @if((int) $agenda->created_by !== (int) $agenda->owner_user_id && $agenda->creator?->hasPrimaryRole('sales_coordinator'))
+                              @php($agendaLabels[] = 'Dari koordinator')
                          @endif
                          <li class="sales-receipt-paper-row {{ $agenda->is_outside_schedule ? 'is-additional' : '' }} {{ $breakAgenda ? 'is-break' : '' }}" data-tour-target="agenda-row">
                              <span><b>{{ $agenda->start_time && $agenda->end_time ? substr((string) $agenda->start_time, 0, 5).'–'.substr((string) $agenda->end_time, 0, 5) : 'Fleksibel' }}</b>@if($agenda->start_time && $agenda->end_time)<small>{{ $agenda->duration_minutes }} mnt</small>@endif<br>{{ $agenda->title }}@if($agendaLabels)<small class="sales-agenda-break-label">{{ implode(' · ', $agendaLabels) }}</small>@endif</span>

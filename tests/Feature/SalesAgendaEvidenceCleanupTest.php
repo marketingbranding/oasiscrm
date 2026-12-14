@@ -187,16 +187,20 @@ class SalesAgendaEvidenceCleanupTest extends TestCase
 
     public function test_monitoring_views_expose_evidence_links_or_archive_placeholders_without_write_actions(): void
     {
-        foreach (['coordinator-leads.blade.php', 'supervisor-monitoring.blade.php', 'partials/supervisor-sales-panel.blade.php', 'admin-monitoring.blade.php'] as $view) {
+        foreach (['coordinator-leads.blade.php', 'supervisor-monitoring.blade.php', 'partials/supervisor-sales-panel.blade.php', 'partials/coordinator-sales-panel.blade.php', 'admin-monitoring.blade.php'] as $view) {
             $contents = file_get_contents(resource_path("views/crm/sales-pocketbook/{$view}"));
-            // Detail panel SPV pindah ke partial, jadi tautan bukti diperiksa di partial.
-            if ($view !== 'supervisor-monitoring.blade.php') {
+            // Detail panel SPV dan koordinator pindah ke partial, jadi tautan bukti diperiksa di partial.
+            if ($view !== 'supervisor-monitoring.blade.php' && $view !== 'coordinator-leads.blade.php') {
                 $this->assertStringContainsString("route('sales-agendas.evidence.show'", $contents);
-                $this->assertStringContainsString('Bukti foto telah dipindahkan ke arsip.', $contents);
+                if ($view !== 'partials/coordinator-sales-panel.blade.php') {
+                    $this->assertStringContainsString('Bukti foto telah dipindahkan ke arsip.', $contents);
+                }
             }
             if ($view === 'coordinator-leads.blade.php') {
+                // WP-2.27: koordinator membuat agenda lewat store, tidak pernah
+                // mengisi hasil (update) — perubahan lewat Minta ubah di partial.
                 $this->assertStringContainsString("route('sales-agendas.store')", $contents);
-                $this->assertStringContainsString('route(\'sales-agendas.update\', $agenda)', $contents);
+                $this->assertStringNotContainsString('route(\'sales-agendas.update\', $agenda)', $contents);
             } else {
                 $this->assertStringNotContainsString("route('sales-agendas.store')", $contents);
                 $this->assertStringNotContainsString("route('sales-agendas.update')", $contents);

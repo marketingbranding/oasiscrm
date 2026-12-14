@@ -183,7 +183,7 @@ class SalesAgendaReceiptService
         $date = CarbonImmutable::parse($agenda->scheduled_date);
 
         try {
-            $this->assertTimeSlotAvailable($actor, $date, $data['start_time'], $data['end_time'], $agenda->id);
+            $this->assertTimeSlotAvailable($agenda->owner, $date, $data['start_time'], $data['end_time'], $agenda->id);
         } catch (RuntimeException $exception) {
             throw new RuntimeException($exception->getMessage(), previous: $exception);
         }
@@ -396,15 +396,34 @@ class SalesAgendaReceiptService
         }
     }
 
+    /**
+     * WP-2.27 G7: koordinator hanya boleh mengubah kegiatan buatannya sendiri
+     * selama belum ada hasil/bukti (selaras CoordinatorSalesMonitoringService::canManageAgenda).
+     * Kegiatan buatan Sales tidak pernah bisa diubah koordinator dari sini.
+     */
+    private function assertAgendaEditor(User $actor, ContentItem $agenda): void
+    {
+        if ((int) $agenda->owner_user_id === (int) $actor->id) {
+            return;
+        }
+
+        $isOwnCoordinatorAgenda = (int) $agenda->created_by === (int) $actor->id
+            && $actor->hasPermission('sales_pocketbook.manage_team')
+            && blank($agenda->activity_result)
+            && ! $agenda->evidence()->whereNull('purged_at')->exists();
+
+        if (! $isOwnCoordinatorAgenda) {
+            throw new AuthorizationException('Anda tidak dapat mengubah Agenda Sales ini.');
+        }
+    }
+
     private function assertSubmittedEditable(User $actor, ContentItem $agenda): void
     {
         if (! $this->isSalesAgenda($agenda)) {
             throw new RuntimeException('Item yang dipilih bukan Agenda Sales.');
         }
 
-        if ((int) $agenda->owner_user_id !== (int) $actor->id) {
-            throw new AuthorizationException('Anda tidak dapat mengubah Agenda Sales ini.');
-        }
+        $this->assertAgendaEditor($actor, $agenda);
 
         $date = CarbonImmutable::parse($agenda->scheduled_date);
         if (! $date->isToday()) {
@@ -415,7 +434,7 @@ class SalesAgendaReceiptService
             throw new RuntimeException('Agenda yang sudah selesai, dibatalkan, atau ditunda tidak dapat diubah.');
         }
 
-        if (! $this->submission($actor, $date)) {
+        if (! $this->submission($agenda->owner, $date)) {
             throw new RuntimeException('Agenda ini belum dikirim ke Koordinator.');
         }
     }
@@ -441,9 +460,7 @@ class SalesAgendaReceiptService
             throw new RuntimeException('Item yang dipilih bukan Agenda Sales.');
         }
 
-        if ((int) $agenda->owner_user_id !== (int) $actor->id) {
-            throw new AuthorizationException('Anda tidak dapat mengubah Agenda Sales ini.');
-        }
+        $this->assertAgendaEditor($actor, $agenda);
 
         if (! in_array($agenda->status, ['planned', 'done'], true)) {
             throw new RuntimeException('Agenda yang sudah dibatalkan atau ditunda tidak dapat diubah.');
@@ -456,15 +473,13 @@ class SalesAgendaReceiptService
             throw new RuntimeException('Item yang dipilih bukan Agenda Sales.');
         }
 
-        if ((int) $agenda->owner_user_id !== (int) $actor->id) {
-            throw new AuthorizationException('Anda tidak dapat mengubah Agenda Sales ini.');
-        }
+        $this->assertAgendaEditor($actor, $agenda);
 
         if ($agenda->status !== 'planned') {
             throw new RuntimeException('Agenda yang sudah diproses tidak dapat diubah dari rencana draft.');
         }
 
-        if ($this->submissionQuery($actor, CarbonImmutable::parse($agenda->scheduled_date))->exists()) {
+        if ($this->submissionQuery($agenda->owner, CarbonImmutable::parse($agenda->scheduled_date))->exists()) {
             throw new RuntimeException('Rencana agenda sudah dikirim ke Koordinator. Agenda tidak dapat diubah.');
         }
     }

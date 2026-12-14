@@ -31,14 +31,14 @@ class AccessGrantScopeTest extends TestCase
         $context = $this->context();
 
         $this->actingAs($context['coordinator'])
-            ->get(route('sales-pocketbook.index', ['tab' => 'lead']))
+            ->get(route('sales-pocketbook.index', ['tab' => 'lead', 'lead_chip' => 'all']))
             ->assertOk()
             ->assertDontSee('Lead Sales Lain');
 
         $this->grant($context['coordinator'], $context['foreignSales'], false);
 
         $this->actingAs($context['coordinator'])
-            ->get(route('sales-pocketbook.index', ['tab' => 'lead']))
+            ->get(route('sales-pocketbook.index', ['tab' => 'lead', 'lead_chip' => 'all']))
             ->assertOk()
             ->assertSee('Lead Sales Lain');
 
@@ -160,7 +160,7 @@ class AccessGrantScopeTest extends TestCase
         $grant->update(['include_descendants' => true]);
 
         $this->actingAs($context['coordinator'])
-            ->get(route('sales-pocketbook.index', ['tab' => 'lead']))
+            ->get(route('sales-pocketbook.index', ['tab' => 'lead', 'lead_chip' => 'all']))
             ->assertOk()
             ->assertSee('Lead Sales Lain')
             ->assertSee($subordinateLead->customer_name);
@@ -185,7 +185,7 @@ class AccessGrantScopeTest extends TestCase
         $this->grant($context['coordinator'], $context['foreignSales'], false);
 
         $this->actingAs($context['coordinator'])
-            ->get(route('sales-pocketbook.index', ['tab' => 'lead']))
+            ->get(route('sales-pocketbook.index', ['tab' => 'lead', 'lead_chip' => 'all']))
             ->assertOk()
             ->assertSee('Lead Sales Lain')
             ->assertDontSee($subordinateLead->customer_name);
@@ -206,7 +206,7 @@ class AccessGrantScopeTest extends TestCase
 
         $this->actingAs($context['coordinator'])->get(route('sales-leads.edit', $outsideLead))->assertForbidden();
         $this->actingAs($context['coordinator'])->get(route('sales-agendas.show', $outsideAgenda))->assertForbidden();
-        $this->actingAs($context['coordinator'])->get(route('sales-pocketbook.index', ['tab' => 'lead']))
+        $this->actingAs($context['coordinator'])->get(route('sales-pocketbook.index', ['tab' => 'lead', 'lead_chip' => 'all']))
             ->assertOk()
             ->assertDontSee('Lead Luar Workspace');
         $response = $this->actingAs($context['coordinator'])->get(route('coordinator-leads.export'))->assertOk();
@@ -263,7 +263,7 @@ class AccessGrantScopeTest extends TestCase
     {
         $context = $this->context();
         $this->grant($context['coordinator'], $context['foreignSales'], false);
-        $this->actingAs($context['coordinator'])->get(route('sales-pocketbook.index', ['tab' => 'lead']))->assertOk()->assertSee('Lead Sales Lain');
+        $this->actingAs($context['coordinator'])->get(route('sales-pocketbook.index', ['tab' => 'lead', 'lead_chip' => 'all']))->assertOk()->assertSee('Lead Sales Lain');
         $this->actingAs($context['coordinator'])->get(route('sales-leads.edit', $context['foreignLead']))->assertForbidden();
     }
 

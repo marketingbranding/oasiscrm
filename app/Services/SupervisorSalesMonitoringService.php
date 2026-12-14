@@ -263,82 +263,16 @@ class SupervisorSalesMonitoringService
         $performanceRows = [];
         $performanceWorkdays = 0;
         if (($filters['view'] ?? 'harian') === 'kinerja') {
-            $receiptService = app(SalesAgendaReceiptService::class);
-            $scheduleCache = [];
-            $scheduleFor = function (CarbonImmutable $date, ?int $branchId) use (&$scheduleCache, $receiptService): array {
-                $key = ($branchId ?? 0).'|'.$date->toDateString();
-
-                return $scheduleCache[$key] ??= $receiptService->schedule($date, $branchId);
-            };
-            $perfAgendas = $salesIds === [] ? collect() : ContentItem::query()
-                ->where('item_type', 'agenda')
-                ->where('agenda_type', ContentItem::SALES_AGENDA_TYPE)
-                ->whereIn('owner_user_id', $salesIds)
-                ->whereDate('scheduled_date', '>=', $period['from']->toDateString())
-                ->whereDate('scheduled_date', '<=', $period['to']->toDateString())
-                ->whereNotIn('status', ['cancelled', 'rescheduled'])
-                ->get(['owner_user_id', 'scheduled_date', 'start_time', 'end_time', 'branch_id', 'is_outside_schedule']);
-            $perfSubmissions = $salesIds === [] ? collect() : SalesAgendaDaySubmission::query()
-                ->whereIn('owner_user_id', $salesIds)
-                ->whereDate('scheduled_date', '>=', $period['from']->toDateString())
-                ->whereDate('scheduled_date', '<=', $period['to']->toDateString())
-                ->get(['owner_user_id', 'scheduled_date', 'target_minutes'])
-                ->keyBy(fn (SalesAgendaDaySubmission $submission): string => $submission->owner_user_id.'|'.$submission->scheduled_date->toDateString());
-            $movementCounts = app(SalesFeeReportService::class)->stageMovementCounts($salesIds, $period['from']->startOfDay(), $period['to']->endOfDay());
-            $newLeadCounts = $salesIds === [] ? collect() : SalesLead::query()->activeForLeadViews()
-                ->whereIn('sales_user_id', $salesIds)
-                ->whereDate('lead_date', '>=', $period['from']->toDateString())
-                ->whereDate('lead_date', '<=', $period['to']->toDateString())
-                ->selectRaw('sales_user_id, COUNT(*) AS total')
-                ->groupBy('sales_user_id')
-                ->pluck('total', 'sales_user_id');
-            $staleCounts = $salesIds === [] ? collect() : $this->leadAttention->decorate(SalesLead::query()->whereIn('sales_user_id', $salesIds)->activeForLeadViews())
-                ->get(['sales_user_id', 'lead_stage', 'gugur_at', 'utj_at', 'surveyed_at', 'met_at', 'contacted_at', 'current_status'])
-                ->filter(fn (SalesLead $lead): bool => $lead->needs_attention && in_array($lead->resolveStageV3(), ['tatap_muka', 'survey'], true))
-                ->groupBy('sales_user_id')
-                ->map(fn ($leads) => $leads->count());
-            foreach ($sales as $salesUser) {
-                $branchId = $salesUser->branch_id !== null ? (int) $salesUser->branch_id : null;
-                $days = [];
-                $submittedDays = 0;
-                $totalMinutes = 0;
-                for ($day = $period['from']->startOfDay(); $day->lte($period['to']->endOfDay()); $day = $day->addDay()) {
-                    $schedule = $scheduleFor($day, $branchId);
-                    if (! $schedule['requires_target']) {
-                        continue;
-                    }
-                    $dayAgendas = $perfAgendas->filter(fn (ContentItem $agenda): bool => (int) $agenda->owner_user_id === (int) $salesUser->id && $agenda->scheduled_date->toDateString() === $day->toDateString());
-                    $minutes = (int) $dayAgendas->sum(fn (ContentItem $agenda): int => $receiptService->effectiveMinutes($day, $agenda->start_time, $agenda->end_time, $branchId));
-                    $submission = $perfSubmissions->get($salesUser->id.'|'.$day->toDateString());
-                    $target = $submission ? (int) $submission->target_minutes : (int) $schedule['target_minutes'];
-                    $state = $submission === null ? 'none' : ($minutes >= $target ? 'done' : 'less');
-                    if ($submission !== null) {
-                        $submittedDays++;
-                    }
-                    $totalMinutes += $minutes;
-                    $days[] = ['date' => $day->toDateString(), 'state' => $state, 'minutes' => $minutes, 'target_minutes' => $target, 'submitted' => $submission !== null];
-                }
-                $performanceRows[] = [
-                    'id' => $salesUser->id,
-                    'name' => $salesUser->name,
-                    'coordinator_names' => $team['coordinator_names_by_sales_id'][$salesUser->id] ?? (in_array($salesUser->id, $team['direct_sales_ids'], true) ? [self::DIRECT_COORDINATOR_LABEL] : []),
-                    'branch_name' => $salesUser->branch?->name,
-                    'days' => $days,
-                    'submitted_days' => $submittedDays,
-                    'workdays' => count($days),
-                    'total_minutes' => $totalMinutes,
-                    'new_leads' => (int) ($newLeadCounts[$salesUser->id] ?? 0),
-                    'movement' => $movementCounts[$salesUser->id] ?? ['dihubungi' => 0, 'tatap_muka' => 0, 'survey' => 0, 'utj' => 0],
-                    'stale_count' => (int) ($staleCounts[$salesUser->id] ?? 0),
-                ];
-            }
-            $actorScheduleDays = 0;
-            for ($day = $period['from']->startOfDay(); $day->lte($period['to']->endOfDay()); $day = $day->addDay()) {
-                if ($scheduleFor($day, $actor->branch_id !== null ? (int) $actor->branch_id : null)['requires_target']) {
-                    $actorScheduleDays++;
-                }
-            }
-            $performanceWorkdays = $actorScheduleDays;
+            $performance = app(TeamPerformanceService::class)->forSales(
+                $sales,
+                $period,
+                $actor,
+                $team['coordinator_names_by_sales_id'],
+                self::DIRECT_COORDINATOR_LABEL,
+                $team['direct_sales_ids'],
+            );
+            $performanceRows = $performance['rows'];
+            $performanceWorkdays = $performance['workdays'];
         }
 
         $detailTab = in_array($filters['detail_tab'] ?? 'ringkasan', ['ringkasan', 'lead'], true) ? ($filters['detail_tab'] ?? 'ringkasan') : 'ringkasan';

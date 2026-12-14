@@ -118,10 +118,9 @@ class SalesAgendaOnlyWorkspaceTest extends TestCase
 
         $response->assertOk()
             ->assertViewHas('tab', 'today')
-            ->assertViewHas('todayView', 'detail')
             ->assertViewHas('salesDetail.agendas', fn ($agendas): bool => $agendas->contains('id', $teamAgenda->id))
             ->assertSee($teamAgenda->title)
-            ->assertSee('coordinator-detail-agenda-summary', false)
+            ->assertSee('spv-detail-agendas', false)
             ->assertDontSee($otherAgenda->title)
             ->assertDontSee('Daily Plan Sales Tim')
             ->assertDontSee('Kertas Agenda Harian');

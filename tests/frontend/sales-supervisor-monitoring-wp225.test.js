@@ -4,6 +4,9 @@ import test from 'node:test';
 
 const view = readFileSync(new URL('../../resources/views/crm/sales-pocketbook/supervisor-monitoring.blade.php', import.meta.url), 'utf8');
 const panel = readFileSync(new URL('../../resources/views/crm/sales-pocketbook/partials/supervisor-sales-panel.blade.php', import.meta.url), 'utf8');
+const dayBoard = readFileSync(new URL('../../resources/views/crm/sales-pocketbook/partials/team-day-board.blade.php', import.meta.url), 'utf8');
+const perfTable = readFileSync(new URL('../../resources/views/crm/sales-pocketbook/partials/team-performance-table.blade.php', import.meta.url), 'utf8');
+const datePicker = readFileSync(new URL('../../resources/views/crm/sales-pocketbook/partials/team-date-picker.blade.php', import.meta.url), 'utf8');
 const appStyles = readFileSync(new URL('../../resources/css/app.css', import.meta.url), 'utf8');
 
 test('wp225 supervisor monitoring view has no Times and carries the new sections', () => {
@@ -20,11 +23,11 @@ test('wp225 supervisor monitoring view has no Times and carries the new sections
 
 test('wp226 UAT contract: date button, shared ruler scale, performance groups, mobile summary, lead badge', () => {
     assert.match(view, /spv-date-today \{\{ \$monitorDate->isSameDay\(\$todayJakarta\)/);
-    assert.match(view, /spv-ruler-head-scale/);
-    assert.match(view, /style="left:\{\{ \(\(\$hour - 7\) \/ 12\) \* 100 \}\}%"/);
-    assert.match(view, /<th colspan="2" class="spv-perf-group-discipline">Disiplin rencana<\/th>/);
-    assert.match(view, /<th colspan="5" class="spv-perf-group-movement">Lead yang bergerak dalam periode<\/th>/);
-    assert.match(view, /<th rowspan="2" class="spv-perf-group-check">Perlu dicek<\/th>/);
+    assert.match(dayBoard, /spv-ruler-head-scale/);
+    assert.match(dayBoard, /style="left:\{\{ \(\(\$hour - 7\) \/ 12\) \* 100 \}\}%"/);
+    assert.match(perfTable, /<th colspan="2" class="spv-perf-group-discipline">Disiplin rencana<\/th>/);
+    assert.match(perfTable, /<th colspan="5" class="spv-perf-group-movement">Lead yang bergerak dalam periode<\/th>/);
+    assert.match(perfTable, /<th rowspan="2" class="spv-perf-group-check">Perlu dicek<\/th>/);
     assert.match(panel, /placeholder="Cari nama \/ HP"/);
     assert.match(panel, /spv-lead-stage-badge/);
     assert.match(panel, /\$detailPeriodLabel/);
@@ -38,13 +41,13 @@ test('wp226 UAT contract: date button, shared ruler scale, performance groups, m
 test('wp226 UAT final: hari ini button overrides arrow sizing and ruler header reserves row meta column', () => {
     assert.match(appStyles, /\.spv-date-nav a\.spv-date-today \{[^}]*width: auto;[^}]*min-width: 0;[^}]*height: 36px;[^}]*padding: 0 12px;[^}]*font-size: 13px;[^}]*font-weight: 800;[^}]*white-space: nowrap/s);
     assert.match(appStyles, /\.spv-day-ruler-head \{[^}]*grid-template-columns: minmax\(140px, 220px\) minmax\(0, 1fr\) auto/s);
-    assert.match(view, /spv-ruler-head-meta/);
+    assert.match(dayBoard, /spv-ruler-head-meta/);
 });
 
 test('wp2261 panel contract: section boxes, rulers, target line at 80 percent, and copy', () => {
     assert.match(view, /partials\.supervisor-sales-panel/);
     assert.match(view, /id="spv-detail-root"/);
-    assert.match(view, /data-spv-sales-id="\{\{ \$row\['id'\] \}\}"/);
+    assert.match(dayBoard, /data-spv-sales-id="\{\{ \$row\['id'\] \}\}"/);
     assert.match(panel, /Jam kegiatan 7 hari terakhir/);
     assert.match(panel, /Batang = jam yang dikirim ke koordinator\. Garis putus = target/);
     assert.match(panel, /Kegiatan hari ini/);
@@ -89,5 +92,66 @@ test('wp225 supervisor monitoring css: ruler, four numbers, detail panel, mobile
     assert.match(appStyles, /@media \(max-width: 479px\) \{[^}]*\.spv-date-full \{ display: none/s);
     assert.match(appStyles, /\.spv-detail-backdrop \{[^}]*background: rgba\(17, 17, 17, \.35\)/s);
     assert.match(view, /detail_sales_id/);
-    assert.match(view, /spv-date-short/);
+    assert.match(datePicker, /data-team-date-picker/);
+    assert.match(datePicker, /data-team-date-grid/);
+});
+
+const coordinatorView = readFileSync(new URL('../../resources/views/crm/sales-pocketbook/coordinator-leads.blade.php', import.meta.url), 'utf8');
+const coordinatorPanel = readFileSync(new URL('../../resources/views/crm/sales-pocketbook/partials/coordinator-sales-panel.blade.php', import.meta.url), 'utf8');
+const reminderBand = readFileSync(new URL('../../resources/views/crm/sales-pocketbook/partials/coordinator-reminder-band.blade.php', import.meta.url), 'utf8');
+const datePickerJs = readFileSync(new URL('../../resources/js/team-date-picker.js', import.meta.url), 'utf8');
+
+test('wp227 coordinator frame: single tab layer, badges, Lainnya menu, no sheet text on main screen', () => {
+    assert.match(coordinatorView, /\$tabUrl\('today'\)/);
+    assert.match(coordinatorView, /\$tabUrl\('lead'\)/);
+    assert.match(coordinatorView, /\$tabUrl\('report'\)/);
+    assert.match(coordinatorView, /coordinator-tab-count/);
+    assert.match(coordinatorView, /Lainnya/);
+    assert.match(coordinatorView, /@if\(\$canSync\)/);
+    assert.doesNotMatch(coordinatorView, /Times_New_Roman/);
+    assert.doesNotMatch(coordinatorView, />Ringkasan</);
+    assert.doesNotMatch(coordinatorView, />Perlu update</);
+    assert.match(coordinatorView, /coordinator-bottom-nav/);
+    assert.match(coordinatorView, /coordinator-bulk-bar/);
+    assert.match(coordinatorView, /dipilih/);
+});
+
+test('wp227 calendar popover: month nav, weekday header, status dots, disabled future', () => {
+    assert.match(datePicker, /data-team-date-toggle/);
+    assert.match(datePicker, /aria-label="Bulan sebelumnya"/);
+    assert.match(datePicker, /aria-label="Bulan berikutnya"/);
+    assert.match(datePicker, /team-date-dot is-\{\{ \$day\['state'\] \}\}/);
+    assert.match(datePicker, /aria-disabled="true"/);
+    assert.match(datePicker, /is-today/);
+    assert.match(appStyles, /\.team-date-dot\.is-done \{ background: #1e7b45/s);
+    assert.match(appStyles, /\.team-date-dot\.is-partial \{ background: #d97706/s);
+    assert.match(appStyles, /\.team-date-dot\.is-missing \{ background: #c0392b/s);
+    assert.match(datePickerJs, /team-date-picker|TeamDatePicker/);
+});
+
+test('wp227 reminder sheet: WA only when phone exists and notes max 200', () => {
+    assert.match(coordinatorView, /x-show="waLink\(id\)"/);
+    assert.match(coordinatorView, /maxlength="200"/);
+    assert.match(coordinatorView, /reason: 'plan'/);
+    assert.match(coordinatorView, /reason: 'result'/);
+});
+
+test('wp227 coordinator activity sheet: times, duration bumps, ruler slots', () => {
+    assert.match(coordinatorView, /name="start_time"/);
+    assert.match(coordinatorView, /name="end_time"/);
+    assert.match(coordinatorView, /\+30 mnt/);
+    assert.match(coordinatorView, /\+4 jam/);
+    assert.match(coordinatorView, /coordinator-activity-ruler/);
+    assert.match(coordinatorView, /coordinator-activity-slots/);
+    assert.match(coordinatorView, /Isi <span/);
+    assert.match(coordinatorView, /Dari koordinator\. Sales tetap mengisi hasil dan bukti\./);
+});
+
+test('wp227 panel and band: remind/activity actions, change request, dismiss one hour', () => {
+    assert.match(coordinatorPanel, /Minta ubah kegiatan/);
+    assert.match(coordinatorPanel, /Catatan untuk Sales \(10–200 karakter\)/);
+    assert.match(coordinatorPanel, /team-remind/);
+    assert.match(coordinatorPanel, /team-activity/);
+    assert.match(reminderBand, /Date\.now\(\) \+ 3600000/);
+    assert.match(reminderBand, /Nanti/);
 });

@@ -84,10 +84,12 @@ class CoordinatorLeadWorkspaceTest extends TestCase
     {
         $view = file_get_contents(resource_path('views/crm/sales-pocketbook/coordinator-leads.blade.php'));
 
-        foreach (['Lead tanpa pemilik aktif', 'Alih Lead', 'Pilih alasan', 'Lead Baru', 'Tatap Muka', 'Survey', 'UTJ', 'Performa Sales', 'Rencana Harian Tim', 'Nama Promo', '<th>Lokasi</th><th>Hasil</th><th>Status</th>', 'Belum ada aktivitas pada periode ini.', 'Pilih sumber lead', 'Pilih promo', 'Pilih Sales', "'today' => 'Hari ini'", "'lead' => 'Lead'", "'report' => 'Laporan'", 'Perlu diupdate', 'Semua agenda sudah diupdate', '480 menit'] as $label) {
+        // WP-2.27: satu lapis tab Hari ini/Lead tim/Laporan, chip lead, tanpa
+        // sub-tab lama dan tanpa status sync di layar utama.
+        foreach (['Buku Saku Tim', 'Lead tanpa pemilik aktif', 'Pilih alasan', 'Nama Promo', 'Pilih sumber lead', 'Pilih promo', 'Pilih Sales', 'Perlu tindakan ({{ $attentionCount }})', 'Tanpa pemilik ({{ $unownedCount }})', 'Semua lead ({{ $leads->total() }})', 'Semua beres hari ini.', '$tabUrl(\'today\')', '$tabUrl(\'lead\')', '$tabUrl(\'report\')', 'coordinator-lead-chips', 'Alihkan ke'] as $label) {
             $this->assertStringContainsString($label, $view);
         }
-        foreach (['BELUM SYNC', 'TERSYNC', 'PERLU SYNC ULANG', 'SYNC GAGAL', 'ID Promo', 'sales-leads.options', 'Tatap Muka Konsumen', 'Survey Lokasi'] as $label) {
+        foreach (['BELUM SYNC', 'TERSYNC', 'PERLU SYNC ULANG', 'SYNC GAGAL', 'ID Promo', 'Tatap Muka Konsumen', 'Survey Lokasi', 'Perlu diupdate', 'Rencana Harian Tim', '<th>Status Sync</th>', 'Perlu perhatian'] as $label) {
             $this->assertStringNotContainsString($label, $view);
         }
         foreach ([SalesLeadMasterData::SOURCES, SalesLeadMasterData::CHANNELS, SalesLeadMasterData::ACTIVITIES] as $options) {
@@ -96,18 +98,14 @@ class CoordinatorLeadWorkspaceTest extends TestCase
             }
         }
         $this->assertStringContainsString('$statuses as $status', $view);
-        $this->assertStringContainsString("route('sales-leads.edit'", $view);
         $this->assertStringContainsString("route('coordinator-leads.transfers.store'", $view);
-        foreach (['id="coordinator-team-agenda"', 'id="coordinator-team-leads"', 'id="coordinator-report-summary"', 'id="coordinator-performance"', 'id="monitor-date-from"', 'id="monitor-date-to"', 'id="coordinator-lead-date"', 'data-horizontal-tabs', 'crm-horizontal-tabs', 'aria-current="page"'] as $contract) {
+        foreach (['id="coordinator-lead-input"', 'id="coordinator-team-leads"', 'id="coordinator-unowned-title"', 'id="coordinator-lead-date"', 'spv-period-segments', 'partials.team-performance-table', 'partials.team-day-board', 'partials.team-date-picker'] as $contract) {
             $this->assertStringContainsString($contract, $view);
         }
         $this->assertStringContainsString('name="{{ $name }}"', $view);
         $this->assertStringContainsString('id="coordinator-lead-{{ $name }}"', $view);
         $this->assertStringNotContainsString(':name="$name"', $view);
         $this->assertStringNotContainsString('<section class="border-2 border-black bg-white">', $view);
-        foreach (['x-data="{ period: @js($filters[\'period\']) }"', 'name="period" :value="period"', 'x-show="period === \'custom\'"', 'x-bind:disabled="period !== \'custom\'"', "if (period !== 'custom') \$nextTick(() => \$el.form.requestSubmit())"] as $contract) {
-            $this->assertStringContainsString($contract, $view);
-        }
         $this->assertStringNotContainsString('name="period" value="{{ $filters[\'period\'] }}">Terapkan', $view);
         $this->assertStringNotContainsString('type="date"', $view);
     }
@@ -116,29 +114,26 @@ class CoordinatorLeadWorkspaceTest extends TestCase
     {
         $view = file_get_contents(resource_path('views/crm/sales-pocketbook/coordinator-leads.blade.php'));
 
-        $this->assertStringContainsString('<th>Pilih</th><th>Tanggal</th><th>Konsumen</th>', $view);
-        $this->assertStringContainsString("<td>-</td><td>{{ \$lead['lead_date']", $view);
-        $this->assertStringContainsString('<td>{{ $lead->customer_name }}</td><td>{{ $lead->sales?->name }}</td>', $view);
+        // WP-2.27: kolom Pilih/Konsumen/Proyek/Sales/Tahap/Kabar terakhir/Tanggal.
+        $this->assertStringContainsString('<th>Konsumen</th><th>Proyek</th><th>Sales</th><th>Tahap</th><th>Kabar terakhir</th><th>Tanggal</th>', $view);
+        $this->assertStringContainsString("<td>-</td><td>{{ \$lead['name'] }}", $view);
+        $this->assertStringContainsString('aria-label="Pilih {{ $lead->customer_name }}"', $view);
         $this->assertStringContainsString('@if($canTransferTeam)', $view);
-        $this->assertStringContainsString('@if($canManageQueue)', $view);
-        $this->assertStringContainsString('colspan="10"', $view);
+        $this->assertStringContainsString('x-model="selected"', $view);
+        $this->assertStringContainsString('colspan="8"', $view);
     }
 
     public function test_lead_team_table_exposes_safe_sync_status_contract(): void
     {
         $view = file_get_contents(resource_path('views/crm/sales-pocketbook/coordinator-leads.blade.php'));
 
-        $this->assertStringContainsString('<th>Status Sync</th>', $view);
-        foreach ([
-            "'pending_create' => ['Belum Sync', 'pending']",
-            "'synced' => ['Tersinkron', 'success']",
-            "'pending_update' => ['Perlu Sync', 'warning']",
-            "'sync_failed' => ['Sync Gagal', 'danger']",
-        ] as $mapping) {
-            $this->assertStringContainsString($mapping, $view);
-        }
-        $this->assertStringContainsString('lead gagal sinkron Google Sheet', $view);
+        // WP-2.27 A1: tidak ada teks Sheet/sync di layar utama selain item
+        // "Sinkron Sheet" di menu Lainnya bila $canSync.
+        $this->assertStringNotContainsString('<th>Status Sync</th>', $view);
+        $this->assertStringNotContainsString('lead gagal sinkron Google Sheet', $view);
         $this->assertStringNotContainsString('{{ $lead->last_sync_error }}', $view);
+        $this->assertStringContainsString('@if($canSync)', $view);
+        $this->assertStringContainsString("route('coordinator-leads.sync')", $view);
     }
 
     public function test_br_coordinator_v3_form_uses_lead_baru_and_persists_sales_mapping(): void
@@ -214,31 +209,40 @@ class CoordinatorLeadWorkspaceTest extends TestCase
     {
         $view = file_get_contents(resource_path('views/crm/sales-pocketbook/coordinator-leads.blade.php'));
 
+        // WP-2.27 B: kolom "Perlu tindakan" dengan kartu Ingatkan/Bagikan/Lihat,
+        // menggantikan sub-tab Ringkasan/Rencana/Perlu update lama.
         foreach ([
-            '>Ringkasan<',
-            '>Rencana<',
-            '>Perlu update<',
-            'coordinator-action-queue',
-            'Perlu tindakan hari ini',
-            '->take(5)',
-            'Lihat semua lead yang perlu ditindaklanjuti',
+            'coordinator-attention',
+            'Perlu tindakan</h2>',
+            'Semua beres hari ini.',
+            'Bagikan lead',
+            'Lihat lead',
+            'Ingatkan {{ $attention[\'belum_kirim\']->count() }} sales',
             'locale(\'id\')->translatedFormat',
         ] as $contract) {
             $this->assertStringContainsString($contract, $view);
         }
 
+        $this->assertStringNotContainsString('>Ringkasan<', $view);
+        $this->assertStringNotContainsString('>Perlu update<', $view);
+        $this->assertStringNotContainsString('coordinator-action-queue', $view);
         $this->assertStringNotContainsString('Hari ini · {{ $todayWorkspace', $view);
         $this->assertStringNotContainsString("format('D, d M')", $view);
     }
 
     public function test_sales_detail_actions_are_contextual_to_agenda_state(): void
     {
-        $view = file_get_contents(resource_path('views/crm/sales-pocketbook/coordinator-leads.blade.php'));
+        // WP-2.27: markup panel detail pindah ke partial bersama, dengan tombol
+        // Ingatkan/+ Kegiatan dan formulir Minta ubah untuk kegiatan buatan Sales.
+        $view = file_get_contents(resource_path('views/crm/sales-pocketbook/partials/coordinator-sales-panel.blade.php'));
 
         $this->assertStringContainsString("@if(\$salesDetail['backlog']->isNotEmpty())", $view);
-        $this->assertStringContainsString("@if(\$salesDetail['agendas']->isNotEmpty())", $view);
-        $this->assertStringContainsString('Belum ada agenda pada tanggal ini.', $view);
-        $this->assertStringContainsString('Isi hasil', $view);
+        $this->assertStringContainsString("@if(\$salesDetail['agendas']->isEmpty())", $view);
+        $this->assertStringContainsString('Belum ada rencana pada tanggal ini.', $view);
+        $this->assertStringContainsString('Belum ada hasil', $view);
+        $this->assertStringContainsString('team-remind', $view);
+        $this->assertStringContainsString('team-activity', $view);
+        $this->assertStringContainsString('Minta ubah kegiatan', $view);
     }
 
     public function test_task_first_workspace_changelog_is_idempotent_and_visible(): void

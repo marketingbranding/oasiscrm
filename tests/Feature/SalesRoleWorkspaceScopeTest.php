@@ -81,25 +81,27 @@ class SalesRoleWorkspaceScopeTest extends TestCase
             ->assertSee('Buku Saku Sales')->assertSee('Hari ini')->assertSee('Lead')->assertSee('Laporan');
         $supervisorPage = $this->actingAs($supervisor)->get(route('sales-pocketbook.index'))->assertOk()
             ->assertSee('Monitoring Tim');
+        // WP-2.27 G7: koordinator tidak mengisi hasil agenda buatan sales;
+        // hasil dan foto bukti tetap diisi sales.
         $this->actingAs($coordinator)
             ->patch(route('sales-agendas.update', $agenda), [
                 'activity_result' => 'Belum ada foto',
                 'expected_updated_at' => app(OptimisticLockService::class)->token($agenda),
             ])
-            ->assertSessionHasErrors('photo');
+            ->assertForbidden();
         $this->assertSame('planned', $agenda->fresh()->status);
         $this->actingAs($sales)->post(route('sales-agendas.evidence.store', $agenda), [
             'photo' => UploadedFile::fake()->image('team-agenda.jpg'),
         ])->assertRedirect();
-        $updateResponse = $this->actingAs($coordinator)->patch(route('sales-agendas.update', $agenda), [
+        $this->actingAs($coordinator)->patch(route('sales-agendas.update', $agenda), [
             'activity_result' => 'Hasil tim',
             'expected_updated_at' => app(OptimisticLockService::class)->token($agenda),
-        ]);
-        $updateResponse->assertRedirect(route('sales-pocketbook.index', [
-            'tab' => 'today',
-            'view' => 'detail',
-            'sales_id' => $sales->id,
-            'detail_date' => $agenda->scheduled_date->toDateString(),
+        ])->assertForbidden();
+        $this->actingAs($sales)->patch(route('sales-agendas.update', $agenda), [
+            'activity_result' => 'Hasil tim',
+            'expected_updated_at' => app(OptimisticLockService::class)->token($agenda),
+        ])->assertRedirect(route('sales-agendas.index', [
+            'work_date' => $agenda->scheduled_date->toDateString(),
         ]));
         $this->actingAs($coordinator)->get(route('sales-pocketbook.index', [
             'tab' => 'today',

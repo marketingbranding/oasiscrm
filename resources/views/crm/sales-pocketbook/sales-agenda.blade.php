@@ -7,6 +7,7 @@
 @section('content')
 <div class="sales-pocketbook-workspace sales-reference-shell sales-receipt-page space-y-4" data-composition="sales-pocketbook-screen-section sales-pocketbook-composer" data-resume-receipt="{{ $resumeReceipt ? 'true' : 'false' }}" x-data="salesAgendaWorkspace()">
     @if($dailyReminder['shouldShow'] && ! \App\Support\ThemeResolver::tintaEnabledFor(auth()->user())) @include('crm.sales-pocketbook._daily-reminder', ['dailyReminder' => $dailyReminder]) @endif
+    @include('crm.sales-pocketbook.partials.coordinator-reminder-band')
     @include('crm.sales-pocketbook.partials.buku-saku-header')
 
     @if($errors->any())<x-crm.alert variant="error" title="Data belum tersimpan.">{{ $errors->first() }}</x-crm.alert>@endif

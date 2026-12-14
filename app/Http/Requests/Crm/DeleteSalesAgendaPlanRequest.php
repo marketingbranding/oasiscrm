@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Crm;
 
 use App\Models\ContentItem;
+use App\Services\CoordinatorSalesMonitoringService;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Validator;
 
@@ -10,7 +11,15 @@ class DeleteSalesAgendaPlanRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()?->can('deleteSalesAgendaPlan', $this->route('agenda')) === true;
+        $user = $this->user();
+        $agenda = $this->route('agenda');
+
+        // WP-2.27 G7: koordinator hanya menghapus kegiatan buatannya sendiri.
+        if ($user !== null && $agenda instanceof ContentItem && $user->hasPrimaryRole('sales_coordinator')) {
+            return app(CoordinatorSalesMonitoringService::class)->canManageAgenda($user, $agenda);
+        }
+
+        return $user?->can('deleteSalesAgendaPlan', $agenda) === true;
     }
 
     public function rules(): array

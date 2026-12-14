@@ -123,16 +123,15 @@ class SupervisorSalesPocketbookTest extends TestCase
 
     public function test_coordinator_today_tab_renders_the_team_dashboard_contract(): void
     {
+        // WP-2.27: tab Hari ini memakai penggaris bersama SPV dan kartu
+        // "Perlu tindakan", bukan dashboard ringkasan lama.
         $this->actingAs($this->coordinatorA)
             ->get(route('sales-pocketbook.index', ['tab' => 'today']))
             ->assertOk()
-            ->assertSee('coordinator-mobile-header', false)
+            ->assertDontSee('coordinator-mobile-header', false)
             ->assertSeeText('Buku Saku Tim')
-            ->assertSeeText('Koordinator · Solo · 2 Sales')
-            ->assertSee('aria-label="Ringkasan hari ini"', false)
-            ->assertSeeText('rencana terkirim')
-            ->assertSeeText('agenda selesai')
-            ->assertSeeText('Sales hari ini')
+            ->assertSeeText('Perlu tindakan')
+            ->assertSee('spv-ruler-head-scale', false)
             ->assertSeeText('Sales 1')
             ->assertSeeText('Belum kirim');
     }

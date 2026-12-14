@@ -46,8 +46,11 @@ class NavigationService
                 ! $isSales && FeatureFlag::enabled('org_hierarchical_monitoring') && ($user->hasPermission('sales_pocketbook.view_team') || $user->hasPermission('sales_pocketbook.view_branch'))
                     ? $this->item('Riwayat Tim', 'team-history.index', 'history', 'sales', ['team-history.*'], $routeName, 'sales_pocketbook', $moduleMaintenance)
                     : null,
-                ! $isSales && ($user->isSuperadmin() || ($user->hasPrimaryRole('sales_coordinator') && $user->hasPermission('sales_pocketbook.manage_team')))
+                ! $isSales && $user->isSuperadmin()
                     ? $this->item('Antrean Lead', 'sales-leads.unowned-queue', 'sales', 'sales', ['sales-leads.unowned-queue'], $routeName, 'sales_pocketbook', $moduleMaintenance)
+                    : null,
+                ! $isSales && ! $user->isSuperadmin() && $user->hasPrimaryRole('sales_coordinator') && $user->hasPermission('sales_pocketbook.manage_team')
+                    ? $this->item('Antrean Lead', 'sales-pocketbook.index', 'sales', 'sales', ['sales-leads.unowned-queue', 'sales-pocketbook.*'], $routeName, 'sales_pocketbook', $moduleMaintenance, 0, ['tab' => 'lead', 'lead_chip' => 'unowned'])
                     : null,
                 ! $isSales && config('oasis.consumer_progress_operational_enabled') && $user->hasPermission('consumer_progress.view') && $user->hasScopedPermission('consumer_progress')
                     ? $this->item('Database Konsumen', 'consumer-database.workspace', 'customers', 'consumer-progress', ['consumer-database.*'], $routeName, 'consumer_progress', $moduleMaintenance)
@@ -153,7 +156,7 @@ class NavigationService
         ];
     }
 
-    private function item(string $label, string $route, string $icon, string $accent, array $activePatterns, ?string $currentRoute, string|array|null $moduleKey, array $moduleMaintenance, int $badge = 0): ?array
+    private function item(string $label, string $route, string $icon, string $accent, array $activePatterns, ?string $currentRoute, string|array|null $moduleKey, array $moduleMaintenance, int $badge = 0, array $query = []): ?array
     {
         if (! Route::has($route)) {
             if (app()->isProduction()) {
@@ -166,6 +169,7 @@ class NavigationService
         return [
             'label' => $label,
             'route' => $route,
+            'query' => $query,
             'icon' => $icon,
             'accent' => $accent,
             'module_key' => is_array($moduleKey) ? $moduleKey[0] : $moduleKey,

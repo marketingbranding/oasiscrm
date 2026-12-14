@@ -100,77 +100,28 @@
         <div class="spv-date-bar">
             <div class="spv-date-nav">
                 <a href="{{ route('sales-pocketbook.index', $query(['monitor_date' => $monitorDate->subDay()->toDateString(), 'view' => 'harian'])) }}" aria-label="Hari sebelumnya">‹</a>
-                <strong class="spv-date-full">{{ $monitorDate->locale('id')->translatedFormat('l, d F Y') }}</strong>
-                <strong class="spv-date-short">{{ $monitorDate->locale('id')->translatedFormat('D, d M') }}</strong>
+                @include('crm.sales-pocketbook.partials.team-date-picker', [
+                    'calendar' => $calendar,
+                    'selectedDate' => $monitorDate,
+                    'open' => $calendarOpen ?? false,
+                    'dateParam' => 'monitor_date',
+                    'query' => fn (array $changes = []) => route('sales-pocketbook.index', $query($changes)),
+                ])
                 <a href="{{ route('sales-pocketbook.index', $query(['monitor_date' => $monitorDate->addDay()->toDateString(), 'view' => 'harian'])) }}" aria-label="Hari berikutnya">›</a>
                 <a class="spv-date-today {{ $monitorDate->isSameDay($todayJakarta) ? 'is-today' : '' }}" href="{{ route('sales-pocketbook.index', $query(['monitor_date' => $todayJakarta->toDateString(), 'view' => 'harian'])) }}">Hari ini</a>
             </div>
             <p class="spv-date-meta">Diperbarui {{ $dayBoard['now']->format('H.i') }} · Target hari ini {{ $dayBoard['target_label'] }}</p>
         </div>
 
-        <section class="spv-day-numbers" aria-label="Ringkasan rencana hari ini">
-            @foreach([
-                ['key' => 'belum', 'label' => 'belum kirim rencana', 'rows' => $rowsOnly->filter(fn (array $row) => $row['status'] === 'Belum kirim')->values()],
-                ['key' => 'kurang', 'label' => 'kirim, kurang dari target', 'rows' => $rowsOnly->filter(fn (array $row) => str_starts_with($row['status'], 'Kurang '))->values()],
-                ['key' => 'tercapai', 'label' => 'kirim, target tercapai', 'rows' => $rowsOnly->filter(fn (array $row) => $row['status'] === 'Tercapai')->values()],
-            ] as $numberBox)
-                <div class="spv-day-number is-{{ $numberBox['key'] }}">
-                    <strong>{{ $numberBox['rows']->count() }}</strong>
-                    <span>{{ $numberBox['label'] }}</span>
-                    <small>{{ $numberBox['rows']->take(3)->pluck('name')->implode(', ') }}{{ $moreSuffix($numberBox['rows']->count()) }}</small>
-                </div>
-            @endforeach
-        </section>
+        @include('crm.sales-pocketbook.partials.team-day-numbers', ['dayBoard' => $dayBoard])
 
         <div class="spv-day-main">
-            <div class="spv-day-groups">
-                @foreach([
-                    ['key' => 'belum', 'title' => 'Belum kirim rencana', 'rows' => $rowsOnly->filter(fn (array $row) => $row['status'] === 'Belum kirim')->values()],
-                    ['key' => 'kurang', 'title' => 'Kirim, kurang dari '.$dayBoard['target_label'], 'rows' => $rowsOnly->filter(fn (array $row) => str_starts_with($row['status'], 'Kurang '))->values()],
-                    ['key' => 'tercapai', 'title' => 'Kirim, target tercapai', 'rows' => $rowsOnly->filter(fn (array $row) => $row['status'] === 'Tercapai')->values()],
-                    ['key' => 'bebas', 'title' => 'Hari bebas', 'rows' => $rowsOnly->filter(fn (array $row) => $row['status'] === 'Hari bebas')->values()],
-                ] as $groupBox)
-                    @if($groupBox['key'] !== 'bebas' || $groupBox['rows']->isNotEmpty())
-                        <section class="spv-day-group is-{{ $groupBox['key'] }}" aria-label="{{ $groupBox['title'] }}">
-                            <h2>{{ $groupBox['title'] }}</h2>
-                            <div class="spv-ruler-head spv-day-ruler-head"><span></span><span class="spv-ruler-head-scale">@foreach(range(7, 19, 2) as $hour)<span style="left:{{ (($hour - 7) / 12) * 100 }}%">{{ sprintf('%02d', $hour) }}</span>@endforeach</span><span class="spv-ruler-head-meta"></span></div>
-                            @if($groupBox['rows']->isEmpty())
-                                <p class="spv-day-group-empty">Tidak ada</p>
-                            @else
-                                <ol class="spv-day-rows">
-                                    @foreach($groupBox['rows'] as $row)
-                                        @php($groupForRow = $rowsAll->firstWhere('id', $row['id'])[1] ?? null)
-                                        @php($rowUrl = route('sales-pocketbook.index', $query(['detail_sales_id' => $row['id'], 'detail_tab' => 'ringkasan', 'view' => 'harian'])))
-                                        <li class="spv-day-row {{ (int) ($detailSalesId ?? 0) === (int) $row['id'] ? 'is-selected' : '' }}" data-spv-sales-id="{{ $row['id'] }}" data-spv-sales-name="{{ $row['name'] }}">
-                                            <a class="spv-day-row-main" href="{{ $rowUrl }}">
-                                                <span class="spv-day-row-name"><strong>{{ $row['name'] }}</strong><small>{{ \Illuminate\Support\Str::after($groupForRow['title'] ?? '', 'Tim ') }}</small></span>
-                                                <span class="spv-ruler">
-                                                    @if(filled($row['break_start'] ?? null) && filled($row['break_end'] ?? null))<span class="spv-ruler-break" style="left:{{ max(0, min(100, ($toMinutes($row['break_start']) - 420) / 720 * 100)) }}%;width:{{ max(2, ($toMinutes($row['break_end']) - $toMinutes($row['break_start'])) / 720 * 100) }}%"></span>@endif
-                                                    @foreach($row['agendas'] as $rulerAgenda)
-                                                        @php($block = $rulerBlock($rulerAgenda))
-                                                        @if($block)<span class="spv-ruler-block {{ $rulerAgenda->status === 'done' ? 'is-done' : 'is-pending' }}" style="left:{{ $block['left'] }}%;width:{{ $block['width'] }}%"></span>@endif
-                                                    @endforeach
-                                                    @if($isMonitorToday)<span class="spv-ruler-now" style="left:{{ $nowLeft }}%"></span>@endif
-                                                </span>
-                                                <span class="spv-day-row-meta">
-                                                    <strong>{{ $fmtHours((int) $row['minutes']) }} jam</strong>
-                                                    <small>{{ $row['status'] === 'Belum kirim' ? ($row['agenda_count'] > 0 ? 'masih draf' : 'belum ada rencana') : $row['completed_count'].' dari '.$row['agenda_count'].' selesai' }}</small>
-                                                </span>
-                                            </a>
-                                        </li>
-                                    @endforeach
-                                </ol>
-                            @endif
-                        </section>
-                    @endif
-                @endforeach
-                <div class="spv-ruler-legend">
-                    <span><i class="is-done"></i>Selesai</span>
-                    <span><i class="is-pending"></i>Belum selesai</span>
-                    @if($isMonitorToday)<span><i class="is-now"></i>Sekarang {{ $dayBoard['now']->format('H.i') }}</span>@endif
-                    @if($breakLabel)<span><i class="is-break"></i>Jam istirahat {{ $breakLabel }}</span>@endif
-                </div>
-            </div>
+            @include('crm.sales-pocketbook.partials.team-day-board', [
+                'dayBoard' => $dayBoard,
+                'query' => $query,
+                'detailSalesId' => $detailSalesId,
+                'mode' => 'spv',
+            ])
 
             <aside class="spv-day-attention" aria-label="Yang perlu ditindaklanjuti">
                 <h2>Yang perlu ditindaklanjuti</h2>
@@ -216,62 +167,13 @@
             <button type="submit" class="spv-range-submit">Tampilkan</button>
         </form>
 
-        <div class="spv-perf-table-wrap">
-            <table class="spv-perf-table">
-                <thead>
-                    <tr><th rowspan="2">Sales</th><th colspan="2" class="spv-perf-group-discipline">Disiplin rencana</th><th colspan="5" class="spv-perf-group-movement">Lead yang bergerak dalam periode</th><th rowspan="2" class="spv-perf-group-check">Perlu dicek</th></tr>
-                    <tr><th class="spv-perf-group-discipline">Hari kirim</th><th class="spv-perf-group-discipline">Jam kegiatan total</th><th class="spv-perf-group-movement">Lead baru</th><th class="spv-perf-group-movement">Dihubungi</th><th class="spv-perf-group-movement">Tatap muka</th><th class="spv-perf-group-movement">Survey</th><th class="spv-perf-group-movement">UTJ</th><th class="spv-perf-group-check">Lead tanpa kabar</th></tr>
-                </thead>
-                <tbody>
-                    @forelse($perfRows as $perfRow)
-                        <tr class="{{ (int) ($detailSalesId ?? 0) === (int) $perfRow['id'] ? 'is-selected' : '' }}" data-spv-sales-id="{{ $perfRow['id'] }}" data-spv-sales-name="{{ $perfRow['name'] }}">
-                            <td><a href="{{ route('sales-pocketbook.index', $query(['detail_sales_id' => $perfRow['id'], 'detail_tab' => 'lead', 'view' => 'kinerja'])) }}">{{ $perfRow['name'] }}</a><small>{{ implode('; ', $perfRow['coordinator_names'] ?: ['-']) }}</small></td>
-                            <td><span class="spv-perf-days">@foreach($perfRow['days'] as $perfDay)<span class="spv-perf-day is-{{ $perfDay['state'] }}" title="{{ $perfDay['date'] }}{{ $perfDay['submitted'] ? ': '.$fmtHours((int) $perfDay['minutes']).' jam' : '' }}"></span>@endforeach</span><small>{{ $perfRow['submitted_days'] }}/{{ $perfRow['workdays'] }} hari</small></td>
-                            <td>{{ $fmtHours((int) $perfRow['total_minutes']) }} jam</td>
-                            <td><a href="{{ route('sales-pocketbook.index', $query(['detail_sales_id' => $perfRow['id'], 'detail_tab' => 'lead', 'lead_stage' => 'lead_baru', 'view' => 'kinerja'])) }}">{{ $perfRow['new_leads'] }}</a></td>
-                            <td><a href="{{ route('sales-pocketbook.index', $query(['detail_sales_id' => $perfRow['id'], 'detail_tab' => 'lead', 'lead_stage' => 'dihubungi', 'view' => 'kinerja'])) }}">{{ $perfRow['movement']['dihubungi'] }}</a></td>
-                            <td><a href="{{ route('sales-pocketbook.index', $query(['detail_sales_id' => $perfRow['id'], 'detail_tab' => 'lead', 'lead_stage' => 'tatap_muka', 'view' => 'kinerja'])) }}">{{ $perfRow['movement']['tatap_muka'] }}</a></td>
-                            <td><a href="{{ route('sales-pocketbook.index', $query(['detail_sales_id' => $perfRow['id'], 'detail_tab' => 'lead', 'lead_stage' => 'survey', 'view' => 'kinerja'])) }}">{{ $perfRow['movement']['survey'] }}</a></td>
-                            <td><a href="{{ route('sales-pocketbook.index', $query(['detail_sales_id' => $perfRow['id'], 'detail_tab' => 'lead', 'lead_stage' => 'utj', 'view' => 'kinerja'])) }}">{{ $perfRow['movement']['utj'] }}</a></td>
-                            <td><a href="{{ route('sales-pocketbook.index', $query(['detail_sales_id' => $perfRow['id'], 'detail_tab' => 'lead', 'lead_stage' => 'tanpa_kabar', 'view' => 'kinerja'])) }}">{{ $perfRow['stale_count'] }}</a></td>
-                        </tr>
-                    @empty
-                        <tr><td colspan="9">Tidak ada sales pada filter ini.</td></tr>
-                    @endforelse
-                </tbody>
-                <tfoot><tr>
-                    <th>Total tim</th>
-                    <td>{{ $perfTotals['submitted_days'] }}/{{ $perfTotals['workdays'] }} hari</td>
-                    <td>{{ $fmtHours((int) $perfTotals['total_minutes']) }} jam</td>
-                    <td>{{ $perfTotals['new_leads'] }}</td>
-                    <td>{{ $perfTotals['dihubungi'] }}</td>
-                    <td>{{ $perfTotals['tatap_muka'] }}</td>
-                    <td>{{ $perfTotals['survey'] }}</td>
-                    <td>{{ $perfTotals['utj'] }}</td>
-                    <td>{{ $perfTotals['stale'] }}</td>
-                </tr></tfoot>
-            </table>
-            <div class="spv-perf-legend"><span><i class="is-done"></i>Kirim &amp; tercapai</span><span><i class="is-less"></i>Kirim kurang</span><span><i class="is-none"></i>Tidak kirim</span><em>Klik angka untuk melihat daftar leadnya. Hitungan sama dengan Laporan Aktivitas Sales.</em></div>
-        </div>
-
-        <div class="spv-perf-cards">
-            @forelse($perfRows as $perfRow)
-                <a class="spv-perf-card" data-spv-sales-id="{{ $perfRow['id'] }}" data-spv-sales-name="{{ $perfRow['name'] }}" href="{{ route('sales-pocketbook.index', $query(['detail_sales_id' => $perfRow['id'], 'detail_tab' => 'lead', 'view' => 'kinerja'])) }}">
-                    <span class="spv-perf-card-top"><strong>{{ $perfRow['name'] }}</strong><small>{{ $perfRow['submitted_days'] }}/{{ $perfRow['workdays'] }} hari</small></span>
-                    <span class="spv-perf-days">@foreach($perfRow['days'] as $perfDay)<span class="spv-perf-day is-{{ $perfDay['state'] }}"></span>@endforeach</span>
-                    <span class="spv-perf-stage-boxes">
-                        <span><strong>{{ $perfRow['new_leads'] }}</strong><small>Lead baru</small></span>
-                        <span><strong>{{ $perfRow['movement']['dihubungi'] }}</strong><small>Dihubungi</small></span>
-                        <span><strong>{{ $perfRow['movement']['tatap_muka'] }}</strong><small>Tatap muka</small></span>
-                        <span><strong>{{ $perfRow['movement']['survey'] }}</strong><small>Survey</small></span>
-                        <span><strong>{{ $perfRow['movement']['utj'] }}</strong><small>UTJ</small></span>
-                    </span>
-                    <small>{{ implode('; ', $perfRow['coordinator_names'] ?: ['-']) }} · {{ $perfRow['stale_count'] }} lead tanpa kabar</small>
-                </a>
-            @empty
-                <p>Tidak ada sales pada filter ini.</p>
-            @endforelse
-        </div>
+        @include('crm.sales-pocketbook.partials.team-performance-table', [
+            'perfRows' => $perfRows,
+            'perfTotals' => $perfTotals,
+            'fmtHours' => $fmtHours,
+            'query' => $query,
+            'detailSalesId' => $detailSalesId,
+        ])
     @endif
 
     <div id="spv-detail-root">@include('crm.sales-pocketbook.partials.supervisor-sales-panel')</div>

@@ -76,10 +76,23 @@ class CoordinatorSalesMonitoringService
 
     public function canManageAgenda(User $actor, ContentItem $agenda): bool
     {
+        // WP-2.27 G7: keanggotaan tim saja tidak lagi memberi hak ubah. Koordinator
+        // hanya mengubah kegiatan buatannya sendiri sebelum ada hasil/bukti;
+        // kegiatan buatan Sales diperbaiki lewat "Minta ubah". Pengecualian:
+        // grant edit khusus per subjek (BR-53) yang diberikan admin tetap berlaku.
+        $hasEditGrant = $this->hasAgendaEditGrant($actor, $agenda);
+        $isOwnAgenda = (int) $agenda->created_by === (int) $actor->id
+            && blank($agenda->activity_result)
+            && ! $agenda->evidence()->whereNull('purged_at')->exists();
+
         return $actor->hasPermission('sales_pocketbook.manage_team')
             && $this->canViewAgenda($actor, $agenda)
-            && (in_array((int) $agenda->owner_user_id, $this->organizationScope->specialGrantUserIds($actor, 'sales_daily_plans', 'edit'), true)
-                || $this->salesTeamScope->contains($actor, (int) $agenda->owner_user_id));
+            && ($isOwnAgenda || $hasEditGrant);
+    }
+
+    public function hasAgendaEditGrant(User $actor, ContentItem $agenda): bool
+    {
+        return in_array((int) $agenda->owner_user_id, $this->organizationScope->specialGrantUserIds($actor, 'sales_daily_plans', 'edit'), true);
     }
 
     public function weeklyIncompleteAgendas(User $actor, ?CarbonImmutable $referenceDate = null)

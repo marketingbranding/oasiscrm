@@ -7327,6 +7327,7 @@ body.sales-personal-page #agenda-input.sales-receipt-bottom-bar .sales-receipt-a
     .spv-day-numbers { order: 5; }
     .spv-day-main, .spv-perf-table-wrap, .spv-perf-cards { order: 6; }
     .spv-mon-all-tables { order: 7; }
+    .bm-summary, .bm-summary-placeholder { order: 6; }
 }
 
 /* WP-2.26: dua tab monitoring SPV v2 */

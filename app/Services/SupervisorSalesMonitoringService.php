@@ -79,6 +79,11 @@ class SupervisorSalesMonitoringService
                 ->map(fn ($id): int => (int) $id)
                 ->all();
         }
+        $projectId = filled($filters['project_id'] ?? null) ? (int) $filters['project_id'] : null;
+        if ($projectId !== null) {
+            abort_unless(in_array($projectId, $scope['project_ids'], true), 403);
+            $scope['project_ids'] = [$projectId];
+        }
         $team = $this->team($actor, $scope, includeHistorical: true);
         $coordinatorFilter = filled($filters['coordinator_id'] ?? null) ? (string) $filters['coordinator_id'] : null;
         $coordinatorId = $coordinatorFilter !== self::DIRECT_COORDINATOR_FILTER && filled($coordinatorFilter) ? (int) $coordinatorFilter : null;
@@ -330,7 +335,7 @@ class SupervisorSalesMonitoringService
             'selectedSalesStageCounts' => $selectedSalesStageCounts,
             'selectedSalesStaleCount' => $selectedSalesStaleCount,
             'period' => $period,
-            'filters' => ['period' => $period['key'], 'date_from' => $period['from']->toDateString(), 'date_to' => $period['to']->toDateString(), 'branch_id' => $selectedBranchId, 'coordinator_id' => $coordinatorFilter, 'sales_id' => $salesId, 'detail_sales_id' => $detailSalesId, 'view' => $filters['view'] ?? 'harian', 'monitor_date' => $filters['monitor_date'] ?? null],
+            'filters' => ['period' => $period['key'], 'date_from' => $period['from']->toDateString(), 'date_to' => $period['to']->toDateString(), 'branch_id' => $selectedBranchId, 'project_id' => $projectId, 'coordinator_id' => $coordinatorFilter, 'sales_id' => $salesId, 'detail_sales_id' => $detailSalesId, 'view' => $filters['view'] ?? 'harian', 'monitor_date' => $filters['monitor_date'] ?? null],
             'coordinators' => $team['coordinators'],
             'salesUsers' => $coordinatorId ? $team['sales']->whereIn('id', $team['sales_ids_by_coordinator'][$coordinatorId] ?? [])->values() : ($directFilter ? $team['sales']->whereIn('id', $team['direct_sales_ids'])->values() : $team['sales']),
             'kpi' => [
@@ -388,7 +393,12 @@ class SupervisorSalesMonitoringService
         return compact('key', 'from', 'to');
     }
 
-    private function scope(User $actor): array
+    /**
+     * Cabang dan proyek aktif yang boleh dilihat aktor, tanpa memperluas scope.
+     *
+     * @return array{branch_ids: array<int, int>, project_ids: array<int, int>}
+     */
+    public function scope(User $actor): array
     {
         $branchIds = array_values(array_intersect(
             $this->organizationScope->branchIds($actor, 'sales_pocketbook', 'view'),

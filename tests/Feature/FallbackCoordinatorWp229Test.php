@@ -9,6 +9,7 @@ use App\Models\Role;
 use App\Models\SalesCoordinatorSales;
 use App\Models\User;
 use App\Models\UserNotification;
+use App\Services\CoordinatorReminderBandService;
 use App\Services\FallbackCoordinatorService;
 use App\Services\OptimisticLockService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -303,6 +304,35 @@ class FallbackCoordinatorWp229Test extends TestCase
                 ->assertOk()
                 ->assertDontSee('Aksi untuk sales');
         }
+    }
+
+    public function test_wp229_reminder_band_and_wa_show_sender_name_and_position(): void
+    {
+        $sales = $this->salesUnderSupervisor('Sales Pita Kuning');
+        $sales->forceFill(['phone' => '081234567890'])->save();
+
+        $this->actingAs($this->supervisor)
+            ->post(route('coordinator-agenda-reminders.store'), [
+                'sales_ids' => [$sales->id],
+                'reason' => 'plan',
+                'date' => '2026-08-11',
+                'confirm_recent' => '1',
+            ])
+            ->assertRedirect();
+
+        $band = app(CoordinatorReminderBandService::class)->forSales($sales);
+        $this->assertNotNull($band);
+        $this->assertStringContainsString('Maul Adi Abni (SPV)', $band['title']);
+        $this->assertStringNotContainsString('(koordinator)', $band['title']);
+
+        $this->actingAs($this->supervisor)
+            ->get(route('sales-pocketbook.index', [
+                'view' => 'harian',
+                'monitor_date' => '2026-08-11',
+                'detail_sales_id' => $sales->id,
+            ]))
+            ->assertOk()
+            ->assertSee('wa.me/6281234567890?text=Saya%20Maul%20Adi%20Abni%20%28SPV%29.', false);
     }
 
     private function salesUnderSupervisor(string $name, bool $noSupervisor = false): User

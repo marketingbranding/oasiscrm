@@ -1,5 +1,6 @@
 @php
     $monitorDateValue = $monitorDateValue ?? now()->toDateString();
+    $waSender = $waSender ?? (auth()->user() ? auth()->user()->name.' ('.app(\App\Services\FallbackCoordinatorService::class)->positionLabel(auth()->user()).')' : '');
 @endphp
 <div @team-remind.window="openReminder($event.detail)" @team-activity.window="openActivity($event.detail)"
      x-data="{
@@ -19,6 +20,7 @@
         salesMap: @js($salesMap),
         agendasBySales: @js($activityAgendasBySales),
         schedulesBySales: @js($scheduleBySales),
+        waSender: @js($waSender),
         get activityProjects() { return this.projectsBySales[this.activitySales] || [] },
         salesChanged() {
             const projects = this.activityProjects;
@@ -41,7 +43,8 @@
             const sales = this.salesMap[String(id)];
             if (!sales || !sales.phone) return null;
             const phone = sales.phone.startsWith('0') ? '62' + sales.phone.slice(1) : sales.phone;
-            return 'https://wa.me/' + phone;
+            const text = this.waSender ? '?text=' + encodeURIComponent('Pengingat dari ' + this.waSender + '.') : '';
+            return 'https://wa.me/' + phone + text;
         },
         workWindow() {
             const schedule = this.schedulesBySales[this.activitySales] || {};

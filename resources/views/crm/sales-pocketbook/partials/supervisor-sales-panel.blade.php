@@ -39,7 +39,7 @@
         </div>
 
         @if($selectedPhone)
-            <a class="spv-detail-wa" href="https://wa.me/{{ $selectedWaPhone }}">Chat lewat WhatsApp</a>
+            <a class="spv-detail-wa" href="https://wa.me/{{ $selectedWaPhone }}?text={{ rawurlencode('Saya '.auth()->user()->name.' ('.app(\App\Services\FallbackCoordinatorService::class)->positionLabel(auth()->user()).').') }}">Chat lewat WhatsApp</a>
         @endif
 
         <div class="spv-detail-summary-box">

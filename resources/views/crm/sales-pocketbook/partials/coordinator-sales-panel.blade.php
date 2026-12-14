@@ -19,7 +19,10 @@
     </div>
 
     @if($phone)
-        <a class="spv-detail-wa" href="https://wa.me/{{ $waPhone }}">Chat lewat WhatsApp</a>
+        @php
+            $panelWaSender = auth()->user()->name.' ('.app(\App\Services\FallbackCoordinatorService::class)->positionLabel(auth()->user()).')';
+        @endphp
+        <a class="spv-detail-wa" href="https://wa.me/{{ $waPhone }}?text={{ rawurlencode('Saya '.$panelWaSender.'.') }}">Chat lewat WhatsApp</a>
     @endif
 
     <div class="spv-detail-summary-box">

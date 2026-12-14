@@ -26,11 +26,21 @@ class StoreSalesAgendaRequest extends FormRequest
         }
 
         $fallback = app(FallbackCoordinatorService::class);
+
+        if (! $fallback->isLeader($user)) {
+            return false;
+        }
+
+        if (! filled($this->input('sales_user_id'))) {
+            // Validation requires a target for non-sales users. Until then only
+            // the classic coordinator gate applies; SPV/BM need an explicit target.
+            return $user->hasPrimaryRole('sales_coordinator')
+                && $user->hasPermission('sales_pocketbook.manage_team');
+        }
+
         $sales = User::query()->find((int) $this->input('sales_user_id'));
 
-        return $fallback->isLeader($user)
-            && $sales !== null
-            && $fallback->canActFor($user, $sales);
+        return $sales !== null && $fallback->canActFor($user, $sales);
     }
 
     public function rules(): array

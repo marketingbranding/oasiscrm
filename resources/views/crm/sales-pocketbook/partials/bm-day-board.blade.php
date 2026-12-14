@@ -74,6 +74,12 @@
                                         <small>{{ $row['status'] === 'Belum kirim' ? ($row['agenda_count'] > 0 ? 'masih draf' : 'belum ada rencana') : $row['completed_count'].' dari '.$row['agenda_count'].' selesai' }}</small>
                                     </span>
                                 </a>
+                                @if(in_array((int) $row['id'], $actionSalesIds ?? [], true))
+                                    <span class="team-day-row-actions">
+                                        <button type="button" @click="$dispatch('team-remind', { ids: [{{ $row['id'] }}], reason: '{{ $row['status'] === 'Belum kirim' ? 'plan' : 'result' }}' })">Ingatkan</button>
+                                        <button type="button" @click="$dispatch('team-activity', { salesId: {{ $row['id'] }} })">+ Kegiatan</button>
+                                    </span>
+                                @endif
                             </li>
                         @endforeach
                     </ol>

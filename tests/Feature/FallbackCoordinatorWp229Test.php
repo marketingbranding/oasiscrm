@@ -242,6 +242,69 @@ class FallbackCoordinatorWp229Test extends TestCase
             ->assertDontSee('Aksi untuk sales');
     }
 
+    public function test_wp229_bm_ui_shows_coordinator_actions_only_for_sales_direct_to_bm(): void
+    {
+        $directProject = LeadMaster::create(['branch_id' => $this->branch->id, 'project_name' => 'Proyek Langsung BM', 'is_active' => true]);
+        $direct = $this->user('sales', 'Fatkhul Langsung BM');
+        $direct->forceFill(['supervisor_user_id' => null])->save();
+        $direct->assignedProjects()->attach($directProject, ['is_primary' => true, 'is_active' => true]);
+
+        $underSpv = $this->salesUnderSupervisor('Sales Di Bawah SPV');
+        $coordinated = $this->salesUnderSupervisor('Sales Berkoordinator');
+        SalesCoordinatorSales::create(['coordinator_user_id' => $this->coordinator->id, 'sales_user_id' => $coordinated->id]);
+        $this->agendaAt($direct, 'Kegiatan milik sales langsung BM', '08:00', '09:00');
+        ContentItem::create([
+            'branch_id' => $this->branch->id,
+            'sales_project_id' => $directProject->id,
+            'item_type' => 'agenda',
+            'agenda_type' => ContentItem::SALES_AGENDA_TYPE,
+            'visibility' => 'team',
+            'title' => 'Kegiatan minggu lalu tanpa rencana',
+            'scheduled_date' => '2026-08-05',
+            'start_time' => '08:00',
+            'end_time' => '09:00',
+            'duration_minutes' => 60,
+            'status' => 'done',
+            'owner_user_id' => $direct->id,
+            'created_by' => $direct->id,
+        ]);
+
+        $this->actingAs($this->branchManager)
+            ->get(route('sales-pocketbook.index'))
+            ->assertOk()
+            ->assertSee('Koordinator belum ada · 1 sales langsung ke BM')
+            ->assertSee('BM hanya melihat, kecuali tim tanpa SPV')
+            ->assertSee('Lihat Fatkhul');
+
+        $this->actingAs($this->branchManager)
+            ->get(route('sales-pocketbook.index', ['tab' => 'today', 'monitor_date' => '2026-08-11']))
+            ->assertOk()
+            ->assertSee('Ingatkan 1 sales')
+            ->assertSee('team-activity', false);
+
+        $this->actingAs($this->branchManager)
+            ->get(route('sales-pocketbook.index', [
+                'tab' => 'today',
+                'monitor_date' => '2026-08-11',
+                'detail_sales_id' => $direct->id,
+            ]))
+            ->assertOk()
+            ->assertSee('Aksi untuk sales')
+            ->assertSee('langsung ke BM')
+            ->assertSee('Minta ubah kegiatan');
+
+        foreach ([$underSpv, $coordinated] as $sales) {
+            $this->actingAs($this->branchManager)
+                ->get(route('sales-pocketbook.index', [
+                    'tab' => 'today',
+                    'monitor_date' => '2026-08-11',
+                    'detail_sales_id' => $sales->id,
+                ]))
+                ->assertOk()
+                ->assertDontSee('Aksi untuk sales');
+        }
+    }
+
     private function salesUnderSupervisor(string $name, bool $noSupervisor = false): User
     {
         $sales = $this->user('sales', $name);

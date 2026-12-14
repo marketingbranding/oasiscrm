@@ -120,7 +120,11 @@
                                 @forelse($project['coordinator_rows'] as $row)
                                     <span class="bm-chip">Koordinator {{ $row['name'] }} · {{ $row['sales_count'] }} sales</span>
                                 @empty
-                                    <span class="bm-chip is-red">Koordinator belum ada · {{ $project['sales_count'] }} sales langsung ke SPV/BM</span>
+                                    @php($directParts = array_filter([
+                                        $project['direct_spv_count'] > 0 ? $project['direct_spv_count'].' sales langsung ke SPV' : null,
+                                        $project['direct_bm_count'] > 0 ? $project['direct_bm_count'].' sales langsung ke BM' : null,
+                                    ]))
+                                    <span class="bm-chip is-red">Koordinator belum ada · {{ $directParts === [] ? $project['sales_count'].' sales' : implode(' · ', $directParts) }}</span>
                                 @endforelse
                             </div>
                         </div>
@@ -156,7 +160,7 @@
             <section class="bm-decisions" aria-label="Perlu keputusan BM">
                 <div class="bm-decisions-head">
                     <h2>Perlu keputusan BM</h2>
-                    <p>{{ $summary['decision_count'] }} hal · BM hanya melihat, tindakan oleh SPV, koordinator, atau pusat</p>
+                    <p>{{ $summary['decision_count'] }} hal · {{ $summary['has_direct_to_bm'] ? 'BM hanya melihat, kecuali tim tanpa SPV' : 'BM hanya melihat, tindakan oleh SPV, koordinator, atau pusat' }}</p>
                 </div>
                 @if($decisions->isEmpty())
                     <p class="bm-decisions-empty">Tidak ada yang perlu keputusan hari ini.</p>
@@ -241,6 +245,7 @@
                 'detailSalesId' => $detailSalesId,
                 'salesProjectNames' => $salesProjectNames ?? collect(),
                 'salesCoordinatorLabels' => $salesCoordinatorLabels ?? collect(),
+                'actionSalesIds' => $fallbackSalesIds ?? [],
                 'rowUrl' => fn (array $row): string => $url(['detail_sales_id' => $row['id'], 'detail_tab' => 'ringkasan']),
             ])
 
@@ -254,7 +259,13 @@
                     <p class="spv-attention-safe">Semua aman hari ini.</p>
                 @else
                     @if($belumKirimRows->isNotEmpty())
-                        <div class="spv-attention-item is-red"><strong>Belum kirim rencana</strong><span>{{ $belumKirimRows->take(3)->pluck('name')->implode(', ') }}{{ $belumKirimRows->count() > 3 ? ' +'.($belumKirimRows->count() - 3).' lainnya' : '' }}</span></div>
+                        @php($belumKirimAllowed = $belumKirimRows->whereIn('id', $fallbackSalesIds ?? [])->values())
+                        <div class="spv-attention-item is-red">
+                            <strong>Belum kirim rencana</strong><span>{{ $belumKirimRows->take(3)->pluck('name')->implode(', ') }}{{ $belumKirimRows->count() > 3 ? ' +'.($belumKirimRows->count() - 3).' lainnya' : '' }}</span>
+                            @if($belumKirimAllowed->isNotEmpty())
+                                <button type="button" @click="$dispatch('team-remind', { ids: @js($belumKirimAllowed->pluck('id')->values()), reason: 'plan' })">Ingatkan {{ $belumKirimAllowed->count() }} sales</button>
+                            @endif
+                        </div>
                     @endif
                     @if($kurangRows->isNotEmpty())
                         <div class="spv-attention-item is-amber"><strong>Rencana kurang dari target</strong><span>{{ $kurangRows->take(3)->pluck('name')->implode(', ') }}{{ $kurangRows->count() > 3 ? ' +'.($kurangRows->count() - 3).' lainnya' : '' }}</span></div>
@@ -267,6 +278,14 @@
         </div>
 
         <div id="spv-detail-root">@include('crm.sales-pocketbook.partials.supervisor-sales-panel')</div>
+
+        @if(($actionSalesUsers ?? collect())->isNotEmpty())
+            @include('crm.sales-pocketbook.partials.team-action-sheets', [
+                'salesUsers' => $actionSalesUsers,
+                'canCreateActivity' => true,
+                'monitorDateValue' => $monitorDateValue ?? $dayBoard['date']->toDateString(),
+            ])
+        @endif
     @else
         <div class="spv-period-bar">
             <nav class="spv-period-segments" aria-label="Periode kinerja">

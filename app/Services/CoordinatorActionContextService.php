@@ -21,7 +21,7 @@ class CoordinatorActionContextService
      */
     public function for(Collection $sales, CarbonImmutable $date): array
     {
-        $sales->loadMissing(['assignedProjects.branch']);
+        $sales->each(fn (User $user) => $user->loadMissing(['assignedProjects.branch']));
         $ids = $sales->pluck('id')->map(fn ($id): int => (int) $id)->all();
 
         return [

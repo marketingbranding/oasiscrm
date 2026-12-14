@@ -370,7 +370,7 @@ class BranchManagerPocketbookWp228Test extends TestCase
         $this->assertSame($decisions->count(), $summary['decision_count']);
 
         $response->assertSee('Proyek tanpa sales aktif: Proyek Kosong')
-            ->assertSee('Koordinator belum ada · 1 sales langsung ke SPV/BM')
+            ->assertSee('Koordinator belum ada · 1 sales langsung ke BM')
             ->assertSee('Diatur pusat')
             ->assertSee('Jalur lapor: Sales → Koordinator → SPV → BM. Kalau koordinator kosong, sales lapor langsung ke SPV.');
     }

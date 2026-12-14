@@ -171,7 +171,7 @@
             @if(in_array((int) $detailSalesId, $fallbackSalesIds ?? [], true))
                 <section class="spv-detail-box">
                     <h3>Aksi untuk sales</h3>
-                    <p class="spv-detail-box-desc">Hanya untuk sales yang tidak punya koordinator aktif.</p>
+                    <p class="spv-detail-box-desc">{{ auth()->user()->hasPrimaryRole('branch_manager') ? 'Hanya untuk sales langsung ke BM: tanpa koordinator aktif dan tanpa SPV aktif.' : 'Hanya untuk sales yang tidak punya koordinator aktif.' }}</p>
                     <div class="team-day-row-actions">
                         <button type="button" @click="$dispatch('team-remind', { ids: [{{ (int) $detailSalesId }}], reason: '{{ ($selectedSalesRow['status'] ?? '') === 'Belum kirim' ? 'plan' : 'result' }}' })">Ingatkan</button>
                         <button type="button" @click="$dispatch('team-activity', { salesId: {{ (int) $detailSalesId }} })">+ Kegiatan</button>

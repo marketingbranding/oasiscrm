@@ -28,6 +28,7 @@ class CoordinatorSalesMonitoringService
         private readonly SalesMonitoringProjectionService $projection,
         private readonly SalesLeadSearchService $leadSearch,
         private readonly LeadAttentionService $leadAttention,
+        private readonly FallbackCoordinatorService $fallback,
     ) {}
 
     /**
@@ -63,17 +64,20 @@ class CoordinatorSalesMonitoringService
 
     public function canViewAgenda(User $actor, ContentItem $agenda): bool
     {
-        if (! $this->coordinatorTeam->isCoordinator($actor)
-            || $agenda->item_type !== 'agenda'
+        if ($agenda->item_type !== 'agenda'
             || $agenda->agenda_type !== ContentItem::SALES_AGENDA_TYPE
             || ! in_array((int) $agenda->branch_id, $this->scope($actor)['branch_ids'], true)
             || ! in_array((int) $agenda->sales_project_id, $this->scope($actor)['project_ids'], true)) {
             return false;
         }
 
-        return in_array((int) $agenda->owner_user_id, $this->organizationScope->specialGrantUserIds($actor, 'sales_daily_plans'), true)
-            || $this->salesTeamScope->contains($actor, (int) $agenda->owner_user_id);
+        $owner = $agenda->owner;
+        if ($owner === null) {
+            return false;
+        }
 
+        return in_array((int) $agenda->owner_user_id, $this->organizationScope->specialGrantUserIds($actor, 'sales_daily_plans'), true)
+            || $this->fallback->canActFor($actor, $owner);
     }
 
     public function canManageAgenda(User $actor, ContentItem $agenda): bool
@@ -87,9 +91,14 @@ class CoordinatorSalesMonitoringService
             && blank($agenda->activity_result)
             && ! $agenda->evidence()->whereNull('purged_at')->exists();
 
-        return $actor->hasPermission('sales_pocketbook.manage_team')
-            && $this->canViewAgenda($actor, $agenda)
-            && ($isOwnAgenda || $hasEditGrant);
+        if (! ($isOwnAgenda || $hasEditGrant) || ! $this->canViewAgenda($actor, $agenda)) {
+            return false;
+        }
+
+        // Aksi koordinator klasik tetap membutuhkan izin tim; SPV/BM memakai
+        // fallback per Sales tanpa izin itu.
+        return ! $actor->hasPrimaryRole('sales_coordinator')
+            || $actor->hasPermission('sales_pocketbook.manage_team');
     }
 
     public function hasAgendaEditGrant(User $actor, ContentItem $agenda): bool

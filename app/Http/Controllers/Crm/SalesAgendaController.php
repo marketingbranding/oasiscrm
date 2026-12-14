@@ -15,9 +15,9 @@ use App\Models\SalesAgendaDaySubmission;
 use App\Models\SalesLead;
 use App\Models\User;
 use App\Models\UserNotification;
-use App\Services\CoordinatorLeadTeamService;
 use App\Services\CoordinatorSalesMonitoringService;
 use App\Services\CrmAuthorizationService;
+use App\Services\FallbackCoordinatorService;
 use App\Services\LeadAttentionService;
 use App\Services\OptimisticLockService;
 use App\Services\PromoOptionService;
@@ -49,7 +49,6 @@ class SalesAgendaController extends Controller
 {
     public function __construct(
         private readonly SalesAgendaProjectResolver $projectResolver,
-        private readonly CoordinatorLeadTeamService $coordinatorTeams,
         private readonly CoordinatorSalesMonitoringService $coordinatorMonitoring,
         private readonly CrmAuthorizationService $authorization,
         private readonly SalesAgendaEvidenceAuthorizationService $evidenceAuthorization,
@@ -63,6 +62,7 @@ class SalesAgendaController extends Controller
         private readonly SalesAgendaReceiptService $receiptService,
         private readonly SalesAgendaWeekNavigationService $weekNavigation,
         private readonly SalesLeadSearchService $leadSearch,
+        private readonly FallbackCoordinatorService $fallback,
     ) {}
 
     public function index(Request $request)
@@ -654,11 +654,11 @@ class SalesAgendaController extends Controller
     public function update(CompleteSalesAgendaRequest $request, ContentItem $agenda)
     {
         $this->authorizeAgenda($request, $agenda);
-        // WP-2.27 G7: koordinator tidak pernah mengisi hasil/foto agenda.
+        // WP-2.27 G7: koordinator/atasan tidak pernah mengisi hasil/foto agenda.
         // Pengecualian hanya grant edit khusus per subjek (BR-53).
-        if ($request->user()->hasPrimaryRole('sales_coordinator')
+        if (! $request->user()->isSales()
             && ! $this->coordinatorMonitoring->hasAgendaEditGrant($request->user(), $agenda)) {
-            abort(403, 'Koordinator tidak mengisi hasil kegiatan. Hasil dan bukti diisi Sales.');
+            abort(403, 'Atasan tidak mengisi hasil kegiatan. Hasil dan bukti diisi Sales.');
         }
         $data = $request->validated();
         $result = $this->optimisticLock->execute($request, $agenda, $data['expected_updated_at'], function (ContentItem $current) use ($request, $data) {
@@ -787,7 +787,7 @@ class SalesAgendaController extends Controller
             return;
         }
 
-        abort_unless($request->user()->hasPrimaryRole('sales_coordinator')
+        abort_unless($this->fallback->isLeader($request->user())
             && $this->coordinatorMonitoring->canManageAgenda($request->user(), $agenda), 403);
     }
 
@@ -798,15 +798,14 @@ class SalesAgendaController extends Controller
         }
 
         $owner = User::query()->findOrFail((int) $data['sales_user_id']);
-        abort_unless($request->user()->hasPrimaryRole('sales_coordinator')
-            && $this->coordinatorTeams->contains($request->user(), $owner), 403);
+        abort_unless($this->fallback->canActFor($request->user(), $owner), 403);
 
         return $owner;
     }
 
     private function agendaProject(Request $request, User $owner, array $data): ?LeadMaster
     {
-        if ($request->user()->hasPrimaryRole('sales_coordinator')) {
+        if (! $request->user()->isSales()) {
             $project = $this->projectResolver->resolveAssigned($owner, (int) $data['project_id'], $data['scheduled_date']);
             abort_unless($project && $this->workspaceAccess->canAccessProject($request->user(), $project), 403);
 
@@ -818,7 +817,7 @@ class SalesAgendaController extends Controller
 
     private function successRedirect(Request $request, string $message, ?string $workDate = null, ?int $salesId = null, bool $resumeReceipt = false): RedirectResponse
     {
-        if ($request->user()->hasPrimaryRole('sales_coordinator')) {
+        if (! $request->user()->isSales()) {
             abort_unless($salesId && filled($workDate), 422);
 
             return redirect()->route('sales-pocketbook.index', [

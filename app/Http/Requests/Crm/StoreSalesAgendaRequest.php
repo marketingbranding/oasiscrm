@@ -3,6 +3,8 @@
 namespace App\Http\Requests\Crm;
 
 use App\Models\ContentItem;
+use App\Models\User;
+use App\Services\FallbackCoordinatorService;
 use App\Support\SalesAgendaEvidenceRules;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Http\FormRequest;
@@ -13,20 +15,30 @@ class StoreSalesAgendaRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        if ($this->user()?->isSales() === true) {
-            return $this->user()->can('createSalesAgenda', ContentItem::class);
+        $user = $this->user();
+
+        if ($user === null) {
+            return false;
         }
 
-        return $this->user()?->hasPrimaryRole('sales_coordinator') === true
-            && $this->user()->hasPermission('sales_pocketbook.manage_team');
+        if ($user->isSales()) {
+            return $user->can('createSalesAgenda', ContentItem::class);
+        }
+
+        $fallback = app(FallbackCoordinatorService::class);
+        $sales = User::query()->find((int) $this->input('sales_user_id'));
+
+        return $fallback->isLeader($user)
+            && $sales !== null
+            && $fallback->canActFor($user, $sales);
     }
 
     public function rules(): array
     {
         return [
             'operation_uuid' => ['nullable', 'uuid'],
-            'sales_user_id' => [Rule::requiredIf(fn (): bool => $this->user()?->hasPrimaryRole('sales_coordinator') === true), 'nullable', 'integer', 'exists:users,id'],
-            'project_id' => [Rule::requiredIf(fn (): bool => $this->user()?->hasPrimaryRole('sales_coordinator') === true), 'nullable', 'integer', 'exists:lead_master,id'],
+            'sales_user_id' => [Rule::requiredIf(fn (): bool => $this->user()?->isSales() !== true), 'nullable', 'integer', 'exists:users,id'],
+            'project_id' => [Rule::requiredIf(fn (): bool => $this->user()?->isSales() !== true), 'nullable', 'integer', 'exists:lead_master,id'],
             'scheduled_date' => ['required', 'date'],
             'start_time' => ['required', 'date_format:H:i'],
             'end_time' => ['required', 'date_format:H:i', 'after:start_time'],

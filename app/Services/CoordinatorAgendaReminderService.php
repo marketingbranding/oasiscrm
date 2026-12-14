@@ -17,7 +17,7 @@ class CoordinatorAgendaReminderService
 
     public const TYPE_RESULT = 'coordinator_agenda_reminder';
 
-    public function __construct(private readonly CoordinatorLeadTeamService $teams) {}
+    public function __construct(private readonly FallbackCoordinatorService $fallback) {}
 
     /**
      * @param  array<int, int>  $salesIds
@@ -31,15 +31,15 @@ class CoordinatorAgendaReminderService
         ?string $notes = null,
         ?string $date = null,
     ): array {
-        abort_unless($this->teams->isCoordinator($coordinator)
-            && $coordinator->hasPermission('sales_pocketbook.manage_team'), 403);
+        abort_unless($this->fallback->isLeader($coordinator), 403);
         abort_unless(in_array($reason, [self::REASON_PLAN, self::REASON_RESULT], true), 422);
 
         $salesIds = array_values(array_unique(array_map('intval', $salesIds)));
-        $teamIds = $this->teams->currentSalesQuery($coordinator)->pluck('users.id')->map(fn ($id) => (int) $id)->all();
+        $recipients = User::query()->whereIn('id', $salesIds)->get();
 
-        if ($salesIds === [] || array_diff($salesIds, $teamIds) !== []) {
-            throw new HttpException(403, 'Pilih Sales aktif dalam tim Anda.');
+        if ($salesIds === [] || $recipients->count() !== count($salesIds)
+            || $recipients->contains(fn (User $sales): bool => ! $this->fallback->canActFor($coordinator, $sales))) {
+            throw new HttpException(403, 'Pilih Sales aktif yang boleh Anda tangani.');
         }
 
         $date = $date !== null && preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) === 1
@@ -60,9 +60,10 @@ class CoordinatorAgendaReminderService
         $recipients = User::query()->whereIn('id', $recipientIds)->get();
         $notes = filled($notes) ? mb_substr(trim((string) $notes), 0, 200) : null;
         $title = $reason === self::REASON_PLAN ? 'Pengingat menyusun rencana' : 'Pengingat melengkapi hasil';
+        $sender = $coordinator->name.' ('.$this->fallback->positionLabel($coordinator).')';
         $message = $reason === self::REASON_PLAN
-            ? 'Koordinator mengingatkan Anda menyusun Rencana Harian untuk '.$this->dateLabel($date).'.'
-            : 'Koordinator mengingatkan Anda melengkapi hasil atau bukti kegiatan minggu ini.';
+            ? $sender.' mengingatkan Anda menyusun Rencana Harian untuk '.$this->dateLabel($date).'.'
+            : $sender.' mengingatkan Anda melengkapi hasil atau bukti kegiatan minggu ini.';
 
         foreach ($recipients as $sales) {
             UserNotification::create([
@@ -75,6 +76,8 @@ class CoordinatorAgendaReminderService
                 'data' => [
                     'reason' => $reason,
                     'coordinator_user_id' => $coordinator->id,
+                    'actor_name' => $coordinator->name,
+                    'actor_position' => $this->fallback->positionLabel($coordinator),
                     'date' => $date,
                     'notes' => $notes,
                 ],

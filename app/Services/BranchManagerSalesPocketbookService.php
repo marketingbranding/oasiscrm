@@ -45,6 +45,7 @@ class BranchManagerSalesPocketbookService
         $salesProjects = $sales->mapWithKeys(fn (User $user): array => [
             (int) $user->id => $this->resolvedProjectId($user),
         ]);
+        $salesNames = $sales->pluck('name', 'id');
         $projects = LeadMaster::query()
             ->whereIn('id', $projectIds)
             ->orderBy('project_name')
@@ -116,6 +117,7 @@ class BranchManagerSalesPocketbookService
         );
 
         $projectCards = [];
+        $projectsWithoutSales = [];
         $funnelStageKeys = ['lead_baru', 'dihubungi', 'tatap_muka', 'survey', 'utj'];
         $projectFunnel = [];
         $branchLeadCount = 0;
@@ -123,7 +125,9 @@ class BranchManagerSalesPocketbookService
         $branchUtj = 0;
         $branchPlansSubmitted = 0;
         $branchPlansTotal = 0;
-        $decisionItems = [];
+        $projectsWithoutCoordinator = [];
+        $projectsWithoutTarget = [];
+        $unsubmittedByProject = [];
         $activityWithoutPlan = [];
         foreach ($projects as $project) {
             $projectSales = $sales->filter(fn (User $user): bool => ($salesProjects[$user->id] ?? null) === (int) $project->id)->values();
@@ -153,6 +157,11 @@ class BranchManagerSalesPocketbookService
             )->count();
             $projectStale = (int) ($staleByProject[$project->id] ?? 0);
             $pace = $this->pace($projectLeadCount, $projectTarget, $today);
+            if ($projectSales->isEmpty()) {
+                $projectsWithoutSales[] = $project->project_name;
+
+                continue;
+            }
             $projectCards[] = [
                 'id' => (int) $project->id,
                 'name' => $project->project_name,
@@ -185,46 +194,21 @@ class BranchManagerSalesPocketbookService
             $branchPlansSubmitted += $projectSubmitted;
             $branchPlansTotal += $projectSales->count();
 
-            if ($projectCoordinators->isEmpty() && $projectSales->isNotEmpty()) {
-                $decisionItems[] = [
-                    'tone' => 'red',
-                    'title' => $project->project_name.' tanpa koordinator',
-                    'detail' => $projectSales->count().' sales langsung ke SPV',
-                    'label' => 'Lihat '.$projectSales->count().' sales',
-                    'url' => route('sales-pocketbook.index', ['tab' => 'report', 'project_id' => $project->id]),
+            if ($projectCoordinators->isEmpty()) {
+                $projectsWithoutCoordinator[] = [
+                    'id' => (int) $project->id,
+                    'name' => $project->project_name,
+                    'sales_count' => $projectSales->count(),
                 ];
             }
-            if ($projectSales->isNotEmpty() && $projectSales->every(fn (User $user): bool => ($targets[$user->id] ?? 0) <= 0)) {
-                $decisionItems[] = [
-                    'tone' => 'amber',
-                    'title' => $project->project_name.' belum punya target lead',
-                    'detail' => $projectSales->count().' sales tanpa target bulan ini',
-                    'label' => 'Lihat kinerja',
-                    'url' => route('sales-pocketbook.index', ['tab' => 'report', 'project_id' => $project->id]),
-                ];
+            if ($projectTarget <= 0) {
+                $projectsWithoutTarget[] = $project->project_name;
             }
-            if ($projectStale >= 10) {
-                $decisionItems[] = [
-                    'tone' => 'red',
-                    'title' => $project->project_name.' punya '.$projectStale.' lead tanpa kabar',
-                    'detail' => $projectSales
-                        ->map(fn (User $user): array => ['name' => $user->name, 'count' => (int) ($staleBySales[$user->id] ?? 0)])
-                        ->filter(fn (array $row): bool => $row['count'] > 0)
-                        ->sortByDesc('count')
-                        ->take(3)
-                        ->map(fn (array $row): string => $row['name'].' '.$row['count'])
-                        ->implode(', '),
-                    'label' => 'Lihat lead',
-                    'url' => route('sales-pocketbook.index', ['tab' => 'report', 'project_id' => $project->id]),
-                ];
-            }
-            if ($projectSales->isNotEmpty() && $projectSubmitted < $projectSales->count()) {
-                $decisionItems[] = [
-                    'tone' => 'red',
-                    'title' => $project->project_name.' belum kirim rencana hari ini',
-                    'detail' => ($projectSales->count() - $projectSubmitted).' dari '.$projectSales->count().' sales',
-                    'label' => 'Lihat hari ini',
-                    'url' => route('sales-pocketbook.index', ['tab' => 'today', 'project_id' => $project->id]),
+            if ($projectSubmitted < $projectSales->count()) {
+                $unsubmittedByProject[] = [
+                    'name' => $project->project_name,
+                    'count' => $projectSales->count() - $projectSubmitted,
+                    'total' => $projectSales->count(),
                 ];
             }
             foreach ($projectSales as $salesUser) {
@@ -235,15 +219,73 @@ class BranchManagerSalesPocketbookService
         }
 
         usort($activityWithoutPlan, fn (array $a, array $b): int => $a['name'] <=> $b['name']);
-        foreach (array_slice($activityWithoutPlan, 0, 3) as $row) {
-            array_unshift($decisionItems, [
+        $activityWithoutPlan = array_slice($activityWithoutPlan, 0, 2);
+
+        $monthName = $today->locale('id')->translatedFormat('F');
+        $decisionItems = [];
+        if ($projectsWithoutCoordinator !== []) {
+            $totalDirect = array_sum(array_column($projectsWithoutCoordinator, 'sales_count'));
+            $decisionItems[] = [
                 'tone' => 'red',
-                'title' => $row['name'].' beraktivitas minggu lalu tanpa rencana',
-                'detail' => '0 hari rencana terkirim minggu lalu',
+                'title' => 'Proyek tanpa koordinator: '.implode(', ', array_column($projectsWithoutCoordinator, 'name')),
+                'detail' => $totalDirect.' sales langsung ke SPV atau BM',
+                'tag' => 'Diatur pusat',
+                'label' => 'Lihat '.$totalDirect.' sales',
+                'url' => route('sales-pocketbook.index', array_filter([
+                    'tab' => 'report',
+                    'project_id' => count($projectsWithoutCoordinator) === 1 ? $projectsWithoutCoordinator[0]['id'] : null,
+                ])),
+            ];
+        }
+        if ($projectsWithoutTarget !== []) {
+            $decisionItems[] = [
+                'tone' => 'red',
+                'title' => 'Target lead '.$monthName.' belum ditetapkan: '.implode(', ', $projectsWithoutTarget),
+                'detail' => 'Target bulan ini diatur pusat',
+                'tag' => 'Diatur pusat',
+                'label' => 'Lihat kinerja',
+                'url' => route('sales-pocketbook.index', ['tab' => 'report']),
+            ];
+        }
+        foreach ($activityWithoutPlan as $row) {
+            $hours = str_replace('.', ',', rtrim(rtrim(number_format(($lastWeekMinutes[$row['user_id']] ?? 0) / 60, 1, '.', ''), '0'), '.'));
+            $decisionItems[] = [
+                'tone' => 'amber',
+                'title' => $row['name'].': '.$hours.' jam kegiatan, 0 dari 5 rencana terkirim',
+                'detail' => 'Minggu lalu',
+                'tag' => null,
                 'label' => 'Lihat '.$row['name'],
                 'url' => route('sales-pocketbook.index', ['tab' => 'today', 'project_id' => $row['project_id'], 'detail_sales_id' => $row['user_id']]),
-            ]);
+            ];
         }
+        if ($staleLeads->isNotEmpty()) {
+            $topStale = $staleLeads->groupBy('sales_user_id')
+                ->map->count()
+                ->sortDesc()
+                ->take(3);
+            $names = $topStale->keys()->map(fn ($id): string => (string) ($salesNames[$id] ?? ''))->filter()->implode(', ');
+            $decisionItems[] = [
+                'tone' => 'amber',
+                'title' => $staleLeads->count().' lead Tatap muka/Survey tanpa kabar',
+                'detail' => $names,
+                'tag' => null,
+                'label' => 'Lihat lead',
+                'url' => route('sales-pocketbook.index', ['tab' => 'report']),
+            ];
+        }
+        if ($branchPlansSubmitted < $branchPlansTotal) {
+            $decisionItems[] = [
+                'tone' => 'amber',
+                'title' => ($branchPlansTotal - $branchPlansSubmitted).' dari '.$branchPlansTotal.' sales belum kirim rencana hari ini',
+                'detail' => collect($unsubmittedByProject)
+                    ->map(fn (array $row): string => $row['name'].' '.$row['count'].'/'.$row['total'])
+                    ->implode(' · '),
+                'tag' => null,
+                'label' => 'Lihat hari ini',
+                'url' => route('sales-pocketbook.index', ['tab' => 'today']),
+            ];
+        }
+        $decisionItems = array_slice($decisionItems, 0, 5);
 
         $funnel = [];
         foreach ($funnelStageKeys as $stage) {
@@ -272,7 +314,6 @@ class BranchManagerSalesPocketbookService
         $today = CarbonImmutable::today(config('app.timezone'));
         $supervisorBoxes = $this->supervisorBoxes($team, $salesIds, $coordinatorNames, $directLabel);
         $branchPace = $this->pace($branchLeadCount, $branchTarget, $today);
-        usort($decisionItems, fn (array $a, array $b): int => ($a['tone'] === 'red' ? 0 : 1) <=> ($b['tone'] === 'red' ? 0 : 1));
 
         return [
             'branch' => [
@@ -287,13 +328,16 @@ class BranchManagerSalesPocketbookService
                 'pace' => $branchPace,
                 'day_index' => $today->day,
                 'days_in_month' => $today->daysInMonth,
+                'month_name' => $today->locale('id')->translatedFormat('F'),
                 'today_label' => $today->locale('id')->translatedFormat('j F Y'),
             ],
             'supervisors' => $supervisorBoxes,
             'projects' => $projectCards,
+            'projects_without_sales' => $projectsWithoutSales,
             'decisions' => $decisionItems,
+            'decision_count' => count($decisionItems),
             'funnel' => $funnel,
-            'path_note' => 'Jalur lapor: Sales → Koordinator → SPV → BM. Koordinator kosong, sales langsung ke SPV. SPV kosong, tim langsung di bawah BM.',
+            'path_note' => 'Jalur lapor: Sales → Koordinator → SPV → BM. Kalau koordinator kosong, sales lapor langsung ke SPV. Kalau SPV kosong, koordinator dan sales lapor langsung ke BM. Penunjukan dan target diatur pusat.',
         ];
     }
 
@@ -345,6 +389,9 @@ class BranchManagerSalesPocketbookService
             )->map(fn ($id): int => (int) $id);
             $directSales = collect($team['sales_ids_direct_by_supervisor'][$supervisor->id] ?? [])->map(fn ($id): int => (int) $id);
             $covered = array_merge($covered, $coordinatorSales->all(), $directSales->all());
+            if ($coordinatorSales->merge($directSales)->isEmpty()) {
+                continue;
+            }
             $boxes[] = [
                 'name' => $supervisor->name,
                 'sales_count' => $coordinatorSales->merge($directSales)->unique()->count(),

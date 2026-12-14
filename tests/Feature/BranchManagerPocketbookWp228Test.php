@@ -264,7 +264,7 @@ class BranchManagerPocketbookWp228Test extends TestCase
         $this->assertSame(3, $summary['branch']['lead_count']);
         $this->assertSame(1, $summary['branch']['utj_count']);
 
-        $response->assertSee('Corong lead Desember 2026')
+        $response->assertSee('Corong lead Desember')
             ->assertSee('Perlu keputusan BM')
             ->assertSee('Proyek Solo')
             ->assertSee('Proyek Kedua')
@@ -293,7 +293,7 @@ class BranchManagerPocketbookWp228Test extends TestCase
         $this->assertNotEmpty($decisions);
         $this->assertSame('red', $decisions[0]['tone']);
         $response->assertSee('Koordinator belum ada · 1 sales langsung ke SPV');
-        $this->assertTrue(collect($decisions)->contains(fn (array $item): bool => str_contains($item['title'], 'belum punya target')));
+        $this->assertTrue(collect($decisions)->contains(fn (array $item): bool => str_contains($item['title'], 'belum ditetapkan')));
         $this->assertTrue(collect($summary['supervisors'])->contains(fn (array $box): bool => $box['name'] === 'SPV Solo'));
     }
 
@@ -343,6 +343,35 @@ class BranchManagerPocketbookWp228Test extends TestCase
             ->assertOk()
             ->assertSee('Sales Solo')
             ->assertDontSee($orphan->name);
+    }
+
+    public function test_wp2281_summary_groups_decisions_per_kind_and_skips_projects_without_sales(): void
+    {
+        $emptyProject = LeadMaster::create(['branch_id' => $this->branch->id, 'project_name' => 'Proyek Kosong', 'is_active' => true]);
+        $noCoordinatorProject = LeadMaster::create(['branch_id' => $this->branch->id, 'project_name' => 'Proyek Tanpa Koordinator', 'is_active' => true]);
+        $this->salesUser('Sales Tanpa Koordinator', null, $noCoordinatorProject);
+
+        $response = $this->actingAs($this->branchManager)
+            ->get(route('sales-pocketbook.index'))
+            ->assertOk();
+        $summary = $response->viewData('summary');
+
+        $this->assertFalse(collect($summary['projects'])->contains('id', $emptyProject->id));
+        $this->assertContains('Proyek Kosong', $summary['projects_without_sales']);
+
+        $decisions = collect($summary['decisions']);
+        $this->assertSame('red', $decisions[0]['tone']);
+        $this->assertTrue($decisions->contains(fn (array $item): bool => $item['title'] === 'Proyek tanpa koordinator: Proyek Tanpa Koordinator'));
+        $this->assertTrue($decisions->contains(
+            fn (array $item): bool => str_starts_with($item['title'], 'Target lead Desember belum ditetapkan: ') && str_contains($item['title'], 'Proyek Tanpa Koordinator')
+        ));
+        $this->assertLessThanOrEqual(5, $summary['decision_count']);
+        $this->assertSame($decisions->count(), $summary['decision_count']);
+
+        $response->assertSee('Proyek tanpa sales aktif: Proyek Kosong')
+            ->assertSee('Koordinator belum ada · 1 sales langsung ke SPV/BM')
+            ->assertSee('Diatur pusat')
+            ->assertSee('Jalur lapor: Sales → Koordinator → SPV → BM. Kalau koordinator kosong, sales lapor langsung ke SPV.');
     }
 
     private function lead(User $sales, string $name, string $date, ?LeadMaster $project = null): SalesLead

@@ -7695,7 +7695,12 @@ body.coordinator-workspace-page { --oasis-font-data: Archivo, Arial, sans-serif;
 .bm-branch-facts small { font-size: 12px; color: #66645f; }
 .bm-map-link { position: relative; }
 .bm-map-link::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 2px; background: #111; }
-.bm-map-link.is-vertical::after { content: ''; position: absolute; right: 0; top: 22%; bottom: 22%; width: 2px; background: #111; }
+.bm-project-row { position: relative; }
+.bm-tangkai-vertical { position: absolute; left: -26px; top: -12px; bottom: -12px; width: 2px; background: #111; }
+.bm-project-row.is-first .bm-tangkai-vertical { top: 50%; }
+.bm-project-row.is-last .bm-tangkai-vertical { bottom: 50%; }
+.bm-map.is-single .bm-project-column { align-self: center; }
+.bm-project-card::before { content: ''; position: absolute; left: -26px; top: 50%; width: 26px; height: 2px; background: #111; }
 .bm-spv-column { display: flex; flex-direction: column; justify-content: center; gap: 12px; min-width: 0; }
 .bm-supervisor-box { border: 2px solid #111; background: #111; color: #fff; padding: 12px; }
 .bm-supervisor-eyebrow { display: block; font-size: 11px; font-weight: 800; color: #fcc20f; }
@@ -7703,7 +7708,7 @@ body.coordinator-workspace-page { --oasis-font-data: Archivo, Arial, sans-serif;
 .bm-supervisor-meta { display: block; margin-top: 2px; font-size: 12px; color: #d8d3c4; }
 .bm-supervisor-link { display: flex; align-items: center; justify-content: center; height: 32px; margin-top: 8px; border: 2px solid #111; background: #fff; color: #111; font-size: 12px; font-weight: 800; text-decoration: none; }
 .bm-project-column { display: grid; grid-auto-rows: auto; align-content: start; gap: 12px; min-width: 0; }
-.bm-project-card { display: grid; grid-template-columns: 160px minmax(0, 1fr) 104px 104px; gap: 12px; align-items: start; border: 2px solid #111; background: #fff; padding: 12px 14px; color: #111; text-decoration: none; }
+.bm-project-card { position: relative; display: grid; grid-template-columns: 160px minmax(0, 1fr) 104px 104px; gap: 12px; align-items: start; border: 2px solid #111; background: #fff; padding: 12px 14px; color: #111; text-decoration: none; }
 .bm-project-card.is-selected { background: #fff3b0; }
 .bm-project-card:hover, .bm-project-card:focus-visible { background: #fff7d6; }
 .bm-project-main { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
@@ -7778,7 +7783,8 @@ body.coordinator-workspace-page { --oasis-font-data: Archivo, Arial, sans-serif;
     .bm-project-chip { flex: 0 0 auto; border: 2px solid #141210; background: #fff; padding: 6px 10px; color: #141210; font-size: 12px; font-weight: 800; text-decoration: none; white-space: nowrap; }
     .bm-project-chip.is-active { background: #fcc20f; }
     .bm-map { display: block; padding: 10px; }
-    .bm-map-link { display: none; }
+    .bm-map-link, .bm-map-vertical-cell, .bm-tangkai-vertical { display: none; }
+    .bm-project-card::before { display: none; }
     .bm-branch { background: #141210; color: #fff; padding: 12px; }
     .bm-branch-eyebrow { color: #fcc20f; }
     .bm-branch-name { color: #fff; }

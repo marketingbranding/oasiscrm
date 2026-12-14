@@ -1,5 +1,5 @@
 @php
-    $query = fn (array $changes = []) => array_filter(array_merge(request()->only(['view', 'period', 'date_from', 'date_to', 'branch_id', 'coordinator_id', 'sales_id', 'detail_sales_id', 'detail_tab', 'lead_stage', 'lead_q', 'monitor_date', 'monitor_status']), $changes), fn ($value) => filled($value));
+    $query = fn (array $changes = []) => array_filter(array_merge(request()->only(['view', 'tab', 'project_id', 'period', 'date_from', 'date_to', 'branch_id', 'coordinator_id', 'sales_id', 'detail_sales_id', 'detail_tab', 'lead_stage', 'lead_q', 'monitor_date', 'monitor_status']), $changes), fn ($value) => filled($value));
     $monitorDate = $dayBoard['date'];
     $todayJakarta = \Carbon\CarbonImmutable::today(config('app.timezone'));
     $viewMode = $filters['view'] ?? 'harian';
@@ -53,7 +53,7 @@
 
         @if(($detailTab ?? 'ringkasan') === 'lead')
             <form method="GET" class="spv-detail-lead-search" action="{{ route('sales-pocketbook.index') }}">
-                @foreach(['view' => $viewMode, 'period' => $filters['period'] ?? null, 'date_from' => $filters['date_from'] ?? null, 'date_to' => $filters['date_to'] ?? null, 'coordinator_id' => $filters['coordinator_id'] ?? null, 'sales_id' => $filters['sales_id'] ?? null, 'detail_sales_id' => $detailSalesId, 'detail_tab' => 'lead', 'lead_stage' => $leadStageFilter ?? 'semua', 'monitor_date' => $monitorDate->toDateString()] as $hiddenName => $hiddenValue)
+                @foreach(['view' => $viewMode, 'tab' => request('tab'), 'project_id' => request('project_id'), 'period' => $filters['period'] ?? null, 'date_from' => $filters['date_from'] ?? null, 'date_to' => $filters['date_to'] ?? null, 'coordinator_id' => $filters['coordinator_id'] ?? null, 'sales_id' => $filters['sales_id'] ?? null, 'detail_sales_id' => $detailSalesId, 'detail_tab' => 'lead', 'lead_stage' => $leadStageFilter ?? 'semua', 'monitor_date' => $monitorDate->toDateString()] as $hiddenName => $hiddenValue)
                     @if(filled($hiddenValue))<input type="hidden" name="{{ $hiddenName }}" value="{{ $hiddenValue }}">@endif
                 @endforeach
                 <label><span class="sr-only">Cari nama atau nomor HP lead</span><input type="search" name="lead_q" value="{{ $leadQ ?? '' }}" placeholder="Cari nama / HP" maxlength="100"></label>

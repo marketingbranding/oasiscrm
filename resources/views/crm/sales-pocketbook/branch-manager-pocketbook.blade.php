@@ -244,9 +244,13 @@
             'fmtHours' => $fmtHours,
             'query' => $url,
             'detailSalesId' => $detailSalesId,
+            'groupByProject' => true,
+            'subtextSource' => 'coordinator',
         ])
 
-        <div id="spv-detail-root">@include('crm.sales-pocketbook.partials.supervisor-sales-panel')</div>
+        @isset($dayBoard)
+            <div id="spv-detail-root">@include('crm.sales-pocketbook.partials.supervisor-sales-panel')</div>
+        @endisset
     @endif
 
     <nav class="coordinator-bottom-nav" aria-label="Navigasi Buku Saku Cabang">

@@ -171,6 +171,33 @@ class BranchManagerPocketbookWp228Test extends TestCase
         $panel->assertOk()->assertDontSee('id="crm-sidebar"', false);
     }
 
+    public function test_wp228_report_groups_by_project_without_changing_other_team_tables(): void
+    {
+        $bm = $this->actingAs($this->branchManager)
+            ->get(route('sales-pocketbook.index', ['tab' => 'report']))
+            ->assertOk()
+            ->assertSee('bm-perf-subtotal', false)
+            ->assertSee('Proyek Solo')
+            ->assertSee('Proyek Kedua')
+            ->assertSee('1 koordinator');
+
+        $perfRows = collect($bm->viewData('performanceRows'));
+        $this->assertGreaterThan(0, $perfRows->count());
+        $this->assertTrue($perfRows->every(fn (array $row): bool => filled($row['project_name'] ?? null)));
+
+        $spv = $this->actingAs($this->supervisor)
+            ->get(route('sales-pocketbook.index', ['view' => 'kinerja', 'period' => 'week']))
+            ->assertOk();
+        $spv->assertSee('<small>Koordinator Solo</small>', false)
+            ->assertDontSee('bm-perf-subtotal', false);
+
+        $this->actingAs($this->coordinator)
+            ->get(route('sales-pocketbook.index', ['tab' => 'report']))
+            ->assertOk()
+            ->assertSee('<small>Solo</small>', false)
+            ->assertDontSee('bm-perf-subtotal', false);
+    }
+
     public function test_wp228_summary_project_stale_and_funnel_match_existing_services(): void
     {
         $stale = $this->lead($this->sales, 'Lead Tanpa Kabar', '2026-12-02');

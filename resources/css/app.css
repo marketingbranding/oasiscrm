@@ -7744,3 +7744,10 @@ body.coordinator-workspace-page { --oasis-font-data: Archivo, Arial, sans-serif;
 .bm-day-group h3 { margin: 0 0 4px; font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; color: #4a443a; }
 .bm-day-group .spv-day-group, .bm-day-group { --spv-day-meta-width: 96px; }
 .bm-day-group .spv-ruler-head { margin-bottom: 2px; }
+
+.bm-perf-subtotal th, .bm-perf-subtotal td { background: #141210; color: #fff; font-weight: 900; border-bottom: 2px solid #111; }
+.bm-perf-subtotal th { text-align: left; }
+.bm-perf-subtotal th small { display: block; margin-top: 2px; color: #e8c76a; font-size: 11px; font-weight: 700; }
+.bm-perf-subtotal th small.is-missing { color: #f6c545; }
+.spv-perf-table tbody tr.is-indented td:first-child { padding-left: 26px; }
+.spv-perf-table tbody tr.is-indented td small { color: #6b6659; }

@@ -95,6 +95,7 @@ class TeamPerformanceService
                 'name' => $salesUser->name,
                 'coordinator_names' => $coordinatorNamesBySalesId[$salesUser->id] ?? (in_array((int) $salesUser->id, $directSalesIds, true) ? [$directLabel] : []),
                 'branch_name' => $salesUser->branch?->name,
+                'project_name' => $salesUser->resolved_project_name,
                 'days' => $days,
                 'submitted_days' => $submittedDays,
                 'workdays' => count($days),

@@ -173,6 +173,7 @@
             'fmtHours' => $fmtHours,
             'query' => $query,
             'detailSalesId' => $detailSalesId,
+            'subtextSource' => 'coordinator',
         ])
     @endif
 

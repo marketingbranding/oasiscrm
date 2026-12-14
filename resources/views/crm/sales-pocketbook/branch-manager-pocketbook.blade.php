@@ -83,6 +83,8 @@
             $monthLabel = $branch['month_name'] ?? \Carbon\CarbonImmutable::today(config('app.timezone'))->locale('id')->translatedFormat('F Y');
             $decisions = collect($summary['decisions']);
             $funnelMax = max(1, collect($summary['funnel'])->max('total'));
+            $funnelLeadMax = max(1, (int) collect(collect($summary['funnel'])->firstWhere('key', 'lead_baru')['rows'] ?? [])->max('count'));
+            $funnelUtj = collect($summary['funnel'])->firstWhere('key', 'utj');
         @endphp
         <div class="bm-summary space-y-4">
         <section class="bm-map" aria-label="Peta cabang">
@@ -161,7 +163,7 @@
                                 <div>
                                     <strong>{{ $decision['title'] }}</strong>
                                     @if(filled($decision['tag'] ?? null))<em class="bm-decision-tag">{{ $decision['tag'] }}</em>@endif
-                                    <span>{{ $decision['detail'] }}</span>
+                                    @if(filled($decision['detail'] ?? null))<span>{{ $decision['detail'] }}</span>@endif
                                 </div>
                                 <a href="{{ $decision['url'] }}">{{ $decision['label'] }}</a>
                             </li>
@@ -171,28 +173,39 @@
             </section>
 
             <section class="bm-funnel" aria-label="Corong lead">
-                <h2>Corong lead {{ $monthLabel }}</h2>
+                <div class="bm-funnel-head">
+                    <h2>Corong lead {{ $monthLabel }}</h2>
+                    <p>Jumlah lead yang mencapai tiap tahap bulan ini, per proyek.</p>
+                </div>
+                @if(! empty($summary['funnel_legend']))
+                    <ul class="bm-funnel-legend" aria-label="Warna proyek">
+                        @foreach($summary['funnel_legend'] as $legend)
+                            <li><span class="bm-funnel-swatch is-{{ $legend['class'] }}"></span>{{ $legend['name'] }}</li>
+                        @endforeach
+                    </ul>
+                @endif
                 @foreach($summary['funnel'] as $stage)
                     <div class="bm-funnel-stage">
                         <h3>{{ $stage['label'] }}</h3>
+                        <div class="bm-funnel-bars">
+                            @foreach($stage['rows'] as $row)
+                                <div class="bm-funnel-row" title="{{ $row['name'] }}: {{ $row['count'] }}">
+                                    @if($row['count'] > 0)
+                                        <span class="bm-funnel-bar is-{{ $summary['funnel_legend'][$loop->index]['class'] ?? 'gray' }}" style="width: {{ round($row['count'] / $funnelLeadMax * 100) }}%"></span>
+                                    @endif
+                                    <strong>{{ $row['count'] }}</strong>
+                                </div>
+                            @endforeach
+                        </div>
                         <div class="bm-funnel-total" title="{{ $stage['label'] }} cabang">
                             <span class="bm-funnel-bar is-total" style="width: {{ $stage['total'] > 0 ? max(4, round($stage['total'] / $funnelMax * 100)) : 0 }}%"></span>
                             <strong>{{ $stage['total'] }}</strong>
                         </div>
-                        <div class="bm-funnel-projects">
-                            @foreach($stage['rows'] as $index => $row)
-                                <div class="bm-funnel-row" title="{{ $row['name'] }}">
-                                    <span class="bm-funnel-name">{{ $row['name'] }}</span>
-                                    <span class="bm-funnel-track"><span class="bm-funnel-bar is-{{ $index === 0 ? 'black' : ($index === 1 ? 'yellow' : 'gray') }}" style="width: {{ max(4, round($row['count'] / $stage['max'] * 100)) }}%"></span></span>
-                                    <strong>{{ $row['count'] }}</strong>
-                                    @if($stage['key'] === 'utj')
-                                        <small>Lead → UTJ {{ $row['ratio'] }}%</small>
-                                    @endif
-                                </div>
-                            @endforeach
-                        </div>
                     </div>
                 @endforeach
+                @if($funnelUtj)
+                    <p class="bm-funnel-ratios">Lead → UTJ: {{ collect($funnelUtj['rows'])->map(fn (array $row): string => $row['name'].' '.$row['ratio'].'%')->implode(' · ') }}</p>
+                @endif
             </section>
         </div>
         </div>

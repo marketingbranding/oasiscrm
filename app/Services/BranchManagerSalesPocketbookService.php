@@ -241,7 +241,7 @@ class BranchManagerSalesPocketbookService
             $decisionItems[] = [
                 'tone' => 'red',
                 'title' => 'Target lead '.$monthName.' belum ditetapkan: '.implode(', ', $projectsWithoutTarget),
-                'detail' => 'Target bulan ini diatur pusat',
+                'detail' => null,
                 'tag' => 'Diatur pusat',
                 'label' => 'Lihat kinerja',
                 'url' => route('sales-pocketbook.index', ['tab' => 'report']),
@@ -337,6 +337,14 @@ class BranchManagerSalesPocketbookService
             'decisions' => $decisionItems,
             'decision_count' => count($decisionItems),
             'funnel' => $funnel,
+            'funnel_legend' => array_map(
+                fn (int $index, array $row): array => [
+                    'name' => $row['name'],
+                    'class' => $index === 0 ? 'black' : ($index === 1 ? 'yellow' : 'gray'),
+                ],
+                array_keys($projectFunnel),
+                array_values($projectFunnel),
+            ),
             'path_note' => 'Jalur lapor: Sales → Koordinator → SPV → BM. Kalau koordinator kosong, sales lapor langsung ke SPV. Kalau SPV kosong, koordinator dan sales lapor langsung ke BM. Penunjukan dan target diatur pusat.',
         ];
     }

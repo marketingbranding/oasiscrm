@@ -16,6 +16,7 @@ use App\Services\SalesPocketbookOnboardingService;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class BranchManagerPocketbookWp228Test extends TestCase
@@ -385,6 +386,38 @@ class BranchManagerPocketbookWp228Test extends TestCase
             ->assertSee('Proyek Kedua')
             ->assertSee('coordinator-bottom-nav', false)
             ->assertSee('Semua proyek');
+    }
+
+    public function test_wp2282_funnel_uses_project_colors_and_ratio_line(): void
+    {
+        $response = $this->actingAs($this->branchManager)
+            ->get(route('sales-pocketbook.index'))
+            ->assertOk();
+        $summary = $response->viewData('summary');
+
+        $this->assertSame(['Proyek Kedua', 'Proyek Solo'], array_column($summary['funnel_legend'], 'name'));
+        $this->assertSame(['black', 'yellow'], array_column($summary['funnel_legend'], 'class'));
+
+        $response->assertSee('Jumlah lead yang mencapai tiap tahap bulan ini, per proyek.')
+            ->assertSee('Lead → UTJ: Proyek Kedua 0% · Proyek Solo 0%')
+            ->assertDontSee('Target bulan ini diatur pusat');
+    }
+
+    public function test_wp2282_inactive_sales_are_hidden_from_branch_manager(): void
+    {
+        $invited = $this->salesUser('Sales Diundang', $this->coordinator, $this->secondProject);
+        $suspended = $this->salesUser('Sales Ditangguhkan', null, $this->secondProject);
+        DB::table('users')->where('id', $invited->id)->update(['account_status' => 'invited', 'is_active' => true]);
+        DB::table('users')->where('id', $suspended->id)->update(['account_status' => 'suspended', 'is_active' => true]);
+
+        $response = $this->actingAs($this->branchManager)
+            ->get(route('sales-pocketbook.index'))
+            ->assertOk()
+            ->assertDontSee('Sales Diundang')
+            ->assertDontSee('Sales Ditangguhkan');
+
+        $card = collect($response->viewData('summary')['projects'])->firstWhere('id', $this->secondProject->id);
+        $this->assertSame(1, $card['sales_count']);
     }
 
     private function lead(User $sales, string $name, string $date, ?LeadMaster $project = null): SalesLead

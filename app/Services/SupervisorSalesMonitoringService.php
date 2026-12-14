@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\AccountStatus;
 use App\Models\ContentItem;
 use App\Models\LeadMaster;
 use App\Models\SalesAgendaDaySubmission;
@@ -505,6 +506,7 @@ class SupervisorSalesMonitoringService
         $sales = User::query()
             ->whereIn('branch_id', $scope['branch_ids'])
             ->where('is_active', true)
+            ->where('account_status', AccountStatus::Active)
             ->whereHas('role', fn (Builder $query) => $query->where('slug', 'sales'))
             ->get(['id', 'name', 'branch_id', 'supervisor_user_id']);
         $salesIds = $sales->pluck('id')->map(fn ($id): int => (int) $id)->all();
@@ -519,6 +521,7 @@ class SupervisorSalesMonitoringService
         $coordinators = User::query()
             ->whereIn('id', $mappings->pluck('coordinator_user_id')->unique())
             ->where('is_active', true)
+            ->where('account_status', AccountStatus::Active)
             ->whereHas('role', fn (Builder $query) => $query->where('slug', 'sales_coordinator'))
             ->orderBy('name')
             ->get(['id', 'name', 'branch_id', 'supervisor_user_id']);
@@ -527,6 +530,7 @@ class SupervisorSalesMonitoringService
         $supervisors = User::query()
             ->whereIn('id', $coordinators->pluck('supervisor_user_id')->merge($sales->pluck('supervisor_user_id'))->filter()->unique())
             ->where('is_active', true)
+            ->where('account_status', AccountStatus::Active)
             ->whereHas('role', fn (Builder $query) => $query->where('slug', 'supervisor'))
             ->orderBy('name')
             ->get(['id', 'name', 'branch_id']);

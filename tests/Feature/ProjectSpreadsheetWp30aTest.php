@@ -195,6 +195,20 @@ class ProjectSpreadsheetWp30aTest extends TestCase
             ->assertForbidden();
     }
 
+    public function test_wp30a_branch_level_sheet_id_is_untouched_by_project_spreadsheet_save(): void
+    {
+        $branch = $this->branch();
+        $project = $this->project($branch);
+        $actor = $this->user('superadmin');
+
+        $this->actingAs($actor)->put(route('projects.spreadsheet.update', $project), [
+            'spreadsheet_input' => 'PROJECT-FILE-1',
+        ])->assertRedirect(route('projects.edit', $project));
+
+        $this->assertSame('BRANCH-OLD-FILE', $branch->fresh()->sheet_id);
+        $this->assertDatabaseHas('project_spreadsheets', ['lead_master_id' => $project->id, 'spreadsheet_id' => 'PROJECT-FILE-1']);
+    }
+
     private function bindFakeGoogle(array $metadata, array $headers, ?string $deniedSpreadsheetId = null): object
     {
         $fake = new class($metadata, $headers, $deniedSpreadsheetId) extends GoogleSheetsApiService

@@ -101,6 +101,9 @@ class BranchManagerSalesPocketbookController extends Controller
             $data['salesProjectNames'] = collect($data['salesUsers'])->mapWithKeys(
                 fn (User $user): array => [(int) $user->id => $user->resolved_project_name ?? 'Proyek belum ditentukan']
             );
+            $data['salesCoordinatorLabels'] = collect($data['salesUsers'])->mapWithKeys(
+                fn (User $user): array => [(int) $user->id => $data['coordinatorNamesBySalesId'][$user->id] ?? []]
+            );
             $data['dayBoard'] = $this->dayBoard($user, $data, $monitoringFilters);
             $data['calendar'] = app(TeamDayStatusCalendarService::class)->month(
                 $data['dayBoard']['date'],

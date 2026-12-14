@@ -41,6 +41,7 @@ class BranchManagerSalesPocketbookService
         $salesIds = $sales->pluck('id')->map(fn ($id): int => (int) $id)->all();
         $coordinatorNames = $team['coordinator_names_by_sales_id'];
         $directLabel = SupervisorSalesMonitoringService::DIRECT_COORDINATOR_LABEL;
+        $directLabels = [$directLabel, SupervisorSalesMonitoringService::BM_DIRECT_LABEL];
         $salesProjects = $sales->mapWithKeys(fn (User $user): array => [
             (int) $user->id => $this->resolvedProjectId($user),
         ]);
@@ -139,12 +140,14 @@ class BranchManagerSalesPocketbookService
             $projectCoordinators = collect($projectSalesIds)
                 ->flatMap(fn (int $salesId): array => array_values(array_filter(
                     $coordinatorNames[$salesId] ?? [],
-                    fn (?string $name): bool => filled($name) && $name !== $directLabel,
+                    fn (?string $name): bool => filled($name) && ! in_array($name, $directLabels, true),
                 )))
                 ->unique()
                 ->sort()
                 ->values();
-            $directSalesCount = $projectSales->filter(fn (User $user): bool => in_array($directLabel, $coordinatorNames[$user->id] ?? [], true))->count();
+            $directSalesCount = $projectSales->filter(
+                fn (User $user): bool => array_intersect($directLabels, $coordinatorNames[$user->id] ?? []) !== []
+            )->count();
             $projectSubmitted = $projectSalesIds === [] ? 0 : $projectSales->filter(
                 fn (User $user): bool => ($todayRows[$user->id]['submitted'] ?? false) && ($todayRows[$user->id]['requires_target'] ?? false)
             )->count();

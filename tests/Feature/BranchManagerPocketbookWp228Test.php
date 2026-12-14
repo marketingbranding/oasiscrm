@@ -297,6 +297,54 @@ class BranchManagerPocketbookWp228Test extends TestCase
         $this->assertTrue(collect($summary['supervisors'])->contains(fn (array $box): bool => $box['name'] === 'SPV Solo'));
     }
 
+    public function test_wp2281_bm_sees_all_branch_sales_without_supervisor_chain(): void
+    {
+        $orphan = $this->salesUser('Sales Tanpa Atasan', null, $this->secondProject);
+
+        $response = $this->actingAs($this->branchManager)
+            ->get(route('sales-pocketbook.index'))
+            ->assertOk();
+        $summary = $response->viewData('summary');
+        $card = collect($summary['projects'])->firstWhere('id', $this->secondProject->id);
+        $this->assertSame(2, $card['sales_count']);
+        $this->assertTrue(collect($summary['projects'])->contains(fn (array $row): bool => in_array('Langsung ke BM', $row['coordinators'], true)) === false);
+        $response->assertDontSee('Sales Luar');
+
+        $this->actingAs($this->branchManager)
+            ->get(route('sales-pocketbook.index', ['tab' => 'today']))
+            ->assertOk()
+            ->assertSee('Sales Tanpa Atasan')
+            ->assertSee('Langsung ke BM');
+
+        $panel = $this->actingAs($this->branchManager)->get(
+            route('sales-pocketbook.index', ['tab' => 'today', 'detail_sales_id' => $orphan->id, 'detail_tab' => 'lead']),
+            ['X-Spv-Panel' => '1']
+        );
+        $panel->assertOk()->assertSee('Sales Tanpa Atasan');
+    }
+
+    public function test_wp2281_supervisor_and_coordinator_workspaces_keep_hierarchy(): void
+    {
+        $orphan = $this->salesUser('Sales Tanpa Atasan', null, $this->project);
+
+        $this->actingAs($this->branchManager)
+            ->get(route('sales-pocketbook.index'))
+            ->assertOk()
+            ->assertSee('SPV Solo');
+
+        $this->actingAs($this->supervisor)
+            ->get(route('sales-pocketbook.index', ['view' => 'harian']))
+            ->assertOk()
+            ->assertSee('Sales Solo')
+            ->assertDontSee('Sales Tanpa Atasan');
+
+        $this->actingAs($this->coordinator)
+            ->get(route('sales-pocketbook.index'))
+            ->assertOk()
+            ->assertSee('Sales Solo')
+            ->assertDontSee($orphan->name);
+    }
+
     private function lead(User $sales, string $name, string $date, ?LeadMaster $project = null): SalesLead
     {
         return SalesLead::create([

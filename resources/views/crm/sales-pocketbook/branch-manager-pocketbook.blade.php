@@ -192,6 +192,7 @@
                 'query' => $url,
                 'detailSalesId' => $detailSalesId,
                 'salesProjectNames' => $salesProjectNames ?? collect(),
+                'salesCoordinatorLabels' => $salesCoordinatorLabels ?? collect(),
                 'rowUrl' => fn (array $row): string => $url(['detail_sales_id' => $row['id'], 'detail_tab' => 'ringkasan']),
             ])
 

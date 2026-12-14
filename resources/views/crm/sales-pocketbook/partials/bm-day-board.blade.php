@@ -1,16 +1,9 @@
 @php
     $rowsAll = collect($dayBoard['groups_all'] ?? [])->flatMap(fn (array $group) => $group['rows']);
-    $groupTitleBySales = collect($dayBoard['groups_all'] ?? [])->reduce(
-        function (array $carry, array $group): array {
-            foreach ($group['rows'] as $row) {
-                $carry[(int) $row['id']] = (string) $group['title'];
-            }
-
-            return $carry;
-        },
-        []
-    );
     $projectNames = $salesProjectNames ?? collect();
+    $coordinatorLabels = $salesCoordinatorLabels ?? collect();
+    $directSpvLabel = \App\Services\SupervisorSalesMonitoringService::DIRECT_COORDINATOR_LABEL;
+    $directBmLabel = \App\Services\SupervisorSalesMonitoringService::BM_DIRECT_LABEL;
     $todayJakarta = \Carbon\CarbonImmutable::today(config('app.timezone'));
     $isToday = $dayBoard['date']->isSameDay($todayJakarta);
     $nowMinutes = (int) $dayBoard['now']->hour * 60 + (int) $dayBoard['now']->minute;
@@ -33,10 +26,19 @@
     $breakStart = $rowsAll->firstWhere('break_start', fn ($value) => filled($value))['break_start'] ?? null;
     $breakEnd = $rowsAll->firstWhere('break_end', fn ($value) => filled($value))['break_end'] ?? null;
     $breakLabel = $breakStart && $breakEnd ? str_replace(':', '.', substr((string) $breakStart, 0, 5)).'–'.str_replace(':', '.', substr((string) $breakEnd, 0, 5)) : null;
-    $subTitle = static function (int $salesId) use ($groupTitleBySales): string {
-        $title = $groupTitleBySales[$salesId] ?? '';
+    $subTitle = static function (int $salesId) use ($coordinatorLabels, $directSpvLabel, $directBmLabel): string {
+        $labels = collect($coordinatorLabels[$salesId] ?? [])->filter(fn ($name): bool => filled($name))->values();
+        if ($labels->isEmpty()) {
+            return 'Langsung ke SPV';
+        }
+        if ($labels->contains($directBmLabel)) {
+            return 'Langsung ke BM';
+        }
+        if ($labels->contains($directSpvLabel)) {
+            return 'Langsung ke SPV';
+        }
 
-        return \Illuminate\Support\Str::startsWith($title, 'Tim ') ? \Illuminate\Support\Str::after($title, 'Tim ') : 'Langsung ke SPV';
+        return $labels->implode(', ');
     };
     $projects = $rowsAll
         ->groupBy(fn (array $row): string => $projectNames[(int) $row['id']] ?? 'Proyek belum ditentukan')

@@ -2,9 +2,11 @@
 
 namespace App\Services;
 
+use App\Enums\AccountStatus;
 use App\Models\ContentItem;
 use App\Models\LeadMaster;
 use App\Models\SalesAgendaDaySubmission;
+use App\Models\SalesCoordinatorSales;
 use App\Models\SalesLead;
 use App\Models\User;
 use Carbon\CarbonImmutable;
@@ -17,7 +19,9 @@ class SupervisorSalesMonitoringService
 {
     private const DIRECT_COORDINATOR_FILTER = 'direct';
 
-    private const DIRECT_COORDINATOR_LABEL = 'Langsung di bawah SPV';
+    public const DIRECT_COORDINATOR_LABEL = 'Langsung di bawah SPV';
+
+    public const BM_DIRECT_LABEL = 'Langsung ke BM';
 
     public function __construct(
         private readonly OrganizationScopeService $organizationScope,
@@ -78,6 +82,11 @@ class SupervisorSalesMonitoringService
                 ->pluck('id')
                 ->map(fn ($id): int => (int) $id)
                 ->all();
+        }
+        $projectId = filled($filters['project_id'] ?? null) ? (int) $filters['project_id'] : null;
+        if ($projectId !== null) {
+            abort_unless(in_array($projectId, $scope['project_ids'], true), 403);
+            $scope['project_ids'] = [$projectId];
         }
         $team = $this->team($actor, $scope, includeHistorical: true);
         $coordinatorFilter = filled($filters['coordinator_id'] ?? null) ? (string) $filters['coordinator_id'] : null;
@@ -330,7 +339,7 @@ class SupervisorSalesMonitoringService
             'selectedSalesStageCounts' => $selectedSalesStageCounts,
             'selectedSalesStaleCount' => $selectedSalesStaleCount,
             'period' => $period,
-            'filters' => ['period' => $period['key'], 'date_from' => $period['from']->toDateString(), 'date_to' => $period['to']->toDateString(), 'branch_id' => $selectedBranchId, 'coordinator_id' => $coordinatorFilter, 'sales_id' => $salesId, 'detail_sales_id' => $detailSalesId, 'view' => $filters['view'] ?? 'harian', 'monitor_date' => $filters['monitor_date'] ?? null],
+            'filters' => ['period' => $period['key'], 'date_from' => $period['from']->toDateString(), 'date_to' => $period['to']->toDateString(), 'branch_id' => $selectedBranchId, 'project_id' => $projectId, 'coordinator_id' => $coordinatorFilter, 'sales_id' => $salesId, 'detail_sales_id' => $detailSalesId, 'view' => $filters['view'] ?? 'harian', 'monitor_date' => $filters['monitor_date'] ?? null],
             'coordinators' => $team['coordinators'],
             'salesUsers' => $coordinatorId ? $team['sales']->whereIn('id', $team['sales_ids_by_coordinator'][$coordinatorId] ?? [])->values() : ($directFilter ? $team['sales']->whereIn('id', $team['direct_sales_ids'])->values() : $team['sales']),
             'kpi' => [
@@ -388,7 +397,12 @@ class SupervisorSalesMonitoringService
         return compact('key', 'from', 'to');
     }
 
-    private function scope(User $actor): array
+    /**
+     * Cabang dan proyek aktif yang boleh dilihat aktor, tanpa memperluas scope.
+     *
+     * @return array{branch_ids: array<int, int>, project_ids: array<int, int>}
+     */
+    public function scope(User $actor): array
     {
         $branchIds = array_values(array_intersect(
             $this->organizationScope->branchIds($actor, 'sales_pocketbook', 'view'),
@@ -407,9 +421,17 @@ class SupervisorSalesMonitoringService
         ];
     }
 
-    private function team(User $actor, array $scope, bool $includeHistorical = false): array
+    /**
+     * Tim dalam scope aktor: atasan, koordinator, sales, dan peta penugasan.
+     *
+     * @param  array{branch_ids: array<int, int>, project_ids: array<int, int>}  $scope
+     * @return array<string, mixed>
+     */
+    public function team(User $actor, array $scope, bool $includeHistorical = false): array
     {
-        $canonical = $this->salesTeamScope->forWorkspace($actor, $scope['branch_ids'], $scope['project_ids'], includeHistorical: $includeHistorical);
+        $canonical = $actor->hasPrimaryRole('branch_manager')
+            ? $this->branchWideCanonical($scope)
+            : $this->salesTeamScope->forWorkspace($actor, $scope['branch_ids'], $scope['project_ids'], includeHistorical: $includeHistorical);
         $coordinators = $canonical['coordinators']->sortBy('name')->values();
         $salesIdsByCoordinator = $canonical['sales_ids_by_coordinator']->map(
             fn ($ids) => $ids->map(fn ($id): int => (int) $id)->unique()->values()->all()
@@ -439,6 +461,21 @@ class SupervisorSalesMonitoringService
                     ->orderBy('lead_master.project_name'),
             ])->orderBy('name')->get(['id', 'name', 'branch_id', 'phone']);
         $directSalesIds = array_values(array_intersect($directSalesIds, $sales->pluck('id')->map(fn ($id): int => (int) $id)->all()));
+        if ($actor->hasPrimaryRole('branch_manager')) {
+            $supervisorIds = $canonical['supervisors']->pluck('id')->map(fn ($id): int => (int) $id)->all();
+            $directSalesIds = [];
+            foreach ($sales as $user) {
+                if (blank($coordinatorNamesBySalesId[$user->id] ?? null)) {
+                    $coordinatorNamesBySalesId[$user->id] = in_array((int) $user->supervisor_user_id, $supervisorIds, true)
+                        ? [self::DIRECT_COORDINATOR_LABEL]
+                        : [self::BM_DIRECT_LABEL];
+                }
+                $labels = $coordinatorNamesBySalesId[$user->id];
+                if ($labels === [self::DIRECT_COORDINATOR_LABEL] || $labels === [self::BM_DIRECT_LABEL]) {
+                    $directSalesIds[] = (int) $user->id;
+                }
+            }
+        }
         $sales->each(function (User $user) {
             $primary = $user->assignedProjects->where('pivot.is_primary', true);
             $project = $primary->count() === 1 ? $primary->first() : ($user->assignedProjects->count() === 1 ? $user->assignedProjects->first() : null);
@@ -447,10 +484,77 @@ class SupervisorSalesMonitoringService
 
         return [
             'coordinators' => $coordinators,
+            'supervisors' => $canonical['supervisors'],
+            'coordinator_ids_by_supervisor' => $canonical['coordinator_ids_by_supervisor'],
             'sales' => $sales,
             'coordinator_names_by_sales_id' => $coordinatorNamesBySalesId,
             'direct_sales_ids' => $directSalesIds,
             'sales_ids_by_coordinator' => $salesIdsByCoordinator,
+            'sales_ids_direct_by_supervisor' => $canonical['sales_ids_direct_by_supervisor'],
+        ];
+    }
+
+    /**
+     * Branch Manager melihat semua sales aktif di cabangnya, tanpa bergantung
+     * pada rantai atasan. Hierarki hanya dipakai untuk mengelompokkan tampilan.
+     *
+     * @param  array{branch_ids: array<int, int>, project_ids: array<int, int>}  $scope
+     * @return array<string, mixed>
+     */
+    private function branchWideCanonical(array $scope): array
+    {
+        $sales = User::query()
+            ->whereIn('branch_id', $scope['branch_ids'])
+            ->where('is_active', true)
+            ->where('account_status', AccountStatus::Active)
+            ->whereHas('role', fn (Builder $query) => $query->where('slug', 'sales'))
+            ->get(['id', 'name', 'branch_id', 'supervisor_user_id']);
+        $salesIds = $sales->pluck('id')->map(fn ($id): int => (int) $id)->all();
+
+        $mappings = $salesIds === [] ? collect() : SalesCoordinatorSales::query()
+            ->where('is_active', true)
+            ->whereIn('sales_user_id', $salesIds)
+            ->where(fn (Builder $query) => $query->whereNull('started_at')->orWhereDate('started_at', '<=', today()->toDateString()))
+            ->where(fn (Builder $query) => $query->whereNull('ended_at')->orWhereDate('ended_at', '>=', today()->toDateString()))
+            ->get(['coordinator_user_id', 'sales_user_id']);
+
+        $coordinators = User::query()
+            ->whereIn('id', $mappings->pluck('coordinator_user_id')->unique())
+            ->where('is_active', true)
+            ->where('account_status', AccountStatus::Active)
+            ->whereHas('role', fn (Builder $query) => $query->where('slug', 'sales_coordinator'))
+            ->orderBy('name')
+            ->get(['id', 'name', 'branch_id', 'supervisor_user_id']);
+        $mappings = $mappings->whereIn('coordinator_user_id', $coordinators->pluck('id'));
+
+        $supervisors = User::query()
+            ->whereIn('id', $coordinators->pluck('supervisor_user_id')->merge($sales->pluck('supervisor_user_id'))->filter()->unique())
+            ->where('is_active', true)
+            ->where('account_status', AccountStatus::Active)
+            ->whereHas('role', fn (Builder $query) => $query->where('slug', 'supervisor'))
+            ->orderBy('name')
+            ->get(['id', 'name', 'branch_id']);
+
+        $salesIdsByCoordinator = $mappings->groupBy('coordinator_user_id')->map(
+            fn (Collection $rows): Collection => $rows->pluck('sales_user_id')->map(fn ($id): int => (int) $id)->unique()->values()
+        );
+        $coordinatedSalesIds = $salesIdsByCoordinator->flatten()->all();
+        $salesIdsDirectBySupervisor = $sales
+            ->reject(fn (User $user): bool => in_array((int) $user->id, $coordinatedSalesIds, true))
+            ->filter(fn (User $user): bool => $supervisors->contains('id', (int) $user->supervisor_user_id))
+            ->groupBy(fn (User $user): int => (int) $user->supervisor_user_id)
+            ->map(fn (Collection $rows): Collection => $rows->pluck('id')->map(fn ($id): int => (int) $id)->values());
+
+        return [
+            'supervisors' => $supervisors,
+            'coordinators' => $coordinators,
+            'sales' => $sales,
+            'sales_ids_by_coordinator' => $salesIdsByCoordinator,
+            'coordinator_ids_by_supervisor' => $coordinators
+                ->filter(fn (User $coordinator): bool => $supervisors->contains('id', (int) $coordinator->supervisor_user_id))
+                ->groupBy(fn (User $coordinator): int => (int) $coordinator->supervisor_user_id)
+                ->map(fn (Collection $rows): Collection => $rows->pluck('id')->map(fn ($id): int => (int) $id)->values()),
+            'sales_ids_direct_by_supervisor' => $salesIdsDirectBySupervisor,
         ];
     }
 

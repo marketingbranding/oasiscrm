@@ -16,7 +16,7 @@ class ManagerBukuSakuScopeTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_manager_and_branch_manager_use_hierarchy_people_but_workspace_scoped_records(): void
+    public function test_manager_uses_hierarchy_people_but_workspace_scoped_records(): void
     {
         $magelang = Branch::create(['name' => 'Magelang', 'code' => 'MGL', 'is_active' => true]);
         $solo = Branch::create(['name' => 'Solo', 'code' => 'SLO', 'is_active' => true]);
@@ -24,7 +24,7 @@ class ManagerBukuSakuScopeTest extends TestCase
         $otherMagelangProject = LeadMaster::create(['branch_id' => $magelang->id, 'project_name' => 'Proyek Magelang Luar Scope', 'is_active' => true]);
         $soloProject = LeadMaster::create(['branch_id' => $solo->id, 'project_name' => 'Proyek Solo', 'is_active' => true]);
 
-        foreach (['manager', 'branch_manager'] as $managerRole) {
+        foreach (['manager'] as $managerRole) {
             $manager = $this->user($managerRole, "{$managerRole} Magelang", $magelang);
             $manager->roles()->attach(Role::where('slug', 'sales')->value('id'));
             $supervisor = $this->user('supervisor', "SPV {$managerRole}", $magelang, $manager);

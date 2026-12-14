@@ -62,6 +62,10 @@ class SalesPocketbookController extends Controller
             return app(SupervisorSalesPocketbookController::class)->index($request);
         }
 
+        if ($user->hasPrimaryRole('branch_manager')) {
+            return app(BranchManagerSalesPocketbookController::class)->index($request);
+        }
+
         if ($user->isAdminCabang()) {
             return app(AdminSalesPocketbookController::class)->index($request);
         }

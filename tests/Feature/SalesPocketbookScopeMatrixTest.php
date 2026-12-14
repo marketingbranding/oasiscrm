@@ -235,7 +235,7 @@ class SalesPocketbookScopeMatrixTest extends TestCase
     {
         $context = $this->context();
 
-        foreach ([$context['coordinator'], $context['supervisor'], $context['admin'], $context['branchManager']] as $actor) {
+        foreach ([$context['coordinator'], $context['supervisor'], $context['admin']] as $actor) {
             $this->actingAs($actor)
                 ->get(route('sales-pocketbook.index', ['tab' => 'agenda']))
                 ->assertOk()
@@ -244,6 +244,14 @@ class SalesPocketbookScopeMatrixTest extends TestCase
                 ->assertDontSee('Sinkronisasi Lead')
                 ->assertDontSee('Rekonsiliasi');
         }
+
+        $this->actingAs($context['branchManager'])
+            ->get(route('sales-pocketbook.index'))
+            ->assertOk()
+            ->assertSee('Buku Saku Cabang')
+            ->assertDontSee('SYNC KE SPREADSHEET')
+            ->assertDontSee('Sinkronisasi Lead')
+            ->assertDontSee('Rekonsiliasi');
     }
 
     public function test_coordinator_cannot_edit_a_lead_outside_current_team(): void
@@ -450,7 +458,7 @@ class SalesPocketbookScopeMatrixTest extends TestCase
             'status' => 'open',
         ]);
 
-        foreach ([$context['branchManager'], $context['supervisor'], $context['admin']] as $actor) {
+        foreach ([$context['supervisor'], $context['admin']] as $actor) {
             $response = $this->actingAs($actor)->get(route('sales-pocketbook.index', ['tab' => 'leads']));
 
             $response->assertOk()
@@ -458,6 +466,13 @@ class SalesPocketbookScopeMatrixTest extends TestCase
                 ->assertDontSee('Lead tanpa pemilik aktif')
                 ->assertDontSee('name="queue_id"', false);
         }
+
+        $this->actingAs($context['branchManager'])
+            ->get(route('sales-pocketbook.index'))
+            ->assertOk()
+            ->assertDontSee('Alih Lead')
+            ->assertDontSee('Lead tanpa pemilik aktif')
+            ->assertDontSee('name="queue_id"', false);
     }
 
     public function test_br55_superadmin_queue_page_is_read_only_for_assigned_entries_http(): void

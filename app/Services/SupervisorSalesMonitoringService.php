@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\ContentItem;
 use App\Models\LeadMaster;
+use App\Models\SalesAgendaDaySubmission;
 use App\Models\SalesLead;
 use App\Models\User;
 use Carbon\CarbonImmutable;
@@ -196,7 +197,67 @@ class SupervisorSalesMonitoringService
             $leadCollection = $this->projection->projectCollection($actor, 'lead', $leadCollection, 'sales_user_id');
         }
 
+        $selectedSalesWeek = [];
+        $selectedSalesStageCounts = ['lead_baru' => 0, 'dihubungi' => 0, 'tatap_muka' => 0, 'survey' => 0, 'utj' => 0];
+        $selectedSalesStaleCount = 0;
+        if ($salesId) {
+            $selectedUser = $sales->firstWhere('id', $salesId);
+            $monitorDate = isset($filters['monitor_date'])
+                ? CarbonImmutable::createFromFormat('Y-m-d', $filters['monitor_date'], config('app.timezone'))
+                : CarbonImmutable::today(config('app.timezone'));
+            $weekStart = $monitorDate->subDays(6)->startOfDay();
+            $receiptService = app(SalesAgendaReceiptService::class);
+            $weekAgendas = ContentItem::query()
+                ->where('item_type', 'agenda')
+                ->where('agenda_type', ContentItem::SALES_AGENDA_TYPE)
+                ->where('owner_user_id', $salesId)
+                ->whereDate('scheduled_date', '>=', $weekStart->toDateString())
+                ->whereDate('scheduled_date', '<=', $monitorDate->toDateString())
+                ->whereNotIn('status', ['cancelled', 'rescheduled'])
+                ->get(['scheduled_date', 'start_time', 'end_time', 'branch_id', 'is_outside_schedule']);
+            $weekSubmissions = SalesAgendaDaySubmission::query()
+                ->where('owner_user_id', $salesId)
+                ->whereDate('scheduled_date', '>=', $weekStart->toDateString())
+                ->whereDate('scheduled_date', '<=', $monitorDate->toDateString())
+                ->get(['scheduled_date', 'target_minutes'])
+                ->keyBy(fn (SalesAgendaDaySubmission $submission): string => $submission->scheduled_date->toDateString());
+            for ($offset = 6; $offset >= 0; $offset--) {
+                $day = $monitorDate->subDays($offset);
+                $schedule = $receiptService->schedule($day, $selectedUser?->branch_id !== null ? (int) $selectedUser->branch_id : null);
+                $dayAgendas = $weekAgendas->filter(fn (ContentItem $agenda): bool => $agenda->scheduled_date->toDateString() === $day->toDateString());
+                $minutes = (int) $dayAgendas->sum(fn (ContentItem $agenda): int => $receiptService->effectiveMinutes($day, $agenda->start_time, $agenda->end_time, $selectedUser?->branch_id !== null ? (int) $selectedUser->branch_id : null));
+                $submission = $weekSubmissions->get($day->toDateString());
+                $selectedSalesWeek[] = [
+                    'date' => $day->toDateString(),
+                    'label' => $day->locale('id')->translatedFormat('D'),
+                    'minutes' => $minutes,
+                    'target_minutes' => $submission ? (int) $submission->target_minutes : (int) $schedule['target_minutes'],
+                    'submitted' => $submission !== null,
+                    'requires_target' => (bool) $schedule['requires_target'],
+                ];
+            }
+            $stageFields = ['lead_stage', 'gugur_at', 'utj_at', 'surveyed_at', 'met_at', 'contacted_at', 'current_status'];
+            SalesLead::query()
+                ->where('sales_user_id', $salesId)
+                ->activeForLeadViews()
+                ->get($stageFields)
+                ->each(function (SalesLead $lead) use (&$selectedSalesStageCounts): void {
+                    $stage = $lead->resolveStageV3();
+                    if (isset($selectedSalesStageCounts[$stage])) {
+                        $selectedSalesStageCounts[$stage]++;
+                    }
+                });
+            $selectedSalesStaleCount = $this->leadAttention
+                ->attentionQueryFor(SalesLead::query()->where('sales_user_id', $salesId)->activeForLeadViews())
+                ->get($stageFields)
+                ->filter(fn (SalesLead $lead): bool => in_array($lead->resolveStageV3(), ['tatap_muka', 'survey'], true))
+                ->count();
+        }
+
         return [
+            'selectedSalesWeek' => $selectedSalesWeek,
+            'selectedSalesStageCounts' => $selectedSalesStageCounts,
+            'selectedSalesStaleCount' => $selectedSalesStaleCount,
             'period' => $period,
             'filters' => ['period' => $period['key'], 'date_from' => $period['from']->toDateString(), 'date_to' => $period['to']->toDateString(), 'branch_id' => $selectedBranchId, 'coordinator_id' => $coordinatorFilter, 'sales_id' => $salesId],
             'coordinators' => $team['coordinators'],
@@ -304,7 +365,7 @@ class SupervisorSalesMonitoringService
                     ->where(fn ($query) => $query->whereNull('project_user.assignment_end_date')->orWhereDate('project_user.assignment_end_date', '>=', today()->toDateString()))
                     ->orderByDesc('project_user.is_primary')
                     ->orderBy('lead_master.project_name'),
-            ])->orderBy('name')->get(['id', 'name', 'branch_id']);
+            ])->orderBy('name')->get(['id', 'name', 'branch_id', 'phone']);
         $directSalesIds = array_values(array_intersect($directSalesIds, $sales->pluck('id')->map(fn ($id): int => (int) $id)->all()));
         $sales->each(function (User $user) {
             $primary = $user->assignedProjects->where('pivot.is_primary', true);

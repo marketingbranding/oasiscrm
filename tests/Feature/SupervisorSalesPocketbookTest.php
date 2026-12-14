@@ -7,6 +7,7 @@ use App\Models\ContentItem;
 use App\Models\LeadMaster;
 use App\Models\OrganizationAssignment;
 use App\Models\Role;
+use App\Models\SalesAgendaDaySubmission;
 use App\Models\SalesCoordinatorSales;
 use App\Models\SalesLead;
 use App\Models\User;
@@ -537,10 +538,10 @@ class SupervisorSalesPocketbookTest extends TestCase
     public function test_runtime_empty_states_cover_no_coordinator_no_sales_no_agenda_and_no_lead(): void
     {
         $emptySupervisor = $this->user('supervisor', 'SPV Kosong', $this->branch);
-        $this->actingAs($emptySupervisor)->get(route('sales-pocketbook.index'))->assertOk()->assertSee('Belum ada Koordinator yang ditugaskan ke Anda.');
+        $this->actingAs($emptySupervisor)->get(route('sales-pocketbook.index'))->assertOk()->assertSee('Semua aman hari ini.');
 
         $emptyCoordinator = $this->user('sales_coordinator', 'Koordinator Kosong', $this->branch, $emptySupervisor);
-        $this->actingAs($emptySupervisor)->get(route('sales-pocketbook.index'))->assertOk()->assertSee('Koordinator belum memiliki Sales aktif.');
+        $this->actingAs($emptySupervisor)->get(route('sales-pocketbook.index'))->assertOk()->assertSee('Tidak ada sales pada filter ini.');
 
         $response = $this->actingAs($this->supervisor)->get(route('sales-pocketbook.index', ['sales_id' => $this->sales2->id]));
         $response->assertOk()->assertSee('Belum ada agenda pada periode ini.')->assertSee('Belum ada lead pada periode ini.');
@@ -632,10 +633,11 @@ class SupervisorSalesPocketbookTest extends TestCase
         $response = $this->actingAs($this->supervisor)->get(route('sales-pocketbook.index'));
 
         $response->assertOk()
-            ->assertSee('Pantau Koordinator dan Sales dalam tim Anda.')
-            ->assertSee('Koordinator Saya')
-            ->assertSee('Sales Tim')
-            ->assertSee('crm-section', false)
+            ->assertSee('Monitoring tim')
+            ->assertSee('sales sudah kirim rencana hari ini')
+            ->assertSee('Koordinator')
+            ->assertSee('Sales tim, rencana hari ini')
+            ->assertSee('spv-mon-page', false)
             ->assertSee('date-wrapper', false);
         $this->assertStringNotContainsString('type="date"', file_get_contents(resource_path('views/crm/sales-pocketbook/supervisor-monitoring.blade.php')));
     }
@@ -684,6 +686,115 @@ class SupervisorSalesPocketbookTest extends TestCase
         }
     }
 
+    public function test_wp225_old_theme_supervisor_gets_day_ruler_data_without_tinta(): void
+    {
+        $this->setThemeFlag(null);
+        $this->timedAgenda($this->sales1, 'Agenda Penuh WP225', '2026-08-10', '08:00', '16:00', 480, 'done', 'Hasil penuh');
+        $this->submission($this->sales1, '2026-08-10', 480);
+
+        $response = $this->actingAs($this->supervisor)->get(route('sales-pocketbook.index', ['monitor_date' => '2026-08-10']));
+
+        $response->assertOk()
+            ->assertViewHas('dayBoard')
+            ->assertSee('spv-ruler-block', false)
+            ->assertSee('Tercapai 8 jam')
+            ->assertSee('Belum kirim')
+            ->assertDontSee('Sales Luar');
+        $this->assertSame(1, $response->viewData('dayBoard')['submitted_count']);
+        $this->assertSame(480, $response->viewData('dayBoard')['total_minutes']);
+    }
+
+    public function test_wp225_status_filter_belum_kirim_only_lists_unsubmitted_sales_in_table(): void
+    {
+        $this->timedAgenda($this->sales1, 'Agenda Terkirim WP225', '2026-08-10', '08:00', '16:00', 480, 'done', 'Hasil');
+        $this->submission($this->sales1, '2026-08-10', 480);
+
+        $content = $this->actingAs($this->supervisor)
+            ->get(route('sales-pocketbook.index', ['monitor_date' => '2026-08-10', 'monitor_status' => 'belum_kirim']))
+            ->assertOk()
+            ->getContent();
+
+        $start = strpos($content, 'spv-ruler-legend');
+        $segment = substr($content, strpos($content, 'spv-sales-table-wrap'), $start - strpos($content, 'spv-sales-table-wrap'));
+        $this->assertStringContainsString('Sales 2', $segment);
+        $this->assertStringNotContainsString('>Sales 1<', $segment);
+        $this->assertStringNotContainsString('Sales Luar', $segment);
+    }
+
+    public function test_wp225_attention_shows_all_safe_when_everything_is_clear(): void
+    {
+        foreach ([$this->sales1, $this->sales2, $this->sales3] as $sales) {
+            $this->timedAgenda($sales, 'Agenda Aman WP225', '2026-08-10', '08:00', '16:00', 480, 'done', 'Hasil lengkap');
+            $this->submission($sales, '2026-08-10', 480);
+        }
+
+        $this->actingAs($this->supervisor)->get(route('sales-pocketbook.index', ['monitor_date' => '2026-08-10', 'period' => 'today']))
+            ->assertOk()
+            ->assertSee('Semua aman hari ini.');
+    }
+
+    public function test_wp225_sales_detail_week_and_whatsapp_follow_phone_presence(): void
+    {
+        $this->sales1->update(['phone' => '081234567890']);
+        $this->timedAgenda($this->sales1, 'Agenda Hari Ini WP225', '2026-08-10', '08:00', '16:00', 480, 'done', 'Hasil hari ini');
+        $this->submission($this->sales1, '2026-08-10', 480);
+        $this->timedAgenda($this->sales1, 'Agenda Kurang WP225', '2026-08-07', '08:00', '12:00', 240, 'planned');
+        $this->submission($this->sales1, '2026-08-07', 480);
+        $staleLead = $this->lead($this->sales1, 'Lead Tertunda WP225', '2026-08-01', 'synced');
+        $staleLead->update(['lead_stage' => 'tatap_muka', 'met_at' => '2026-08-01 10:00:00']);
+
+        $response = $this->actingAs($this->supervisor)->get(route('sales-pocketbook.index', ['period' => 'month', 'monitor_date' => '2026-08-10', 'sales_id' => $this->sales1->id]));
+
+        $response->assertOk()
+            ->assertSee('Chat sales lewat WhatsApp')
+            ->assertSee('https://wa.me/6281234567890', false)
+            ->assertSee('7 hari terakhir')
+            ->assertSee('Lead Tertunda WP225');
+        $week = collect($response->viewData('selectedSalesWeek'))->keyBy('date');
+        $this->assertTrue($week['2026-08-10']['submitted'] && $week['2026-08-10']['minutes'] >= 480);
+        $this->assertTrue($week['2026-08-07']['submitted'] && $week['2026-08-07']['minutes'] < 480);
+        $this->assertFalse($week['2026-08-06']['submitted']);
+        $this->assertFalse($week['2026-08-08']['requires_target']);
+        $this->assertSame(1, $response->viewData('selectedSalesStageCounts')['tatap_muka']);
+        $this->assertGreaterThanOrEqual(1, $response->viewData('selectedSalesStaleCount'));
+
+        $this->actingAs($this->supervisor)->get(route('sales-pocketbook.index', ['monitor_date' => '2026-08-10', 'sales_id' => $this->sales2->id]))
+            ->assertOk()
+            ->assertDontSee('Chat sales lewat WhatsApp');
+    }
+
+    private function timedAgenda(User $sales, string $title, string $date, string $start, string $end, int $duration, string $status = 'planned', ?string $result = null): ContentItem
+    {
+        return ContentItem::create([
+            'branch_id' => $sales->branch_id,
+            'sales_project_id' => $sales->branch_id === $this->branch->id ? $this->project->id : $this->outsideProject->id,
+            'item_type' => 'agenda',
+            'agenda_type' => ContentItem::SALES_AGENDA_TYPE,
+            'visibility' => 'personal',
+            'title' => $title,
+            'sales_activity_category' => 'Follow-up',
+            'scheduled_date' => $date,
+            'start_time' => $start,
+            'end_time' => $end,
+            'duration_minutes' => $duration,
+            'status' => $status,
+            'activity_result' => $result,
+            'owner_user_id' => $sales->id,
+            'created_by' => $sales->id,
+        ]);
+    }
+
+    private function submission(User $sales, string $date, int $targetMinutes): void
+    {
+        SalesAgendaDaySubmission::create([
+            'owner_user_id' => $sales->id,
+            'scheduled_date' => $date,
+            'target_minutes' => $targetMinutes,
+            'normal_minutes_at_submission' => $targetMinutes,
+            'submitted_at' => now(),
+        ]);
+    }
+
     private function setHierarchicalMonitoring(bool $enabled): void
     {
         DB::table('app_settings')->updateOrInsert(['key' => 'org_hierarchical_monitoring'], [
@@ -706,7 +817,7 @@ class SupervisorSalesPocketbookTest extends TestCase
             ->assertSee($selectedAgenda->title)
             ->assertSee('TikTok Live')
             ->assertSee($historicalAgenda->title)
-            ->assertSee('Aktivitas Sales')
+            ->assertSee('Unduh aktivitas')
             ->assertSee($selectedLead->customer_name)
             ->assertDontSee($otherAgenda->title)
             ->assertDontSee($otherLead->customer_name)

@@ -10,6 +10,7 @@ use App\Services\TeamDayMonitoringPresenter;
 use App\Support\ThemeResolver;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
@@ -17,7 +18,7 @@ class SupervisorSalesPocketbookController extends Controller
 {
     public function __construct(private readonly SupervisorSalesMonitoringService $monitoring) {}
 
-    public function index(Request $request): View
+    public function index(Request $request): View|Response
     {
         $this->authorizeSupervisor($request);
         $filters = $this->validatedFilters($request);
@@ -49,6 +50,10 @@ class SupervisorSalesPocketbookController extends Controller
             ->count();
         $data['dayBoard'] = $dayBoard;
         $data['teamMonitoring'] = ThemeResolver::tintaEnabledFor($request->user()) ? $dayBoard : null;
+
+        if ($request->header('X-Spv-Panel') === '1') {
+            return response()->view('crm.sales-pocketbook.partials.supervisor-sales-panel', $data);
+        }
 
         return view('crm.sales-pocketbook.supervisor-monitoring', $data);
     }

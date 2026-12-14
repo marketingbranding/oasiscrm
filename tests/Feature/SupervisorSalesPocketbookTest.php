@@ -864,6 +864,41 @@ class SupervisorSalesPocketbookTest extends TestCase
         $searchResponse->assertOk()->assertSee('Lead Baru Panel WP226')->assertDontSee('Lead Tatap Panel WP226');
     }
 
+    public function test_wp2261_panel_header_returns_partial_without_layout(): void
+    {
+        $response = $this->actingAs($this->supervisor)->get(route('sales-pocketbook.index', [
+            'detail_sales_id' => $this->sales1->id, 'detail_tab' => 'ringkasan', 'monitor_date' => '2026-08-10',
+        ]), ['X-Spv-Panel' => '1']);
+
+        $response->assertOk()
+            ->assertViewIs('crm.sales-pocketbook.partials.supervisor-sales-panel')
+            ->assertDontSee('<!DOCTYPE', false)
+            ->assertDontSee('Buku Saku Sales, hanya lihat', false)
+            ->assertSee('id="sales-detail"', false)
+            ->assertSee('Jam kegiatan 7 hari terakhir')
+            ->assertSee('Posisi lead saat ini');
+    }
+
+    public function test_wp2261_panel_without_header_keeps_the_full_page(): void
+    {
+        $this->actingAs($this->supervisor)->get(route('sales-pocketbook.index', [
+            'detail_sales_id' => $this->sales1->id, 'detail_tab' => 'ringkasan', 'monitor_date' => '2026-08-10',
+        ]))
+            ->assertOk()
+            ->assertViewIs('crm.sales-pocketbook.supervisor-monitoring')
+            ->assertSee('<!DOCTYPE', false)
+            ->assertSee('Buku Saku Sales, hanya lihat')
+            ->assertSee('id="sales-detail"', false);
+    }
+
+    public function test_wp2261_panel_header_outside_team_is_not_found(): void
+    {
+        $this->actingAs($this->supervisor)->get(route('sales-pocketbook.index', [
+            'detail_sales_id' => $this->outsideSales->id, 'detail_tab' => 'ringkasan', 'monitor_date' => '2026-08-10',
+        ]), ['X-Spv-Panel' => '1'])
+            ->assertNotFound();
+    }
+
     private function timedAgenda(User $sales, string $title, string $date, string $start, string $end, int $duration, string $status = 'planned', ?string $result = null): ContentItem
     {
         return ContentItem::create([

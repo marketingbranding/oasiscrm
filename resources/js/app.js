@@ -25,6 +25,7 @@ import registerSalesPocketbookTour from './sales-pocketbook-tour';
 import registerPwa from './pwa';
 import registerDanaTalangan from './dana-talangan';
 import registerHorizontalTabs from './horizontal-tabs';
+import registerSupervisorSalesPanel from './supervisor-sales-panel';
 import registerAdminUserCreation from './admin-user-creation';
 import registerConsumerWorkspace from './consumer-workspace';
 import organizationWorkspace from './organization-workspace';
@@ -58,6 +59,7 @@ registerPwa(Alpine);
 registerDanaTalangan(Alpine);
 registerHorizontalTabs();
 registerAdminUserCreation(Alpine);
+registerSupervisorSalesPanel();
 registerConsumerWorkspace(Alpine);
 Alpine.data('organizationWorkspace', organizationWorkspace);
 

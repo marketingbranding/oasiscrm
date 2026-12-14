@@ -141,7 +141,7 @@
                                     @foreach($groupBox['rows'] as $row)
                                         @php($groupForRow = $rowsAll->firstWhere('id', $row['id'])[1] ?? null)
                                         @php($rowUrl = route('sales-pocketbook.index', $query(['detail_sales_id' => $row['id'], 'detail_tab' => 'ringkasan', 'view' => 'harian'])))
-                                        <li class="spv-day-row {{ (int) ($detailSalesId ?? 0) === (int) $row['id'] ? 'is-selected' : '' }}">
+                                        <li class="spv-day-row {{ (int) ($detailSalesId ?? 0) === (int) $row['id'] ? 'is-selected' : '' }}" data-spv-sales-id="{{ $row['id'] }}" data-spv-sales-name="{{ $row['name'] }}">
                                             <a class="spv-day-row-main" href="{{ $rowUrl }}">
                                                 <span class="spv-day-row-name"><strong>{{ $row['name'] }}</strong><small>{{ \Illuminate\Support\Str::after($groupForRow['title'] ?? '', 'Tim ') }}</small></span>
                                                 <span class="spv-ruler">
@@ -224,7 +224,7 @@
                 </thead>
                 <tbody>
                     @forelse($perfRows as $perfRow)
-                        <tr class="{{ (int) ($detailSalesId ?? 0) === (int) $perfRow['id'] ? 'is-selected' : '' }}">
+                        <tr class="{{ (int) ($detailSalesId ?? 0) === (int) $perfRow['id'] ? 'is-selected' : '' }}" data-spv-sales-id="{{ $perfRow['id'] }}" data-spv-sales-name="{{ $perfRow['name'] }}">
                             <td><a href="{{ route('sales-pocketbook.index', $query(['detail_sales_id' => $perfRow['id'], 'detail_tab' => 'lead', 'view' => 'kinerja'])) }}">{{ $perfRow['name'] }}</a><small>{{ implode('; ', $perfRow['coordinator_names'] ?: ['-']) }}</small></td>
                             <td><span class="spv-perf-days">@foreach($perfRow['days'] as $perfDay)<span class="spv-perf-day is-{{ $perfDay['state'] }}" title="{{ $perfDay['date'] }}{{ $perfDay['submitted'] ? ': '.$fmtHours((int) $perfDay['minutes']).' jam' : '' }}"></span>@endforeach</span><small>{{ $perfRow['submitted_days'] }}/{{ $perfRow['workdays'] }} hari</small></td>
                             <td>{{ $fmtHours((int) $perfRow['total_minutes']) }} jam</td>
@@ -256,7 +256,7 @@
 
         <div class="spv-perf-cards">
             @forelse($perfRows as $perfRow)
-                <a class="spv-perf-card" href="{{ route('sales-pocketbook.index', $query(['detail_sales_id' => $perfRow['id'], 'detail_tab' => 'lead', 'view' => 'kinerja'])) }}">
+                <a class="spv-perf-card" data-spv-sales-id="{{ $perfRow['id'] }}" data-spv-sales-name="{{ $perfRow['name'] }}" href="{{ route('sales-pocketbook.index', $query(['detail_sales_id' => $perfRow['id'], 'detail_tab' => 'lead', 'view' => 'kinerja'])) }}">
                     <span class="spv-perf-card-top"><strong>{{ $perfRow['name'] }}</strong><small>{{ $perfRow['submitted_days'] }}/{{ $perfRow['workdays'] }} hari</small></span>
                     <span class="spv-perf-days">@foreach($perfRow['days'] as $perfDay)<span class="spv-perf-day is-{{ $perfDay['state'] }}"></span>@endforeach</span>
                     <span class="spv-perf-stage-boxes">
@@ -274,136 +274,7 @@
         </div>
     @endif
 
-    @if($detailSalesId && $selectedSalesRow)
-        @php($selectedCoordinatorNames = implode('; ', $salesRowById->get((int) $detailSalesId)?->coordinator_names ?? []))
-        @php($selectedStatus = $selectedSalesRow['status'])
-        @php($selectedDays = collect($selectedSalesWeek)->values())
-        @php($workWeekDays = $selectedDays->filter(fn ($day) => $day['requires_target'])->values())
-        @php($lastFiveWorkDays = $workWeekDays->take(-5)->values())
-        @php($submittedLastFive = $lastFiveWorkDays->where('submitted', true)->count())
-        @php($todayWeekMinutes = (int) ($selectedDays->last()['minutes'] ?? 0))
-        @php($movementWeek = $selectedSalesWeekMovement ?? [])
-        @php($detailPeriodLabel = $viewMode === 'kinerja' ? (['week' => 'Minggu ini', 'last_week' => 'Minggu lalu', 'month' => 'Bulan ini', 'custom' => 'Rentang'][$filters['period'] ?? 'week'] ?? 'Rentang').' ('.$periodRangeLabel.')' : 'Minggu ini')
-        <div class="spv-detail-backdrop" @click="window.location = @js($detailCloseUrl)" @keydown.escape.window="window.location = @js($detailCloseUrl)" aria-hidden="true"></div>
-        <aside id="sales-detail" class="spv-sales-detail">
-            <div class="spv-detail-topbar">
-                <a class="spv-detail-back" href="{{ $detailCloseUrl }}">‹ Monitoring tim</a>
-                <a class="spv-detail-close" href="{{ $detailCloseUrl }}" aria-label="Tutup detail sales">✕</a>
-            </div>
-            <p class="spv-detail-coordinator">{{ $selectedCoordinatorNames ?: '-' }} · {{ $selectedSalesUser->branch?->name ?? $salesRowById->get((int) $detailSalesId)?->branch_name ?? '-' }}</p>
-            <h2>{{ $selectedSalesRow['name'] }}</h2>
-            @if($selectedPhone)
-                <a class="spv-detail-wa" href="https://wa.me/{{ $selectedWaPhone }}">Chat lewat WhatsApp</a>
-            @endif
-
-            <div class="spv-detail-summary-box">
-                Kirim rencana {{ $submittedLastFive }} dari {{ $lastFiveWorkDays->count() }} hari kerja terakhir. Hari ini {{ $fmtHours($todayWeekMinutes) }} jam. {{ $detailPeriodLabel }} {{ $movementWeek['tatap_muka'] ?? 0 }} lead naik ke Tatap muka, {{ $movementWeek['utj'] ?? 0 }} UTJ.
-            </div>
-
-            <nav class="spv-detail-tabs" aria-label="Tab detail sales">
-                <a href="{{ route('sales-pocketbook.index', $query(['detail_tab' => 'ringkasan'])) }}" class="{{ ($detailTab ?? 'ringkasan') === 'ringkasan' ? 'is-active' : '' }}">Ringkasan</a>
-                <a href="{{ route('sales-pocketbook.index', $query(['detail_tab' => 'lead'])) }}" class="{{ ($detailTab ?? 'ringkasan') === 'lead' ? 'is-active' : '' }}">Lead ({{ $detailLeadTotal }})</a>
-            </nav>
-
-            @if(($detailTab ?? 'ringkasan') === 'lead')
-                <form method="GET" class="spv-detail-lead-search">
-                    @foreach(['view' => $viewMode, 'period' => $filters['period'] ?? null, 'date_from' => $filters['date_from'] ?? null, 'date_to' => $filters['date_to'] ?? null, 'coordinator_id' => $filters['coordinator_id'] ?? null, 'sales_id' => $filters['sales_id'] ?? null, 'detail_sales_id' => $detailSalesId, 'detail_tab' => 'lead', 'lead_stage' => $leadStageFilter ?? 'semua', 'monitor_date' => $monitorDate->toDateString()] as $hiddenName => $hiddenValue)
-                        @if(filled($hiddenValue))<input type="hidden" name="{{ $hiddenName }}" value="{{ $hiddenValue }}">@endif
-                    @endforeach
-                    <label><span class="sr-only">Cari nama atau nomor HP lead</span><input type="search" name="lead_q" value="{{ $leadQ ?? '' }}" placeholder="Cari nama / HP" maxlength="100"></label>
-                    <button type="submit">Cari</button>
-                </form>
-                <div class="spv-detail-lead-chips">
-                    @foreach(['semua' => 'Semua '.$detailLeadTotal, 'tanpa_kabar' => 'Tanpa kabar '.($selectedSalesStaleCount ?? 0), 'lead_baru' => 'Baru '.($selectedSalesStageCounts['lead_baru'] ?? 0), 'dihubungi' => 'Dihubungi '.($selectedSalesStageCounts['dihubungi'] ?? 0), 'tatap_muka' => 'Tatap muka '.($selectedSalesStageCounts['tatap_muka'] ?? 0), 'survey' => 'Survey '.($selectedSalesStageCounts['survey'] ?? 0), 'utj' => 'UTJ '.($selectedSalesStageCounts['utj'] ?? 0)] as $chipKey => $chipLabel)
-                        <a href="{{ route('sales-pocketbook.index', $query(['lead_stage' => $chipKey === 'semua' ? null : $chipKey, 'lead_page' => null])) }}" class="{{ ($leadStageFilter ?? 'semua') === $chipKey ? 'is-active' : '' }}">{{ $chipLabel }}</a>
-                    @endforeach
-                </div>
-                <ol class="spv-detail-leads">
-                    @forelse($detailLeads ?? [] as $detailLead)
-                        @php($detailLeadStage = $detailLead->resolveStageV3())
-                        @php($detailLeadIsStale = $detailLead->needs_attention && in_array($detailLeadStage, ['tatap_muka', 'survey'], true))
-                        @php($detailLeadLast = $detailLead->lastActivityAt())
-                        @php($detailLeadToday = $detailLeadLast !== null && $detailLeadLast->toDateString() === $todayJakarta->toDateString())
-                        @php($detailLeadDays = $detailLeadLast !== null ? (int) \Carbon\CarbonImmutable::parse($detailLeadLast->toDateString(), config('app.timezone'))->diffInDays($todayJakarta, false) : null)
-                        <li>
-                            <a href="{{ route('sales-leads.show', $detailLead) }}"><strong>{{ $detailLead->customer_name }} ›</strong></a>
-                            <small>{{ $detailLead->project?->project_name ?: '-' }} · masuk {{ $detailLead->lead_date->format('d/m/Y') }}</small>
-                            @if($detailLeadIsStale)
-                                <span class="is-stale">Terakhir ada kabar {{ $detailLeadDays ?? 0 }} hari lalu</span>
-                            @elseif($detailLeadToday)
-                                <span class="is-contacted">Dihubungi hari ini</span>
-                            @elseif($detailLeadStage === 'lead_baru' && blank($detailLead->contacted_at))
-                                <span>Belum dihubungi</span>
-                            @elseif($detailLeadDays !== null)
-                                <span>Terakhir ada kabar {{ $detailLeadDays }} hari lalu</span>
-                            @else
-                                <span>Belum dihubungi</span>
-                            @endif
-                            <em class="spv-lead-stage-badge is-{{ $detailLeadStage }}">{{ \App\Models\SalesLead::STAGE_V3_LABELS[$detailLeadStage] ?? $detailLeadStage }}</em>
-                        </li>
-                    @empty
-                        <li>Tidak ada lead pada filter ini.</li>
-                    @endforelse
-                </ol>
-                @if($detailLeads && $detailLeads->hasMorePages())
-                    <a class="spv-detail-leads-more" href="{{ route('sales-pocketbook.index', $query(['lead_page' => $detailLeads->currentPage() + 1])) }}">Muat 20 lead berikutnya</a>
-                @endif
-                <p class="spv-detail-lead-note">Hanya lihat. Perubahan lead tetap dilakukan sales.</p>
-            @else
-                <h3>Jam kegiatan 7 hari terakhir</h3>
-                <div class="spv-detail-week-bars">
-                    @foreach($selectedDays as $weekDay)
-                        @php($weekPercent = $weekDay['target_minutes'] > 0 ? min(100, ((int) $weekDay['minutes'] / (int) $weekDay['target_minutes']) * 100) : 0)
-                        <div class="spv-detail-week-bar-row">
-                            <small>{{ $weekDay['label'] }}</small>
-                            <span class="spv-detail-week-bar-track"><span style="width:{{ $weekPercent }}%"></span><i></i></span>
-                            @if(! $weekDay['requires_target'])
-                                <em class="is-free">libur</em>
-                            @elseif(! $weekDay['submitted'])
-                                <em class="is-none">tidak kirim</em>
-                            @else
-                                <em>{{ $fmtHours((int) $weekDay['minutes']) }} jam</em>
-                            @endif
-                        </div>
-                    @endforeach
-                </div>
-
-                <h3>Kegiatan hari ini</h3>
-                @php($detailAgendas = collect($agendas instanceof \Illuminate\Pagination\LengthAwarePaginator ? $agendas->getCollection() : ($agendas ?? []))->filter(function ($item) use ($monitorDate) { $itemDate = data_get($item, 'scheduled_date'); return ! is_array($item) && $itemDate !== null && \Illuminate\Support\Carbon::parse($itemDate)->toDateString() === $monitorDate->toDateString(); })->values())
-                @if($detailAgendas->isEmpty())
-                    <p>Belum ada rencana hari ini.</p>
-                @else
-                    <ol class="spv-detail-agendas">
-                        @foreach($detailAgendas as $detailAgenda)
-                            @php($detailRunning = $detailAgenda->status !== 'done' && $detailAgenda->start_time && $detailAgenda->end_time && now(config('app.timezone'))->betweenIncluded(\Carbon\CarbonImmutable::parse($monitorDate->toDateString().' '.substr((string) $detailAgenda->start_time, 0, 5), config('app.timezone')), \Carbon\CarbonImmutable::parse($monitorDate->toDateString().' '.substr((string) $detailAgenda->end_time, 0, 5), config('app.timezone'))))
-                            <li>
-                                <small>{{ $detailAgenda->start_time && $detailAgenda->end_time ? str_replace(':', '.', substr((string) $detailAgenda->start_time, 0, 5)).'–'.str_replace(':', '.', substr((string) $detailAgenda->end_time, 0, 5)) : 'Fleksibel' }}</small>
-                                <strong>{{ $detailAgenda->title }}</strong>
-                                <span>{{ filled($detailAgenda->activity_result) ? $detailAgenda->activity_result : 'Belum ada hasil' }}</span>
-                                @foreach($detailAgenda->evidence ?? [] as $evidence)
-                                    @if($evidence->purged_at)<span>Bukti foto telah dipindahkan ke arsip.</span>@else<a href="{{ route('sales-agendas.evidence.show', [$detailAgenda, $evidence]) }}">{{ $evidence->original_name }}</a>@endif
-                                @endforeach
-                                <em class="spv-detail-agenda-status">{{ $detailAgenda->status === 'done' ? 'Selesai' : ($detailRunning ? 'Berjalan' : 'Menunggu') }}</em>
-                            </li>
-                        @endforeach
-                    </ol>
-                @endif
-
-                <h3>Posisi lead saat ini</h3>
-                <div class="spv-detail-stage-bars">
-                    @foreach(['lead_baru' => 'Baru', 'dihubungi' => 'Dihubungi', 'tatap_muka' => 'Tatap muka', 'survey' => 'Survey', 'utj' => 'UTJ'] as $stageKey => $stageCaption)
-                        @php($stageCount = $selectedSalesStageCounts[$stageKey] ?? 0)
-                        @php($stagePercent = $detailLeadTotal > 0 ? ($stageCount / $detailLeadTotal) * 100 : 0)
-                        <div class="spv-detail-stage-bar-row"><small>{{ $stageCaption }}</small><span class="spv-detail-stage-bar-track"><span style="width:{{ $stagePercent }}%"></span></span><strong>{{ $stageCount }}</strong></div>
-                    @endforeach
-                </div>
-                @if(($selectedSalesStaleCount ?? 0) > 0)<p class="spv-detail-stale">{{ $selectedSalesStaleCount }} lead Tatap muka/Survey tertunda.</p>@endif
-                <div class="spv-detail-links">
-                    <a href="{{ route('sales-pocketbook.index', $query(['detail_tab' => 'lead'])) }}">Lihat semua lead sales ini</a>
-                </div>
-            @endif
-        </aside>
-    @endif
+    <div id="spv-detail-root">@include('crm.sales-pocketbook.partials.supervisor-sales-panel')</div>
 
     <div class="spv-filter-sheet-backdrop" x-show="filterSheetOpen" x-cloak @click.self="filterSheetOpen = false" @keydown.escape.window="filterSheetOpen = false">
         <form method="GET" class="spv-filter-sheet" action="{{ route('sales-pocketbook.index') }}">

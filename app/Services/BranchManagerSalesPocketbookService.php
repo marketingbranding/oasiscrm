@@ -149,6 +149,13 @@ class BranchManagerSalesPocketbookService
                 ->unique()
                 ->sort()
                 ->values();
+            $coordinatorCounts = [];
+            foreach ($projectSalesIds as $salesId) {
+                foreach (array_unique(array_filter($coordinatorNames[$salesId] ?? [], fn (?string $name): bool => filled($name) && ! in_array($name, $directLabels, true))) as $coordinatorName) {
+                    $coordinatorCounts[$coordinatorName] = ($coordinatorCounts[$coordinatorName] ?? 0) + 1;
+                }
+            }
+            ksort($coordinatorCounts);
             $directSalesCount = $projectSales->filter(
                 fn (User $user): bool => array_intersect($directLabels, $coordinatorNames[$user->id] ?? []) !== []
             )->count();
@@ -167,6 +174,10 @@ class BranchManagerSalesPocketbookService
                 'name' => $project->project_name,
                 'sales_count' => $projectSales->count(),
                 'coordinators' => $projectCoordinators->all(),
+                'coordinator_rows' => collect($coordinatorCounts)
+                    ->map(fn (int $count, string $name): array => ['name' => $name, 'sales_count' => $count])
+                    ->values()
+                    ->all(),
                 'direct_sales_count' => $directSalesCount,
                 'lead_count' => $projectLeadCount,
                 'target' => $projectTarget,
@@ -312,7 +323,7 @@ class BranchManagerSalesPocketbookService
         }
 
         $today = CarbonImmutable::today(config('app.timezone'));
-        $supervisorBoxes = $this->supervisorBoxes($team, $salesIds, $coordinatorNames, $directLabel);
+        $supervisorBoxes = $this->supervisorBoxes($team, $salesIds, $coordinatorNames, $directLabel, $salesProjects);
         $branchPace = $this->pace($branchLeadCount, $branchTarget, $today);
 
         return [
@@ -384,12 +395,18 @@ class BranchManagerSalesPocketbookService
      * @param  array<string, mixed>  $team
      * @param  array<int, int>  $salesIds
      * @param  array<int, array<int, string>>  $coordinatorNames
-     * @return array<int, array{name: string, sales_count: int, coordinator_count: int, direct: bool}>
+     * @param  Collection<int, int|null>  $salesProjects
+     * @return array<int, array{name: string, sales_count: int, coordinator_count: int, project_count: int, direct: bool}>
      */
-    private function supervisorBoxes(array $team, array $salesIds, array $coordinatorNames, string $directLabel): array
+    private function supervisorBoxes(array $team, array $salesIds, array $coordinatorNames, string $directLabel, Collection $salesProjects): array
     {
         $boxes = [];
         $covered = [];
+        $projectCount = fn (Collection $ids): int => $ids
+            ->map(fn (int $id): ?int => $salesProjects[$id] ?? null)
+            ->filter()
+            ->unique()
+            ->count();
         foreach ($team['supervisors'] as $supervisor) {
             $coordinatorIds = $team['coordinator_ids_by_supervisor'][$supervisor->id] ?? collect();
             $coordinatorSales = collect($coordinatorIds)->flatMap(
@@ -404,6 +421,7 @@ class BranchManagerSalesPocketbookService
                 'name' => $supervisor->name,
                 'sales_count' => $coordinatorSales->merge($directSales)->unique()->count(),
                 'coordinator_count' => collect($coordinatorIds)->count(),
+                'project_count' => $projectCount($coordinatorSales->merge($directSales)->unique()),
                 'direct' => false,
             ];
         }
@@ -413,6 +431,7 @@ class BranchManagerSalesPocketbookService
                 'name' => 'Langsung ke BM',
                 'sales_count' => count($uncovered),
                 'coordinator_count' => 0,
+                'project_count' => $projectCount(collect($uncovered)),
                 'direct' => true,
             ];
         }

@@ -403,6 +403,24 @@ class BranchManagerPocketbookWp228Test extends TestCase
             ->assertDontSee('Target bulan ini diatur pusat');
     }
 
+    public function test_wp2283_summary_matches_bm_desktop_board_structure(): void
+    {
+        $response = $this->actingAs($this->branchManager)
+            ->get(route('sales-pocketbook.index'))
+            ->assertOk();
+        $summary = $response->viewData('summary');
+
+        $solo = collect($summary['projects'])->firstWhere('id', $this->project->id);
+        $this->assertSame([['name' => 'Koordinator Solo', 'sales_count' => 1]], $solo['coordinator_rows']);
+
+        $spv = collect($summary['supervisors'])->firstWhere('name', 'SPV Solo');
+        $this->assertSame(2, $spv['project_count']);
+
+        $response->assertSee('bm-project-segments', false)
+            ->assertSee('Lihat monitoring SPV')
+            ->assertSee('Garis merah: hari ke-');
+    }
+
     public function test_wp2282_inactive_sales_are_hidden_from_branch_manager(): void
     {
         $invited = $this->salesUser('Sales Diundang', $this->coordinator, $this->secondProject);

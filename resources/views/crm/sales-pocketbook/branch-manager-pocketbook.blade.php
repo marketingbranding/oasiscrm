@@ -43,22 +43,16 @@
                     <a href="{{ $url(['project_id' => $project->id]) }}" class="bm-project-chip {{ $selectedProjectId === (int) $project->id ? 'is-active' : '' }}">{{ $project->project_name }}</a>
                 @endforeach
             </div>
-            <form method="GET" class="spv-mon-coordinator-form bm-project-form" action="{{ route('sales-pocketbook.index') }}">
-                @foreach(['tab' => $tab, 'period' => request('period'), 'date_from' => request('date_from'), 'date_to' => request('date_to'), 'monitor_date' => request('monitor_date'), 'detail_sales_id' => $detailSalesId] as $hiddenName => $hiddenValue)
-                    @if(filled($hiddenValue))<input type="hidden" name="{{ $hiddenName }}" value="{{ $hiddenValue }}">@endif
+            <div class="bm-project-segments" role="group" aria-label="Saring proyek">
+                <span class="bm-segments-label">Proyek</span>
+                <a href="{{ $url(['project_id' => null]) }}" class="bm-segment {{ $selectedProjectId === null ? 'is-active' : '' }}">Semua</a>
+                @foreach($projects as $project)
+                    <a href="{{ $url(['project_id' => $project->id]) }}" class="bm-segment {{ $selectedProjectId === (int) $project->id ? 'is-active' : '' }}">{{ $project->project_name }}</a>
                 @endforeach
-                <label><span class="sr-only">Proyek</span>
-                    <select name="project_id" aria-label="Proyek" onchange="this.form.submit()">
-                        <option value="">Semua proyek</option>
-                        @foreach($projects as $project)
-                            <option value="{{ $project->id }}" @selected($selectedProjectId === (int) $project->id)>{{ $project->project_name }}</option>
-                        @endforeach
-                    </select>
-                </label>
-            </form>
-            @if($canExport && $tab === 'report')
-                <div class="spv-download-menu" x-data="{ downloadOpen: false }">
-                    <button type="button" class="spv-mon-export-btn" @click="downloadOpen = !downloadOpen" :aria-expanded="downloadOpen" aria-haspopup="menu">Unduh</button>
+            </div>
+            @if($canExport)
+                <div class="bm-export is-tab-{{ $tab }} spv-download-menu" x-data="{ downloadOpen: false }">
+                    <button type="button" class="bm-export-btn" @click="downloadOpen = !downloadOpen" :aria-expanded="downloadOpen" aria-haspopup="menu">Unduh</button>
                     <div class="spv-download-menu-panel" x-show="downloadOpen" x-cloak @click.outside="downloadOpen = false" @keydown.escape.window="downloadOpen = false" role="menu">
                         <a href="{{ route('sales-pocketbook.supervisor-monitoring.agenda-export', $url(['tab' => null])) }}" role="menuitem">Unduh aktivitas</a>
                         <a href="{{ route('sales-pocketbook.supervisor-monitoring.lead-export', $url(['tab' => null])) }}" role="menuitem">Unduh lead</a>
@@ -68,19 +62,21 @@
         </x-slot:actions>
     </x-crm.page-header>
 
-    <div class="spv-tabs-row">
-        <nav class="spv-main-tabs crm-horizontal-tabs" data-horizontal-tabs aria-label="Tab Buku Saku Cabang">
+    <div class="bm-tabs-row">
+        <nav class="bm-tabs" data-horizontal-tabs aria-label="Tab Buku Saku Cabang">
             <a href="{{ $tabUrl('summary') }}" class="{{ $tab === 'summary' ? 'is-active' : '' }}">Ringkasan cabang</a>
             <a href="{{ $tabUrl('today') }}" class="{{ $tab === 'today' ? 'is-active' : '' }}">Hari ini</a>
             <a href="{{ $tabUrl('report') }}" class="{{ $tab === 'report' ? 'is-active' : '' }}">Kinerja periode</a>
         </nav>
-        <p class="spv-tabs-sentence">{{ $tab === 'summary' ? 'Peta cabang, proyek, dan yang perlu keputusan hari ini.' : ($tab === 'today' ? $dayBoard['summary'] : 'Seberapa disiplin rencana terkirim dan lead bergerak selama periode terpilih.') }}</p>
+        <p class="bm-tabs-hint">{{ $tab === 'summary' ? 'Proyek mana yang tertinggal dan apa yang perlu diputuskan.' : ($tab === 'today' ? $dayBoard['summary'] : 'Hasil tiap proyek dan sales dalam satu periode.') }}</p>
     </div>
 
     @if($tab === 'summary')
         @php
             $branch = $summary['branch'];
             $monthLabel = $branch['month_name'] ?? \Carbon\CarbonImmutable::today(config('app.timezone'))->locale('id')->translatedFormat('F Y');
+            $monthYear = \Carbon\CarbonImmutable::today(config('app.timezone'))->locale('id')->translatedFormat('F Y');
+            $paceExpected = (int) round($branch['day_index'] / $branch['days_in_month'] * 100);
             $decisions = collect($summary['decisions']);
             $funnelMax = max(1, collect($summary['funnel'])->max('total'));
             $funnelLeadMax = max(1, (int) collect(collect($summary['funnel'])->firstWhere('key', 'lead_baru')['rows'] ?? [])->max('count'));
@@ -88,53 +84,61 @@
         @endphp
         <div class="bm-summary space-y-4">
         <section class="bm-map" aria-label="Peta cabang">
-            <article class="bm-branch-box">
-                <p class="bm-branch-eyebrow">Cabang</p>
-                <h2>{{ $branch['name'] ?? 'Cabang belum ditentukan' }}</h2>
-                <p class="bm-branch-lead"><strong>{{ $branch['lead_count'] }}</strong> lead {{ $branch['month_name'] ?? '' }}
-                    <span>{{ $branch['target'] > 0 ? 'dari target '.$branch['target'] : 'target belum ditetapkan' }}</span></p>
-                <div class="bm-progress"><span class="is-{{ $branch['pace']['tone'] }}" style="width: {{ $branch['pace']['percent'] }}%"></span><i style="left: {{ min(100, $branch['day_index'] / $branch['days_in_month'] * 100) }}%"></i></div>
-                <p class="bm-progress-caption">{{ $branch['pace']['label'] }} · hari ke-{{ $branch['day_index'] }} dari {{ $branch['days_in_month'] }}</p>
+            <article class="bm-branch">
+                <p class="bm-branch-eyebrow">Cabang · {{ $monthYear }}</p>
+                <h2 class="bm-branch-name">{{ $branch['name'] ?? 'Cabang belum ditentukan' }}</h2>
+                <p class="bm-branch-count">{{ $branch['lead_count'] }} <span>lead</span></p>
+                <p class="bm-branch-target">{{ $branch['target'] > 0 ? 'dari target '.$branch['target'] : 'Target belum ditetapkan' }}</p>
+                <div class="bm-bar">
+                    <span class="bm-bar-fill" style="width: {{ $branch['pace']['percent'] }}%"></span>
+                    <i class="bm-bar-marker" style="left: {{ min(100, $branch['day_index'] / $branch['days_in_month'] * 100) }}%"></i>
+                </div>
+                <p class="bm-branch-marker-note">Garis merah: hari ke-{{ $branch['day_index'] }} dari {{ $branch['days_in_month'] }} ({{ $paceExpected }}%)</p>
+                <div class="bm-branch-facts">
+                    <span><b>{{ $branch['utj_count'] }}</b><small>UTJ bulan ini</small></span>
+                    <span><b>{{ $branch['plans_submitted'] }}/{{ $branch['plans_total'] }}</b><small>rencana terkirim hari ini</small></span>
+                </div>
             </article>
             <div class="bm-map-link" aria-hidden="true"></div>
             <div class="bm-spv-column" aria-label="Tim per SPV">
-                @foreach($summary['supervisors'] as $index => $box)
+                @foreach($summary['supervisors'] as $box)
                     <article class="bm-supervisor-box {{ $box['direct'] ? 'is-direct' : '' }}">
-                        <p class="bm-supervisor-eyebrow">{{ $box['direct'] ? 'Laporan langsung' : 'SPV' }}</p>
-                        <h3>{{ $box['name'] }}</h3>
-                        <p>{{ $box['sales_count'] }} sales{{ ! $box['direct'] && $box['coordinator_count'] > 0 ? ' · '.$box['coordinator_count'].' koordinator' : '' }}</p>
+                        <span class="bm-supervisor-eyebrow">{{ $box['direct'] ? 'Laporan langsung' : 'Supervisor' }}</span>
+                        <span class="bm-supervisor-name">{{ $box['name'] }}</span>
+                        <span class="bm-supervisor-meta">{{ $box['project_count'] }} proyek · {{ $box['sales_count'] }} sales</span>
+                        <a class="bm-supervisor-link" href="{{ $url(['tab' => 'today', 'project_id' => null]) }}">Lihat monitoring SPV</a>
                     </article>
                 @endforeach
             </div>
-            <div class="bm-map-link" aria-hidden="true"></div>
+            <div class="bm-map-link is-vertical" aria-hidden="true"></div>
             <div class="bm-project-column">
                 @forelse($summary['projects'] as $project)
-                    <a class="bm-project-card" href="{{ $url(['tab' => 'summary', 'project_id' => $project['id']]) }}">
+                    <a class="bm-project-card {{ $selectedProjectId === $project['id'] ? 'is-selected' : '' }}" href="{{ $url(['tab' => 'summary', 'project_id' => $project['id']]) }}">
                         <div class="bm-project-main">
                             <h3>{{ $project['name'] }}</h3>
-                            <p class="bm-project-chips">
-                                @if($project['coordinators'] !== [])
-                                    <span class="bm-chip">Koordinator {{ implode(' & ', $project['coordinators']) }} · {{ $project['sales_count'] }} sales</span>
-                                @else
+                            <div class="bm-project-chips">
+                                @forelse($project['coordinator_rows'] as $row)
+                                    <span class="bm-chip">Koordinator {{ $row['name'] }} · {{ $row['sales_count'] }} sales</span>
+                                @empty
                                     <span class="bm-chip is-red">Koordinator belum ada · {{ $project['sales_count'] }} sales langsung ke SPV/BM</span>
-                                @endif
-                            </p>
+                                @endforelse
+                            </div>
                         </div>
                         <div class="bm-project-lead-block">
-                            <p class="bm-project-lead">Lead {{ $branch['month_name'] ?? '' }}: <strong>{{ $project['lead_count'] }}</strong>
-                                <span>{{ $project['target'] > 0 ? 'dari target '.$project['target'] : 'target belum ditetapkan' }}</span></p>
-                            <div class="bm-progress"><span class="is-{{ $project['pace']['tone'] }}" style="width: {{ $project['pace']['percent'] }}%"></span><i style="left: {{ min(100, $branch['day_index'] / $branch['days_in_month'] * 100) }}%"></i></div>
-                            @if($project['target'] > 0)
-                                <p class="bm-progress-caption">{{ $project['pace']['label'] }}</p>
-                            @endif
+                            <p class="bm-project-lead">Lead {{ $branch['month_name'] ?? '' }}: <strong>{{ $project['lead_count'] }}</strong> {{ $project['target'] > 0 ? 'dari target '.$project['target'] : '· target belum ditetapkan' }}</p>
+                            <div class="bm-bar {{ $project['pace']['tone'] === 'green' ? 'is-onpace' : '' }}">
+                                <span class="bm-bar-fill" style="width: {{ $project['pace']['percent'] }}%"></span>
+                                <i class="bm-bar-marker" style="left: {{ min(100, $branch['day_index'] / $branch['days_in_month'] * 100) }}%"></i>
+                            </div>
+                            <p class="bm-project-pace is-{{ $project['pace']['tone'] }}">{{ $project['target'] > 0 ? ($project['pace']['tone'] === 'green' ? $project['pace']['percent'].'%, sesuai laju bulan ini' : $project['pace']['percent'].'%, di bawah laju ('.$paceExpected.'%)') : 'Tanpa target, laju tidak bisa dinilai' }}</p>
                         </div>
-                        <div class="bm-project-metric">
+                        <div class="bm-project-metric {{ $project['plans_submitted'] === $project['plans_total'] ? 'is-done' : '' }}">
                             <strong>{{ $project['plans_submitted'] }}/{{ $project['plans_total'] }}</strong>
                             <small>rencana terkirim hari ini</small>
                         </div>
                         <div class="bm-project-metric is-alert">
                             <strong>{{ $project['stale_count'] }}</strong>
-                            <small>Tatap muka/Survey tanpa kabar</small>
+                            <small>lead Tatap muka/Survey tanpa kabar</small>
                         </div>
                     </a>
                 @empty
@@ -160,10 +164,12 @@
                     <ul>
                         @foreach($decisions as $decision)
                             <li class="is-{{ $decision['tone'] }}">
-                                <div>
-                                    <strong>{{ $decision['title'] }}</strong>
-                                    @if(filled($decision['tag'] ?? null))<em class="bm-decision-tag">{{ $decision['tag'] }}</em>@endif
-                                    @if(filled($decision['detail'] ?? null))<span>{{ $decision['detail'] }}</span>@endif
+                                <span class="bm-decision-strip" aria-hidden="true"></span>
+                                <div class="bm-decision-body">
+                                    <span class="bm-decision-title">{{ $decision['title'] }}
+                                        @if(filled($decision['tag'] ?? null))<em class="bm-decision-tag">{{ $decision['tag'] }}</em>@endif
+                                    </span>
+                                    @if(filled($decision['detail'] ?? null))<span class="bm-decision-detail">{{ $decision['detail'] }}</span>@endif
                                 </div>
                                 <a href="{{ $decision['url'] }}">{{ $decision['label'] }}</a>
                             </li>

@@ -8,9 +8,11 @@ const appStyles = readFileSync(new URL('../../resources/css/app.css', import.met
 test('wp225 supervisor monitoring view has no Times and carries the new sections', () => {
     assert.doesNotMatch(view, /Times_New_Roman/);
     assert.match(view, /Monitoring tim/);
-    assert.match(view, /Lead perlu tindak lanjut/);
+    assert.match(view, /Yang perlu ditindaklanjuti/);
+    assert.match(view, /Kinerja periode/);
+    assert.doesNotMatch(view, /Belum ke Sheet/);
     assert.match(view, /Semua aman hari ini\./);
-    assert.match(view, /Chat sales lewat WhatsApp/);
+    assert.match(view, /Chat lewat WhatsApp/);
     assert.match(view, /7 hari terakhir/);
     assert.match(view, /tema-tinta-monitoring-tim/);
 });

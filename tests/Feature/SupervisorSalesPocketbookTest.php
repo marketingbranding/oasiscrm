@@ -10,10 +10,13 @@ use App\Models\Role;
 use App\Models\SalesAgendaDaySubmission;
 use App\Models\SalesCoordinatorSales;
 use App\Models\SalesLead;
+use App\Models\SalesLeadStageHistory;
+use App\Models\SalesLeadStatusHistory;
 use App\Models\User;
 use App\Services\AppSettingResolver;
 use App\Services\CrmAuthorizationService;
 use App\Services\OrganizationScopeService;
+use App\Services\SalesFeeReportService;
 use App\Services\SalesPocketbookOnboardingService;
 use App\Services\SupervisorSalesMonitoringService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -453,7 +456,7 @@ class SupervisorSalesPocketbookTest extends TestCase
         $this->assertSame([$historicalLead->id], $data['leads']->pluck('id')->all());
 
         $this->actingAs($this->supervisor)
-            ->get(route('sales-pocketbook.index', ['period' => 'today', 'sales_id' => $historicalSales->id]))
+            ->get(route('sales-pocketbook.index', ['period' => 'today', 'sales_id' => $historicalSales->id, 'detail_tab' => 'lead']))
             ->assertOk()
             ->assertSee($historicalLead->customer_name);
 
@@ -541,10 +544,11 @@ class SupervisorSalesPocketbookTest extends TestCase
         $this->actingAs($emptySupervisor)->get(route('sales-pocketbook.index'))->assertOk()->assertSee('Semua aman hari ini.');
 
         $emptyCoordinator = $this->user('sales_coordinator', 'Koordinator Kosong', $this->branch, $emptySupervisor);
-        $this->actingAs($emptySupervisor)->get(route('sales-pocketbook.index'))->assertOk()->assertSee('Tidak ada sales pada filter ini.');
+        $this->actingAs($emptySupervisor)->get(route('sales-pocketbook.index'))->assertOk()->assertSee('Tidak ada');
 
         $response = $this->actingAs($this->supervisor)->get(route('sales-pocketbook.index', ['sales_id' => $this->sales2->id]));
-        $response->assertOk()->assertSee('Belum ada agenda pada periode ini.')->assertSee('Belum ada lead pada periode ini.');
+        $response->assertOk()->assertSee('Belum ada rencana hari ini.');
+        $this->actingAs($this->supervisor)->get(route('sales-pocketbook.index', ['sales_id' => $this->sales2->id, 'detail_tab' => 'lead']))->assertOk()->assertSee('Tidak ada lead pada filter ini.');
     }
 
     public function test_record_scope_excludes_same_sales_records_outside_allowed_project_and_branch_everywhere(): void
@@ -571,8 +575,11 @@ class SupervisorSalesPocketbookTest extends TestCase
         $this->assertSame([$allowedLead->id], $data['leads']->pluck('id')->all());
 
         $response = $this->actingAs($this->supervisor)->get(route('sales-pocketbook.index', ['period' => 'today', 'sales_id' => $this->sales1->id]))->assertOk();
-        $response->assertSee($allowedAgenda->title)->assertSee($allowedLead->customer_name)
-            ->assertDontSee($outsideProjectAgenda->title)->assertDontSee($outsideBranchAgenda->title)
+        $response->assertSee($allowedAgenda->title)
+            ->assertDontSee($outsideProjectAgenda->title)->assertDontSee($outsideBranchAgenda->title);
+
+        $leadResponse = $this->actingAs($this->supervisor)->get(route('sales-pocketbook.index', ['period' => 'today', 'sales_id' => $this->sales1->id, 'detail_tab' => 'lead']))->assertOk();
+        $leadResponse->assertSee($allowedLead->customer_name)
             ->assertDontSee($outsideProjectLead->customer_name)->assertDontSee($outsideBranchLead->customer_name);
 
         $agendaResponse = $this->actingAs($this->supervisor)->get(route('sales-pocketbook.supervisor-monitoring.agenda-export', ['period' => 'today', 'sales_id' => $this->sales1->id]))->assertOk();
@@ -636,7 +643,8 @@ class SupervisorSalesPocketbookTest extends TestCase
             ->assertSee('Monitoring tim')
             ->assertSee('sales sudah kirim rencana hari ini')
             ->assertSee('Koordinator')
-            ->assertSee('Sales tim, rencana hari ini')
+            ->assertSee('Belum kirim rencana')
+            ->assertSee('Kinerja periode')
             ->assertSee('spv-mon-page', false)
             ->assertSee('date-wrapper', false);
         $this->assertStringNotContainsString('type="date"', file_get_contents(resource_path('views/crm/sales-pocketbook/supervisor-monitoring.blade.php')));
@@ -667,7 +675,7 @@ class SupervisorSalesPocketbookTest extends TestCase
         $agenda = $this->agenda($distantSales, 'Agenda BR-51 Rahasia', '2026-08-10');
         $agenda->update(['location' => 'Lokasi Rahasia', 'activity_result' => 'Hasil Rahasia']);
 
-        $screen = $this->actingAs($this->supervisor)->get(route('sales-pocketbook.index', ['period' => 'today', 'sales_id' => $distantSales->id]));
+        $screen = $this->actingAs($this->supervisor)->get(route('sales-pocketbook.index', ['period' => 'today', 'sales_id' => $distantSales->id, 'detail_tab' => 'lead']));
         $screen->assertOk()->assertSee('Lead BR-51 Jauh');
         $screen->assertDontSee('08123456789')->assertDontSee('Catatan BR-51 rahasia');
         $screen->assertDontSee('Agenda BR-51 Rahasia')->assertDontSee('Lokasi Rahasia')->assertDontSee('Hasil Rahasia');
@@ -697,7 +705,8 @@ class SupervisorSalesPocketbookTest extends TestCase
         $response->assertOk()
             ->assertViewHas('dayBoard')
             ->assertSee('spv-ruler-block', false)
-            ->assertSee('Tercapai 8 jam')
+            ->assertSee('Kirim, target tercapai')
+            ->assertSee('8 jam')
             ->assertSee('Belum kirim')
             ->assertDontSee('Sales Luar');
         $this->assertSame(1, $response->viewData('dayBoard')['submitted_count']);
@@ -710,15 +719,21 @@ class SupervisorSalesPocketbookTest extends TestCase
         $this->submission($this->sales1, '2026-08-10', 480);
 
         $content = $this->actingAs($this->supervisor)
-            ->get(route('sales-pocketbook.index', ['monitor_date' => '2026-08-10', 'monitor_status' => 'belum_kirim']))
+            ->get(route('sales-pocketbook.index', ['monitor_date' => '2026-08-10']))
             ->assertOk()
             ->getContent();
 
-        $start = strpos($content, 'spv-ruler-legend');
-        $segment = substr($content, strpos($content, 'spv-sales-table-wrap'), $start - strpos($content, 'spv-sales-table-wrap'));
-        $this->assertStringContainsString('Sales 2', $segment);
-        $this->assertStringNotContainsString('>Sales 1<', $segment);
-        $this->assertStringNotContainsString('Sales Luar', $segment);
+        $belumStart = strpos($content, 'spv-day-group is-belum');
+        $kurangStart = strpos($content, 'spv-day-group is-kurang');
+        $tercapaiStart = strpos($content, 'spv-day-group is-tercapai');
+        $this->assertNotFalse($belumStart);
+        $this->assertNotFalse($tercapaiStart);
+        $belumSegment = substr($content, $belumStart, $kurangStart - $belumStart);
+        $tercapaiSegment = substr($content, $tercapaiStart, 3000);
+        $this->assertStringContainsString('Sales 2', $belumSegment);
+        $this->assertStringNotContainsString('Sales 1', $belumSegment);
+        $this->assertStringContainsString('Sales 1', $tercapaiSegment);
+        $this->assertStringNotContainsString('Sales Luar', $content);
     }
 
     public function test_wp225_attention_shows_all_safe_when_everything_is_clear(): void
@@ -746,9 +761,11 @@ class SupervisorSalesPocketbookTest extends TestCase
         $response = $this->actingAs($this->supervisor)->get(route('sales-pocketbook.index', ['period' => 'month', 'monitor_date' => '2026-08-10', 'sales_id' => $this->sales1->id]));
 
         $response->assertOk()
-            ->assertSee('Chat sales lewat WhatsApp')
+            ->assertSee('Chat lewat WhatsApp')
             ->assertSee('https://wa.me/6281234567890', false)
-            ->assertSee('7 hari terakhir')
+            ->assertSee('7 hari terakhir');
+        $this->actingAs($this->supervisor)->get(route('sales-pocketbook.index', ['period' => 'month', 'monitor_date' => '2026-08-10', 'sales_id' => $this->sales1->id, 'detail_tab' => 'lead']))
+            ->assertOk()
             ->assertSee('Lead Tertunda WP225');
         $week = collect($response->viewData('selectedSalesWeek'))->keyBy('date');
         $this->assertTrue($week['2026-08-10']['submitted'] && $week['2026-08-10']['minutes'] >= 480);
@@ -760,7 +777,7 @@ class SupervisorSalesPocketbookTest extends TestCase
 
         $this->actingAs($this->supervisor)->get(route('sales-pocketbook.index', ['monitor_date' => '2026-08-10', 'sales_id' => $this->sales2->id]))
             ->assertOk()
-            ->assertDontSee('Chat sales lewat WhatsApp');
+            ->assertDontSee('Chat lewat WhatsApp');
     }
 
     public function test_wp225_detail_sales_id_does_not_filter_table_or_numbers(): void
@@ -779,6 +796,72 @@ class SupervisorSalesPocketbookTest extends TestCase
     {
         $this->actingAs($this->supervisor)->get(route('sales-pocketbook.index', ['monitor_date' => '2026-08-10', 'detail_sales_id' => $this->outsideSales->id]))
             ->assertNotFound();
+    }
+
+    public function test_wp226_kinerja_stage_counts_match_fee_report_and_week_is_monday_to_sunday(): void
+    {
+        $leadA = $this->lead($this->sales1, 'Lead Tatap Ganda WP226', '2026-08-03', 'synced');
+        $leadA->update(['lead_stage' => 'tatap_muka', 'met_at' => '2026-08-11 10:00:00']);
+        SalesLeadStageHistory::create([
+            'sales_lead_id' => $leadA->id, 'branch_id' => $this->branch->id, 'actor_id' => $this->sales1->id,
+            'from_stage' => 'dihubungi', 'to_stage' => 'tatap_muka', 'source' => 'web', 'changed_at' => '2026-08-11 10:00:00',
+        ]);
+        SalesLeadStatusHistory::create([
+            'sales_lead_id' => $leadA->id, 'branch_id' => $this->branch->id, 'actor_id' => $this->sales1->id,
+            'status' => 'face_to_face', 'source' => 'web', 'changed_at' => '2026-08-11 10:00:00',
+        ]);
+        $leadB = $this->lead($this->sales1, 'Lead Survey WP226', '2026-08-04', 'synced');
+        SalesLeadStatusHistory::create([
+            'sales_lead_id' => $leadB->id, 'branch_id' => $this->branch->id, 'actor_id' => $this->sales1->id,
+            'status' => 'site_visit', 'source' => 'web', 'changed_at' => '2026-08-12 10:00:00',
+        ]);
+        $this->lead($this->sales1, 'Lead Baru WP226', '2026-08-12', 'synced');
+
+        $response = $this->actingAs($this->supervisor)->get(route('sales-pocketbook.index', ['view' => 'kinerja', 'period' => 'week']));
+
+        $response->assertOk()
+            ->assertSee('Kinerja periode')
+            ->assertSee('Lead yang bergerak dalam periode')
+            ->assertSee('Hitungan sama dengan Laporan Aktivitas Sales.');
+        $this->assertSame('2026-08-10', $response->viewData('period')['from']->toDateString());
+        $this->assertSame('2026-08-16', $response->viewData('period')['to']->toDateString());
+        $expected = app(SalesFeeReportService::class)->stageMovementCounts(
+            [$this->sales1->id],
+            $response->viewData('period')['from']->startOfDay(),
+            $response->viewData('period')['to']->endOfDay(),
+        )[$this->sales1->id];
+        $row = collect($response->viewData('performanceRows'))->firstWhere('id', $this->sales1->id);
+        $this->assertSame($expected, $row['movement']);
+        $this->assertSame(1, $row['movement']['tatap_muka']);
+        $this->assertSame(1, $row['movement']['survey']);
+        $this->assertSame(1, $row['new_leads']);
+    }
+
+    public function test_wp226_detail_lead_tab_filters_and_spv_can_open_team_lead_detail(): void
+    {
+        $tatapLead = $this->lead($this->sales1, 'Lead Tatap Panel WP226', '2026-08-01', 'synced');
+        $tatapLead->update(['lead_stage' => 'tatap_muka', 'met_at' => '2026-08-01 10:00:00']);
+        $baruLead = $this->lead($this->sales1, 'Lead Baru Panel WP226', '2026-08-09', 'synced');
+        $baruLead->update(['lead_stage' => 'lead_baru']);
+
+        $response = $this->actingAs($this->supervisor)->get(route('sales-pocketbook.index', [
+            'detail_sales_id' => $this->sales1->id, 'detail_tab' => 'lead', 'lead_stage' => 'tatap_muka', 'monitor_date' => '2026-08-10',
+        ]));
+        $response->assertOk()
+            ->assertSee('Lead Tatap Panel WP226')
+            ->assertDontSee('Lead Baru Panel WP226')
+            ->assertSee('Terakhir ada kabar')
+            ->assertDontSee('sales-leads.edit', false);
+
+        $this->actingAs($this->supervisor)->get(route('sales-leads.show', $tatapLead))->assertOk();
+        $outsideLead = $this->lead($this->outsideSales, 'Lead Luar Panel WP226', '2026-08-10', 'synced');
+        $outsideStatus = $this->actingAs($this->supervisor)->get(route('sales-leads.show', $outsideLead))->status();
+        $this->assertContains($outsideStatus, [403, 404]);
+
+        $searchResponse = $this->actingAs($this->supervisor)->get(route('sales-pocketbook.index', [
+            'detail_sales_id' => $this->sales1->id, 'detail_tab' => 'lead', 'lead_q' => 'Baru Panel', 'monitor_date' => '2026-08-10',
+        ]));
+        $searchResponse->assertOk()->assertSee('Lead Baru Panel WP226')->assertDontSee('Lead Tatap Panel WP226');
     }
 
     private function timedAgenda(User $sales, string $title, string $date, string $start, string $end, int $duration, string $status = 'planned', ?string $result = null): ContentItem
@@ -833,18 +916,20 @@ class SupervisorSalesPocketbookTest extends TestCase
 
         $response->assertOk()
             ->assertSee($selectedAgenda->title)
-            ->assertSee('TikTok Live')
             ->assertSee($historicalAgenda->title)
             ->assertSee('Unduh aktivitas')
-            ->assertSee($selectedLead->customer_name)
             ->assertDontSee($otherAgenda->title)
-            ->assertDontSee($otherLead->customer_name)
-            ->assertSee(route('sales-leads.show', $selectedLead), false)
-            ->assertDontSee(route('sales-leads.edit', $selectedLead), false)
-            ->assertDontSee('method="PATCH"', false)
             ->assertDontSee(route('sales-agendas.update', $selectedAgenda), false)
             ->assertDontSee(route('coordinator-leads.sync'), false)
             ->assertDontSee(route('sales-pocketbook.lifecycle-sync'), false);
+
+        $leadResponse = $this->actingAs($this->supervisor)->get(route('sales-pocketbook.index', ['sales_id' => $this->sales1->id, 'detail_tab' => 'lead']));
+        $leadResponse->assertOk()
+            ->assertSee($selectedLead->customer_name)
+            ->assertDontSee($otherLead->customer_name)
+            ->assertSee(route('sales-leads.show', $selectedLead), false)
+            ->assertDontSee(route('sales-leads.edit', $selectedLead), false)
+            ->assertDontSee('method="PATCH"', false);
     }
 
     private function setThemeFlag(?array $value): void

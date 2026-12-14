@@ -2,48 +2,84 @@
 
 namespace App\Http\Controllers\Crm;
 
-use App\Enums\AccountStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Crm\BulkStoreSalesLeadTargetRequest;
 use App\Http\Requests\Crm\StoreSalesLeadTargetRequest;
-use App\Models\SalesLeadTarget;
 use App\Models\User;
+use App\Services\AppSettingService;
 use App\Services\SalesLeadTargetService;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\View\View;
 
 class SalesLeadTargetController extends Controller
 {
     public function __construct(private readonly SalesLeadTargetService $targets) {}
 
-    public function index(Request $request): View
+    public function index(Request $request): RedirectResponse
     {
-        abort_unless($request->user()->isSuperadmin(), 403);
-        $monthValue = $request->query('month', now(config('app.timezone'))->format('Y-m'));
-        $request->validate(['month' => ['nullable', 'date_format:Y-m']]);
-        $month = CarbonImmutable::createFromFormat('Y-m-d', $monthValue.'-01', config('app.timezone'));
-        $salesUsers = User::query()
-            ->with('role:id,slug')
-            ->where('account_status', AccountStatus::Active->value)
-            ->where('is_active', true)
-            ->whereHas('role', fn ($query) => $query->where('slug', 'sales'))
-            ->orderBy('name')
-            ->get(['id', 'name', 'branch_id']);
-        $targets = SalesLeadTarget::query()
-            ->where(function ($query) use ($month): void {
-                $query->whereDate('target_month', $month->toDateString())
-                    ->orWhere(function ($legacy) use ($month): void {
-                        $legacy->where('period_year', $month->year)->where('period_month', $month->month);
-                    });
-            })
-            ->whereIn('sales_user_id', $salesUsers->pluck('id'))
-            ->get()
-            ->keyBy('sales_user_id');
-        $summaries = $salesUsers->mapWithKeys(fn (User $sales) => [$sales->id => $this->targets->summary($sales, $month)]);
+        $monthValue = (string) $request->query('month', now(config('app.timezone'))->format('Y-m'));
+        if (! preg_match('/^\d{4}-\d{2}$/', $monthValue)) {
+            $monthValue = now(config('app.timezone'))->format('Y-m');
+        }
 
-        return view('crm.sales-lead-targets.index', compact('month', 'salesUsers', 'targets', 'summaries'));
+        return redirect()->to(route('admin.app-settings.index', ['month' => $monthValue]).'#target-lead');
+    }
+
+    public function updateDefaults(Request $request, AppSettingService $settings): RedirectResponse
+    {
+        $data = $request->validate([
+            'default_inhouse' => ['nullable', 'integer', 'min:1', 'max:100000'],
+            'default_ojt' => ['nullable', 'integer', 'min:1', 'max:100000'],
+        ], [
+            'default_inhouse.min' => 'Target bawaan Inhouse minimal 1.',
+            'default_ojt.min' => 'Target bawaan OJT minimal 1.',
+        ]);
+
+        $settings->update($request->user(), [
+            'sales_target.default_inhouse' => $data['default_inhouse'] ?? null,
+            'sales_target.default_ojt' => $data['default_ojt'] ?? null,
+        ]);
+
+        return $this->redirectToTargetBoard(now(config('app.timezone'))->format('Y-m'), 'Target bawaan disimpan.');
+    }
+
+    public function applyCategory(Request $request): RedirectResponse
+    {
+        $data = $request->validate(['month' => ['required', 'date_format:Y-m']]);
+        $month = CarbonImmutable::createFromFormat('Y-m-d', $data['month'].'-01', config('app.timezone'));
+        $counts = $this->targets->applyCategoryDefaults($request->user(), $month);
+
+        return $this->redirectToTargetBoard($data['month'], 'Target '.$month->locale('id')->translatedFormat('F Y').' diterapkan ke '.$counts['written'].' sales.');
+    }
+
+    public function storeOverride(StoreSalesLeadTargetRequest $request): RedirectResponse
+    {
+        $data = $request->validated();
+        $sales = User::query()->findOrFail($data['sales_user_id']);
+        $month = CarbonImmutable::createFromFormat('Y-m-d', $data['month'].'-01', config('app.timezone'));
+        $this->targets->setOverride($request->user(), $sales, $month, (int) $data['target_leads']);
+
+        return $this->redirectToTargetBoard($data['month'], 'Pengecualian target disimpan.');
+    }
+
+    public function clearOverride(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'sales_user_id' => ['required', 'integer', 'exists:users,id'],
+            'month' => ['required', 'date_format:Y-m'],
+        ]);
+        $sales = User::query()->findOrFail($data['sales_user_id']);
+        $month = CarbonImmutable::createFromFormat('Y-m-d', $data['month'].'-01', config('app.timezone'));
+        $this->targets->clearOverride($request->user(), $sales, $month);
+
+        return $this->redirectToTargetBoard($data['month'], 'Pengecualian dikembalikan ke bawaan.');
+    }
+
+    private function redirectToTargetBoard(string $monthValue, string $message): RedirectResponse
+    {
+        return redirect()->to(route('admin.app-settings.index', ['month' => $monthValue]).'#target-lead')
+            ->with('success', $message);
     }
 
     public function store(StoreSalesLeadTargetRequest $request): RedirectResponse

@@ -222,9 +222,7 @@ class SalesLeadTargetTest extends TestCase
         ]);
 
         $this->actingAs($superadmin)->get(route('sales-lead-targets.index', ['month' => '2026-10']))
-            ->assertOk()
-            ->assertSee('Terapkan ke semua Sales')
-            ->assertSee('Target bulan ini yang sudah ada akan ditimpa.');
+            ->assertRedirect(route('admin.app-settings.index', ['month' => '2026-10']).'#target-lead');
     }
 
     public function test_target_administration_uses_account_status_and_is_active_for_sales_selection(): void
@@ -235,7 +233,7 @@ class SalesLeadTargetTest extends TestCase
         $superadmin = $this->user('superadmin', $branch, 'Superadmin');
 
         $this->actingAs($superadmin)
-            ->get(route('sales-lead-targets.index', ['month' => '2026-10']))
+            ->get(route('admin.app-settings.index', ['month' => '2026-10']))
             ->assertOk()
             ->assertDontSee('Inactive Status Sales');
 
@@ -270,8 +268,10 @@ class SalesLeadTargetTest extends TestCase
 
         $this->actingAs($sales)->get(route('sales-lead-targets.index'))->assertForbidden();
         $this->actingAs($superadmin)->get(route('sales-lead-targets.index', ['month' => '2026-10']))
+            ->assertRedirect(route('admin.app-settings.index', ['month' => '2026-10']).'#target-lead');
+        $this->actingAs($superadmin)->get(route('admin.app-settings.index', ['month' => '2026-10']))
             ->assertOk()
-            ->assertSee('Target Lead Bulanan');
+            ->assertSee('Target lead bulanan');
     }
 
     private function context(): array

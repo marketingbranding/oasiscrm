@@ -126,6 +126,62 @@ class SalesLeadTargetCategoryWp230Test extends TestCase
         $this->assertDatabaseCount('sales_lead_targets', 0);
     }
 
+    public function test_wp230_settings_page_shows_target_board_and_no_sidebar_menu(): void
+    {
+        $inhouse = $this->sales(SalesCategory::Inhouse, 'Inhouse');
+        $this->sales(SalesCategory::Ojt, 'OJT');
+        $this->sales(null, 'Belum');
+        app(SalesLeadTargetService::class)->setOverride($this->superadmin, $inhouse, CarbonImmutable::parse('2026-10-01'), 99);
+
+        $this->actingAs($this->superadmin)
+            ->get(route('admin.app-settings.index', ['month' => '2026-10']))
+            ->assertOk()
+            ->assertSee('id="target-lead"', false)
+            ->assertSee('Target lead bulanan')
+            ->assertSee('Simpan bawaan')
+            ->assertSee('tidak diberi target. Lengkapi kategorinya di')
+            ->assertSee('sales_category=unclassified', false)
+            ->assertSee('1 sales sudah punya target untuk Oktober 2026; akan diperbarui.')
+            ->assertSee('pengecualian tidak ditimpa')
+            ->assertSee('Terapkan ke Oktober 2026')
+            ->assertSee('Kembalikan ke bawaan')
+            ->assertSee('+ Tambah pengecualian')
+            ->assertDontSee('Target Lead Sales');
+    }
+
+    public function test_wp230_defaults_apply_and_override_routes_work_from_settings_page(): void
+    {
+        $inhouse = $this->sales(SalesCategory::Inhouse, 'Inhouse');
+        $ojt = $this->sales(SalesCategory::Ojt, 'OJT');
+        $service = app(SalesLeadTargetService::class);
+        $service->setOverride($this->superadmin, $inhouse, CarbonImmutable::parse('2026-10-01'), 99);
+
+        $this->actingAs($this->superadmin)->post(route('admin.app-settings.targets.defaults'), [
+            'default_inhouse' => 20,
+            'default_ojt' => 5,
+        ])->assertRedirect(route('admin.app-settings.index', ['month' => now(config('app.timezone'))->format('Y-m')]).'#target-lead')
+            ->assertSessionHas('success', 'Target bawaan disimpan.');
+
+        $this->actingAs($this->superadmin)->post(route('admin.app-settings.targets.apply'), ['month' => '2026-10'])
+            ->assertRedirect(route('admin.app-settings.index', ['month' => '2026-10']).'#target-lead')
+            ->assertSessionHas('success', 'Target Oktober 2026 diterapkan ke 1 sales.');
+
+        $this->assertDatabaseHas('sales_lead_targets', ['sales_user_id' => $inhouse->id, 'lead_target' => 99, 'is_override' => true]);
+        $this->assertDatabaseHas('sales_lead_targets', ['sales_user_id' => $ojt->id, 'lead_target' => 5, 'is_override' => false]);
+
+        $this->actingAs($this->superadmin)->post(route('admin.app-settings.targets.override-store'), [
+            'sales_user_id' => $ojt->id, 'month' => '2026-10', 'target_leads' => 42,
+        ])->assertRedirect();
+        $this->assertDatabaseHas('sales_lead_targets', ['sales_user_id' => $ojt->id, 'lead_target' => 42, 'is_override' => true]);
+
+        $this->actingAs($this->superadmin)->post(route('admin.app-settings.targets.override-clear'), [
+            'sales_user_id' => $ojt->id, 'month' => '2026-10',
+        ])->assertRedirect();
+        $this->assertDatabaseHas('sales_lead_targets', ['sales_user_id' => $ojt->id, 'lead_target' => 5, 'is_override' => false]);
+
+        $this->actingAs($ojt)->post(route('admin.app-settings.targets.apply'), ['month' => '2026-10'])->assertForbidden();
+    }
+
     private function sales(?SalesCategory $category, string $name): User
     {
         $user = $this->user('sales', $name);

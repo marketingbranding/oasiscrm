@@ -95,14 +95,15 @@ class TeamDayMonitoringPresenter
         });
         $staleLeads = $salesIds === []
             ? collect()
-            : $this->leadAttention->attentionQueryFor(
+            : $this->leadAttention->contactStaleLeads(
                 SalesLead::query()
                     ->whereIn('sales_user_id', $salesIds)
                     ->when($branchIds !== [], fn ($query) => $query->whereIn('branch_id', $branchIds))
                     ->when($projectIds !== [], fn ($query) => $query->whereIn('project_id', $projectIds))
+                    ->with('sales:id,name')
                     ->activeForLeadViews(),
                 $date->endOfDay(),
-            )->with('sales:id,name')->latest('lead_date')->get();
+            );
         $missingEvidence = $agendas->filter(fn (ContentItem $agenda): bool => $agenda->status === 'done'
             && $agenda->evidence->whereNull('purged_at')->isEmpty())->groupBy('owner_user_id');
         $missingEvidenceBySales = $missingEvidence->map(fn (Collection $items): array => [

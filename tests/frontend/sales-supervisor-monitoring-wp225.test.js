@@ -27,7 +27,9 @@ test('wp226 UAT contract: date button, shared ruler scale, performance groups, m
     assert.match(dayBoard, /style="left:\{\{ \(\(\$hour - 7\) \/ 12\) \* 100 \}\}%"/);
     assert.match(perfTable, /<th colspan="2" class="spv-perf-group-discipline">Disiplin rencana<\/th>/);
     assert.match(perfTable, /<th colspan="5" class="spv-perf-group-movement">Lead yang bergerak dalam periode<\/th>/);
-    assert.match(perfTable, /<th rowspan="2" class="spv-perf-group-check">Perlu dicek<\/th>/);
+    assert.match(perfTable, /<th class="spv-perf-group-check">Perlu dicek<\/th>/);
+    assert.match(perfTable, /<th class="spv-perf-group-check">Lead tanpa kabar<\/th>/);
+    assert.doesNotMatch(perfTable, /rowspan="2" class="spv-perf-group-check"/);
     assert.match(panel, /placeholder="Cari nama \/ HP"/);
     assert.match(panel, /spv-lead-stage-badge/);
     assert.match(panel, /\$detailPeriodLabel/);

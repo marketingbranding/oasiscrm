@@ -32,7 +32,6 @@
                 @if($day['disabled'])
                     <span class="team-date-day is-{{ $day['state'] }} {{ $day['selected'] ? 'is-selected' : '' }} {{ $day['today'] ? 'is-today' : '' }}" aria-disabled="true" aria-label="{{ $day['aria'] }}" data-team-date-day>
                         <span>{{ $day['day'] }}</span>
-                        @if($day['state'] !== 'weekend')<i class="team-date-dot is-{{ $day['state'] }}"></i>@endif
                     </span>
                 @else
                     <a class="team-date-day is-{{ $day['state'] }} {{ $day['selected'] ? 'is-selected' : '' }} {{ $day['today'] ? 'is-today' : '' }}"

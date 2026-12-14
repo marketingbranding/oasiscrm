@@ -12,6 +12,8 @@ use App\Models\User;
 use App\Support\FeatureFlag;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -261,19 +263,51 @@ class CoordinatorSalesMonitoringService
         $agendas = $this->agendaBase($salesIds, $scope, $period)
             ->with(['owner:id,name', 'branch:id,name', 'salesProject:id,project_name', 'evidence', 'revisions.actor:id,name'])
             ->orderByDesc('scheduled_date')->orderByDesc('id');
-        $leads = $this->leadSearch->apply($this->leadBase($salesIds, $scope), $filters['q'] ?? null)
-            ->when(in_array($filters['focus'] ?? null, ['attention', 'stale'], true), fn (Builder $query) => $this->leadAttention->attentionQueryFor($query))
-            ->when(! in_array($filters['focus'] ?? null, ['attention', 'stale'], true), fn (Builder $query) => $this->leadAttention->decorate($query))
-            ->whereDate('lead_date', '>=', $period['from']->toDateString())
-            ->whereDate('lead_date', '<=', $period['to']->toDateString())
-            ->with([
-                'branch:id,name',
-                'project:id,project_name',
-                'sales:id,name',
-                'leadSource:id,name',
-                'latestStatusHistory:id,sales_lead_id,status,changed_at',
-            ])
+        $leadWith = [
+            'branch:id,name',
+            'project:id,project_name',
+            'sales:id,name',
+            'leadSource:id,name',
+            'latestStatusHistory:id,sales_lead_id,status,changed_at',
+        ];
+        // WP-2.27.1 A: daftar Lead tim tidak memakai periode tab Hari ini/Laporan.
+        // Badge, chip, dan kartu "Tatap muka/Survey tanpa kabar" memakai satu
+        // sumber yang sama: LeadAttentionService::contactStaleLeads().
+        $leadChip = in_array($filters['lead_chip'] ?? null, ['attention', 'unowned', 'all'], true)
+            ? $filters['lead_chip']
+            : 'all';
+        $leadListing = fn (): Builder => $this->leadSearch
+            ->apply($this->leadBase($salesIds, $scope), $filters['q'] ?? null)
+            ->with($leadWith)
             ->latest('lead_date')->latest('id');
+        $attentionLeads = $this->leadAttention->contactStaleLeads(clone $this->leadBase($salesIds, $scope));
+        $allLeadCount = (clone $this->leadBase($salesIds, $scope))->count();
+        if ($leadChip === 'unowned') {
+            $leadsCollection = new LengthAwarePaginator([], 0, 20, 1, ['path' => Paginator::resolveCurrentPath(), 'pageName' => 'lead_page']);
+        } elseif ($leadChip === 'attention') {
+            $attentionListing = collect($this->projection->projectCollection(
+                $actor,
+                'lead',
+                $this->leadAttention->contactStaleLeads(
+                    $this->leadSearch->apply($this->leadBase($salesIds, $scope), $filters['q'] ?? null)
+                        ->with($leadWith)
+                        ->latest('lead_date')->latest('id'),
+                ),
+                'sales_user_id',
+            ));
+            $page = Paginator::resolveCurrentPage('lead_page');
+            $leadsCollection = new LengthAwarePaginator(
+                $attentionListing->forPage($page, 20)->values(),
+                $attentionListing->count(),
+                20,
+                $page,
+                ['path' => Paginator::resolveCurrentPath(), 'pageName' => 'lead_page'],
+            );
+            $leadsCollection->withQueryString();
+        } else {
+            $leadsCollection = $leadListing()->paginate(20, ['*'], 'lead_page')->withQueryString();
+            $leadsCollection->setCollection($this->projection->projectCollection($actor, 'lead', $leadsCollection->getCollection(), 'sales_user_id'));
+        }
         $staleDays = $this->leadAttention->staleDays();
         $actionableLeads = $this->leadAttention->attentionQueryFor($this->leadBase($salesIds, $scope))
             ->with([
@@ -292,20 +326,12 @@ class CoordinatorSalesMonitoringService
             ->latest('lead_date')->get();
         $actionableLeads = $this->projection->projectCollection($actor, 'lead', $actionableLeads, 'sales_user_id');
         $failedSyncLeads = $this->projection->projectCollection($actor, 'lead', $failedSyncLeads, 'sales_user_id');
-
-        $leadsCollection = $paginate
-            ? $leads->paginate(20, ['*'], 'lead_page')->withQueryString()
-            : $leads->get();
         $agendasCollection = $paginate
             ? $agendas->paginate(15, ['*'], 'agenda_page')->withQueryString()
             : $agendas->get();
-        if ($paginate) {
-            $leadsCollection->setCollection($this->projection->projectCollection($actor, 'lead', $leadsCollection->getCollection(), 'sales_user_id'));
-            $agendasCollection->setCollection($this->projection->projectCollection($actor, 'agenda', $agendasCollection->getCollection(), 'owner_user_id'));
-        } else {
-            $leadsCollection = $this->projection->projectCollection($actor, 'lead', $leadsCollection, 'sales_user_id');
-            $agendasCollection = $this->projection->projectCollection($actor, 'agenda', $agendasCollection, 'owner_user_id');
-        }
+        $agendasCollection = $paginate
+            ? tap($agendasCollection, fn ($collection) => $collection->setCollection($this->projection->projectCollection($actor, 'agenda', $collection->getCollection(), 'owner_user_id')))
+            : $this->projection->projectCollection($actor, 'agenda', $agendasCollection, 'owner_user_id');
 
         $result = [
             'period' => $period,
@@ -319,7 +345,9 @@ class CoordinatorSalesMonitoringService
             ],
             'salesUsers' => $filterSalesUsers,
             'actionableLeads' => $actionableLeads,
-            'attentionCount' => $this->leadAttention->attentionQueryFor($this->leadBase($salesIds, $scope))->count(),
+            'attentionCount' => $attentionLeads->count(),
+            'allLeadCount' => $allLeadCount,
+            'leadChip' => $leadChip,
             'failedSyncLeads' => $failedSyncLeads,
             'staleDays' => $staleDays,
             'selectedSalesUsers' => $salesUsers,
@@ -337,7 +365,7 @@ class CoordinatorSalesMonitoringService
             $result['exportData'] = $this->projection->projectCollection(
                 $actor,
                 'lead',
-                (clone $leads)->reorder('lead_date')->orderBy('id')->get(),
+                $leadChip === 'unowned' ? collect() : $leadListing()->reorder('lead_date')->orderBy('id')->get(),
                 'sales_user_id',
             );
         }
@@ -349,11 +377,12 @@ class CoordinatorSalesMonitoringService
     {
         $timezone = config('app.timezone');
         $today = now($timezone)->toImmutable();
-        $key = in_array($filters['period'] ?? 'week', ['today', 'week', 'month', 'custom'], true)
+        $key = in_array($filters['period'] ?? 'week', ['today', 'week', 'last_week', 'month', 'custom'], true)
             ? ($filters['period'] ?? 'week')
             : 'week';
         [$from, $to] = match ($key) {
             'today' => [$today->startOfDay(), $today->endOfDay()],
+            'last_week' => [$today->subWeek()->startOfWeek(), $today->subWeek()->endOfWeek()],
             'month' => [$today->startOfMonth(), $today->endOfMonth()],
             'custom' => [
                 CarbonImmutable::parse($filters['date_from'] ?? $today, $timezone)->startOfDay(),

@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Support\FeatureFlag;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 class LeadAttentionService
@@ -36,6 +37,20 @@ class LeadAttentionService
     public function attentionQueryFor(Builder $query, ?CarbonImmutable $now = null): Builder
     {
         return $this->whereNeedsAttention($this->decorate($query, $now), $now);
+    }
+
+    /**
+     * Lead tahap Tatap muka/Survey yang sudah tanpa kabar. Satu-satunya sumber
+     * hitungan kartu "Tanpa kabar", badge tab Lead tim, dan chip Perlu tindakan.
+     *
+     * @return Collection<int, SalesLead>
+     */
+    public function contactStaleLeads(Builder $query, ?CarbonImmutable $now = null): Collection
+    {
+        return $this->attentionQueryFor($query, $now)
+            ->get()
+            ->filter(fn (SalesLead $lead): bool => in_array($lead->resolveStageV3(), ['tatap_muka', 'survey'], true))
+            ->values();
     }
 
     public function whereNeedsAttention(Builder $query, ?CarbonImmutable $now = null): Builder

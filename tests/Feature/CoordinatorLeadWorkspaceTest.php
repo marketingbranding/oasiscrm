@@ -86,7 +86,7 @@ class CoordinatorLeadWorkspaceTest extends TestCase
 
         // WP-2.27: satu lapis tab Hari ini/Lead tim/Laporan, chip lead, tanpa
         // sub-tab lama dan tanpa status sync di layar utama.
-        foreach (['Buku Saku Tim', 'Lead tanpa pemilik aktif', 'Pilih alasan', 'Nama Promo', 'Pilih sumber lead', 'Pilih promo', 'Pilih Sales', 'Perlu tindakan ({{ $attentionCount }})', 'Tanpa pemilik ({{ $unownedCount }})', 'Semua lead ({{ $leads->total() }})', 'Semua beres hari ini.', '$tabUrl(\'today\')', '$tabUrl(\'lead\')', '$tabUrl(\'report\')', 'coordinator-lead-chips', 'Alihkan ke'] as $label) {
+        foreach (['Buku Saku Tim', 'Lead tanpa pemilik aktif', 'Pilih alasan', 'Nama Promo', 'Pilih sumber lead', 'Pilih promo', 'Pilih Sales', 'Perlu tindakan ({{ $attentionCount }})', 'Tanpa pemilik ({{ $unownedCount }})', 'Semua lead ({{ $allLeadCount }})', 'Semua beres hari ini.', '$tabUrl(\'today\')', '$tabUrl(\'lead\')', '$tabUrl(\'report\')', 'coordinator-lead-chips', 'Alihkan ke'] as $label) {
             $this->assertStringContainsString($label, $view);
         }
         foreach (['BELUM SYNC', 'TERSYNC', 'PERLU SYNC ULANG', 'SYNC GAGAL', 'ID Promo', 'Tatap Muka Konsumen', 'Survey Lokasi', 'Perlu diupdate', 'Rencana Harian Tim', '<th>Status Sync</th>', 'Perlu perhatian'] as $label) {
@@ -99,7 +99,7 @@ class CoordinatorLeadWorkspaceTest extends TestCase
         }
         $this->assertStringContainsString('$statuses as $status', $view);
         $this->assertStringContainsString("route('coordinator-leads.transfers.store'", $view);
-        foreach (['id="coordinator-lead-input"', 'id="coordinator-team-leads"', 'id="coordinator-unowned-title"', 'id="coordinator-lead-date"', 'spv-period-segments', 'partials.team-performance-table', 'partials.team-day-board', 'partials.team-date-picker'] as $contract) {
+        foreach (['coordinator-lead-sheet', 'id="coordinator-team-leads"', 'id="coordinator-unowned-title"', 'id="coordinator-lead-date"', 'spv-period-segments', 'partials.team-performance-table', 'partials.team-day-board', 'partials.team-date-picker'] as $contract) {
             $this->assertStringContainsString($contract, $view);
         }
         $this->assertStringContainsString('name="{{ $name }}"', $view);

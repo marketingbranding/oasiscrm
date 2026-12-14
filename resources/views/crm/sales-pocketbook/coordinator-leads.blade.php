@@ -50,6 +50,7 @@
      x-data="{
         menuOpen: false,
         activitySheet: false,
+        leadSheet: @js(request()->boolean('create')),
         reminderSheet: false,
         reminderReason: 'plan',
         reminderIds: [],
@@ -173,7 +174,7 @@
     <x-crm.page-header variant="canonical" class="coordinator-header" eyebrow="Koordinator · {{ $salesUsers->count() }} sales · {{ auth()->user()->branch?->name ?? 'Cabang belum ditentukan' }}" title="Buku Saku Tim">
         <x-slot:actions>
             @if($canCreate)
-                <x-crm.button variant="primary" accent="sales" :href="$url(['tab' => 'lead']).'#coordinator-lead-input'">+ Lead untuk tim</x-crm.button>
+                <x-crm.button variant="primary" accent="sales" :href="$url(['tab' => 'lead', 'lead_chip' => 'all', 'create' => 1, 'picker' => null])">+ Lead untuk tim</x-crm.button>
             @endif
             @if($canManageAgenda)
                 <button type="button" class="coordinator-action-button" @click="openActivity({})">+ Kegiatan untuk sales</button>
@@ -272,9 +273,9 @@
         </div>
     @elseif($tab === 'lead')
         <nav class="coordinator-lead-chips" aria-label="Saringan lead tim">
+            <a href="{{ $chipUrl('all') }}" class="{{ $leadChip === 'all' ? 'is-active' : '' }}">Semua lead ({{ $allLeadCount }})</a>
             <a href="{{ $chipUrl('attention') }}" class="{{ $leadChip === 'attention' ? 'is-active' : '' }}">Perlu tindakan ({{ $attentionCount }})</a>
             <a href="{{ $chipUrl('unowned') }}" class="{{ $leadChip === 'unowned' ? 'is-active' : '' }}">Tanpa pemilik ({{ $unownedCount }})</a>
-            <a href="{{ $chipUrl('all') }}" class="{{ $leadChip === 'all' ? 'is-active' : '' }}">Semua lead ({{ $leads->total() }})</a>
         </nav>
 
         <form method="GET" class="coordinator-lead-search" action="{{ route('sales-pocketbook.index') }}">
@@ -312,8 +313,10 @@
             </section>
         @endif
 
-        @if($canCreate && $salesUsers->isNotEmpty() && $leadChip !== 'unowned')
-            <x-crm.section id="coordinator-lead-input" title="Input Lead Tim" class="sales-pocketbook-screen-section sales-pocketbook-composer">
+        @if($canCreate && $salesUsers->isNotEmpty())
+            <div class="coordinator-sheet-backdrop" x-show="leadSheet" x-cloak @click.self="leadSheet = false" @keydown.escape.window="leadSheet = false">
+                <div class="coordinator-sheet coordinator-lead-sheet" role="dialog" aria-modal="true" aria-labelledby="coordinator-lead-sheet-title">
+                    <div class="coordinator-sheet-head"><h2 id="coordinator-lead-sheet-title">Input Lead Tim</h2><button type="button" @click="leadSheet = false">Tutup</button></div>
                 <form method="POST" action="{{ route('sales-leads.store') }}" class="coordinator-lead-wizard" x-data="{ leadStep: 1, sales: @js($initialSalesId), project: @js($initialProjectId), branch: @js((string) old('branch_id', $initialProjects->count() === 1 ? $initialProjects->first()['branch_id'] : '')), leadDate: @js($leadDate), promo: @js(old('promo_name', 'No Promo')), promos: @js($promos), promoEndpoint: @js($promoOptionsEndpoint), stageV3EnabledBranches: @js($stageV3EnabledBranches), projectsBySales: @js($projectsBySales), get projects() { return this.projectsBySales[this.sales] || [] }, salesChanged() { this.project = this.projects.length === 1 ? this.projects[0].id : ''; this.projectChanged() }, projectChanged() { this.branch = this.projects.find(item => item.id === this.project)?.branch_id || ''; this.loadPromos() }, async loadPromos() { if (!this.project || !this.leadDate) { this.promos = ['No Promo']; this.promo = 'No Promo'; return } const url = new URL(this.promoEndpoint.replace('PROJECT_ID', this.project), window.location.origin); url.searchParams.set('date', this.leadDate); const response = await fetch(url, { headers: { Accept: 'application/json' } }); if (!response.ok) { this.promos = ['No Promo']; this.promo = 'No Promo'; return } this.promos = (await response.json()).options; if (!this.promos.includes(this.promo)) this.promo = 'No Promo' } }" novalidate>
                     @csrf
                     <input type="hidden" name="operation_uuid" value="{{ old('operation_uuid', (string) Illuminate\Support\Str::uuid()) }}">
@@ -322,7 +325,8 @@
                     <fieldset class="coordinator-wizard-step" x-ref="stepTwo" x-show="leadStep === 2" x-cloak><legend>2. Data konsumen</legend><x-crm.field label="Tanggal Lead" for="coordinator-lead-date" required><x-crm.date-field id="coordinator-lead-date" name="lead_date" :value="$leadDate" x-model="leadDate" @change="loadPromos()" required /></x-crm.field><x-crm.field label="Nama Calon Konsumen" for="coordinator-lead-name" required><input id="coordinator-lead-name" class="sales-input" name="customer_name" value="{{ old('customer_name') }}" placeholder="Masukkan nama calon konsumen" required></x-crm.field><x-crm.field label="No. WhatsApp / Telepon" for="coordinator-lead-phone" required><input id="coordinator-lead-phone" class="sales-input" name="phone" value="{{ old('phone') }}" placeholder="Contoh: 081234567890" required></x-crm.field><div class="coordinator-wizard-actions"><button type="button" @click="leadStep = 1">Kembali</button><button type="button" @click="if ($refs.stepTwo.reportValidity()) leadStep = 3">Lanjut ke sumber & status</button></div></fieldset>
                     <fieldset class="coordinator-wizard-step" x-show="leadStep === 3" x-cloak><legend>3. Sumber & status</legend>@foreach([['Sumber Lead','source',$sources,'Pilih sumber lead'],['Kanal Masuk','platform',$channels,'Pilih kanal masuk'],['Aktivitas Lead','campaign_name',$activities,'Pilih aktivitas lead']] as [$label,$name,$options,$placeholder])<x-crm.field :label="$label" :for="'coordinator-lead-'.$name" required><select id="coordinator-lead-{{ $name }}" class="sales-input" name="{{ $name }}" required><option value="">{{ $placeholder }}</option>@foreach($options as $option)<option value="{{ $option }}" @selected(old($name) === $option)>{{ $option }}</option>@endforeach</select></x-crm.field>@endforeach<x-crm.field label="Nama Promo" for="coordinator-lead-promo" hint="Pilih promo sesuai proyek dan tanggal lead."><select id="coordinator-lead-promo" class="sales-input" name="promo_name" x-model="promo"><template x-for="option in promos" :key="option"><option :value="option" x-text="option"></option></template></select></x-crm.field><template x-if="!stageV3EnabledBranches.includes(Number(branch))"><x-crm.field label="Status Lead" for="coordinator-lead-status" required><select id="coordinator-lead-status" class="sales-input" name="current_status" required><option value="">Pilih status lead</option>@foreach($statuses as $status)<option value="{{ $status->value }}" @selected(old('current_status', 'no_response') === $status->value)>{{ $status->label() }}</option>@endforeach</select></x-crm.field></template><template x-if="stageV3EnabledBranches.includes(Number(branch))"><input type="hidden" name="lead_stage" value="{{ old('lead_stage', 'lead_baru') }}"></template><x-crm.field label="Catatan" for="coordinator-lead-notes"><textarea id="coordinator-lead-notes" class="sales-input" name="notes" rows="2" placeholder="Tambahkan catatan lead">{{ old('notes') }}</textarea></x-crm.field><div class="coordinator-wizard-actions"><button type="button" @click="leadStep = 2">Kembali</button><x-crm.button type="submit" variant="primary" accent="sales" x-bind:disabled="!branch || !project">Simpan Lead</x-crm.button></div></fieldset>
                 </form>
-            </x-crm.section>
+                </div>
+            </div>
         @endif
 
         <x-crm.section id="coordinator-team-leads" title="Lead Tim" description="Lead yang dicatat untuk Sales aktif dalam tim Anda." class="sales-pocketbook-screen-section">
@@ -339,7 +343,7 @@
                             </a>
                         @endif
                     @empty
-                        <x-crm.empty-state title="Belum ada lead tim" description="Lead anggota aktif tim pada periode ini akan muncul di sini." />
+                        <x-crm.empty-state title="Belum ada lead tim" description="Lead anggota aktif tim Anda akan muncul di sini." />
                     @endforelse
                 </div>
 
@@ -368,7 +372,7 @@
                                     </tr>
                                 @endif
                             @empty
-                                <tr><td colspan="8"><x-crm.empty-state title="Belum ada lead tim" description="Lead anggota aktif tim pada periode ini akan muncul di sini." /></td></tr>
+                                <tr><td colspan="8"><x-crm.empty-state title="Belum ada lead tim" description="Lead anggota aktif tim Anda akan muncul di sini." /></td></tr>
                             @endforelse
                         </tbody>
                     </table>
@@ -379,7 +383,7 @@
     @else
         <div class="spv-period-bar">
             <nav class="spv-period-segments" aria-label="Periode laporan">
-                @foreach(['today' => 'Hari ini', 'week' => 'Minggu ini', 'month' => 'Bulan ini'] as $value => $label)
+                @foreach(['today' => 'Hari ini', 'week' => 'Minggu ini', 'last_week' => 'Minggu lalu', 'month' => 'Bulan ini'] as $value => $label)
                     <a href="{{ $url(['tab' => 'report', 'period' => $value, 'date_from' => null, 'date_to' => null, 'picker' => null]) }}" class="{{ ($filters['period'] ?? 'week') === $value ? 'is-active' : '' }}">{{ $label }}</a>
                 @endforeach
                 <a href="{{ $url(['tab' => 'report', 'period' => 'custom', 'picker' => 1]) }}" class="{{ ($filters['period'] ?? '') === 'custom' ? 'is-active' : '' }}">Rentang</a>

@@ -25,13 +25,19 @@
 <div class="spv-perf-table-wrap">
     <table class="spv-perf-table">
         <thead>
-            <tr><th rowspan="2">Sales</th><th colspan="2" class="spv-perf-group-discipline">Disiplin rencana</th><th colspan="5" class="spv-perf-group-movement">Lead yang bergerak dalam periode</th><th rowspan="2" class="spv-perf-group-check">Perlu dicek</th></tr>
+            <tr><th rowspan="2">Sales</th><th colspan="2" class="spv-perf-group-discipline">Disiplin rencana</th><th colspan="5" class="spv-perf-group-movement">Lead yang bergerak dalam periode</th><th class="spv-perf-group-check">Perlu dicek</th></tr>
             <tr><th class="spv-perf-group-discipline">Hari kirim</th><th class="spv-perf-group-discipline">Jam kegiatan total</th><th class="spv-perf-group-movement">Lead baru</th><th class="spv-perf-group-movement">Dihubungi</th><th class="spv-perf-group-movement">Tatap muka</th><th class="spv-perf-group-movement">Survey</th><th class="spv-perf-group-movement">UTJ</th><th class="spv-perf-group-check">Lead tanpa kabar</th></tr>
         </thead>
         <tbody>
             @forelse($perfRows as $perfRow)
+                @php
+                    $perfSub = trim((string) ($perfRow['branch_name'] ?? ''));
+                    if ($perfSub === '') {
+                        $perfSub = implode('; ', $perfRow['coordinator_names'] ?? []);
+                    }
+                @endphp
                 <tr class="{{ (int) ($detailSalesId ?? 0) === (int) $perfRow['id'] ? 'is-selected' : '' }}" data-spv-sales-id="{{ $perfRow['id'] }}" data-spv-sales-name="{{ $perfRow['name'] }}">
-                    <td><a href="{{ $rowLink($perfRow) }}">{{ $perfRow['name'] }}</a><small>{{ implode('; ', $perfRow['coordinator_names'] ?: ['-']) }}</small></td>
+                    <td><a href="{{ $rowLink($perfRow) }}">{{ $perfRow['name'] }}</a>@if($perfSub !== '')<small>{{ $perfSub }}</small>@endif</td>
                     <td><span class="spv-perf-days">@foreach($perfRow['days'] as $perfDay)<span class="spv-perf-day is-{{ $perfDay['state'] }}" title="{{ $perfDay['date'] }}{{ $perfDay['submitted'] ? ': '.$fmtHours((int) $perfDay['minutes']).' jam' : '' }}"></span>@endforeach</span><small>{{ $perfRow['submitted_days'] }}/{{ $perfRow['workdays'] }} hari</small></td>
                     <td>{{ $fmtHours((int) $perfRow['total_minutes']) }} jam</td>
                     <td>{!! $cell($perfRow, 'lead_baru', $perfRow['new_leads']) !!}</td>
@@ -62,6 +68,12 @@
 
 <div class="spv-perf-cards">
     @forelse($perfRows as $perfRow)
+        @php
+            $perfSub = trim((string) ($perfRow['branch_name'] ?? ''));
+            if ($perfSub === '') {
+                $perfSub = implode('; ', $perfRow['coordinator_names'] ?? []);
+            }
+        @endphp
         <a class="spv-perf-card" data-spv-sales-id="{{ $perfRow['id'] }}" data-spv-sales-name="{{ $perfRow['name'] }}" href="{{ $rowLink($perfRow) }}">
             <span class="spv-perf-card-top"><strong>{{ $perfRow['name'] }}</strong><small>{{ $perfRow['submitted_days'] }}/{{ $perfRow['workdays'] }} hari</small></span>
             <span class="spv-perf-days">@foreach($perfRow['days'] as $perfDay)<span class="spv-perf-day is-{{ $perfDay['state'] }}"></span>@endforeach</span>
@@ -72,7 +84,7 @@
                 <span><strong>{{ $perfRow['movement']['survey'] }}</strong><small>Survey</small></span>
                 <span><strong>{{ $perfRow['movement']['utj'] }}</strong><small>UTJ</small></span>
             </span>
-            <small>{{ implode('; ', $perfRow['coordinator_names'] ?: ['-']) }} · {{ $perfRow['stale_count'] }} lead tanpa kabar</small>
+            <small>@if($perfSub !== ''){{ $perfSub }} · @endif{{ $perfRow['stale_count'] }} lead tanpa kabar</small>
         </a>
     @empty
         <p>Tidak ada sales pada filter ini.</p>

@@ -66,7 +66,7 @@ class CoordinatorSalesLeadWorkspaceController extends Controller
             'view' => ['nullable', 'in:today,plans,updates,detail'],
             'q' => ['nullable', 'string', 'max:100'],
             'lead_chip' => ['nullable', 'in:attention,unowned,all'],
-            'period' => ['nullable', 'in:today,week,month,custom'],
+            'period' => ['nullable', 'in:today,week,last_week,month,custom'],
             'date_from' => ['nullable', 'required_if:period,custom', 'date'],
             'date_to' => ['nullable', 'required_if:period,custom', 'date', 'after_or_equal:date_from'],
             'sales_id' => ['nullable', 'integer'],
@@ -91,7 +91,7 @@ class CoordinatorSalesLeadWorkspaceController extends Controller
             $detailSalesId = (int) $filters['sales_id'];
         }
         unset($filters['tab']);
-        $leadChip = $filters['lead_chip'] ?? 'attention';
+        $leadChip = $filters['lead_chip'] ?? 'all';
         if ($leadChip === 'attention') {
             $filters['focus'] = $filters['focus'] ?? 'attention';
         } elseif (($filters['focus'] ?? null) === 'attention') {
@@ -221,9 +221,9 @@ class CoordinatorSalesLeadWorkspaceController extends Controller
         $belumKirim = $rows->filter(fn (array $row): bool => $row['status'] === 'Belum kirim')->values();
         $kurang = $rows->filter(fn (array $row): bool => str_starts_with($row['status'], 'Kurang '))->values();
         $missingResultSales = collect($data['todayWorkspace']['incomplete_agendas'] ?? [])->keys()->map(fn ($id) => (int) $id)->values();
-        $staleLeads = collect($teamMonitoring['attention']['stale_leads'] ?? [])
-            ->filter(fn ($lead): bool => in_array($lead->resolveStageV3(), ['tatap_muka', 'survey'], true))
-            ->values();
+        // Sumber sama dengan badge/chip: LeadAttentionService::contactStaleLeads()
+        // sudah menyaring tahap Tatap muka/Survey.
+        $staleLeads = collect($teamMonitoring['attention']['stale_leads'] ?? [])->values();
 
         return [
             'belum_kirim' => $belumKirim,
@@ -316,7 +316,7 @@ class CoordinatorSalesLeadWorkspaceController extends Controller
         abort_unless($user->hasPermission('sales_pocketbook.export_team'), 403);
 
         $filters = $request->validate([
-            'period' => ['nullable', 'in:today,week,month,custom'],
+            'period' => ['nullable', 'in:today,week,last_week,month,custom'],
             'date_from' => ['nullable', 'required_if:period,custom', 'date'],
             'date_to' => ['nullable', 'required_if:period,custom', 'date', 'after_or_equal:date_from'],
             'sales_id' => ['nullable', 'integer'],

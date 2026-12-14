@@ -14,8 +14,11 @@ use App\Models\User;
 use App\Models\UserNotification;
 use App\Services\CoordinatorAgendaReminderService;
 use App\Services\CoordinatorReminderBandService;
+use App\Services\CoordinatorSalesMonitoringService;
 use App\Services\OptimisticLockService;
+use App\Services\SalesFeeReportService;
 use App\Services\TeamDayStatusCalendarService;
+use App\Services\TeamPerformanceService;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -68,7 +71,8 @@ class CoordinatorTeamWorkspaceWp227Test extends TestCase
 
     public function test_wp227_frame_has_single_tab_layer_badges_and_no_sheet_text_on_main_screen(): void
     {
-        $this->lead($this->sales, 'Lead Perlu Tindakan', '2026-08-01');
+        $lead = $this->lead($this->sales, 'Lead Perlu Tindakan', '2026-08-01');
+        $lead->forceFill(['lead_stage' => 'tatap_muka', 'met_at' => '2026-08-01 09:00:00'])->save();
 
         $response = $this->actingAs($this->coordinator)
             ->get(route('sales-pocketbook.index', ['tab' => 'today', 'monitor_date' => '2026-08-11']))
@@ -360,6 +364,112 @@ class CoordinatorTeamWorkspaceWp227Test extends TestCase
             ->assertSee('Lead yang bergerak dalam periode')
             ->assertSee('Disiplin rencana')
             ->assertSee('Hitungan sama dengan Laporan Aktivitas Sales');
+    }
+
+    public function test_wp2271_lead_badge_and_chip_equal_stale_contact_card(): void
+    {
+        $this->staleContactLead($this->sales, 'Tatap muka tanpa kabar', 'tatap_muka');
+        $this->staleContactLead($this->sales, 'Survey tanpa kabar', 'survey');
+        $this->staleContactLead($this->sales, 'Dihubungi tanpa kabar', 'dihubungi');
+        $this->staleContactLead($this->sales, 'Lead sudah UTJ', 'utj');
+        $fresh = $this->lead($this->sales, 'Tatap muka baru', '2026-08-11');
+        $fresh->forceFill(['met_at' => '2026-08-11 09:00:00'])->save();
+
+        $today = $this->actingAs($this->coordinator)
+            ->get(route('sales-pocketbook.index', ['tab' => 'today', 'monitor_date' => '2026-08-11']))
+            ->assertOk();
+        $this->assertSame(1, preg_match('/coordinator-attention-card is-stale.*?<strong>(\d+)<\/strong>/s', $today->getContent(), $card));
+        $this->assertSame('2', $card[1], 'Kartu hanya menghitung Tatap muka/Survey tanpa kabar.');
+
+        $leadTab = $this->actingAs($this->coordinator)
+            ->get(route('sales-pocketbook.index', ['tab' => 'lead', 'monitor_date' => '2026-08-11']))
+            ->assertOk();
+        $content = $leadTab->getContent();
+        $this->assertSame(1, preg_match('/Lead tim\s*<span class="coordinator-tab-count">(\d+)<\/span>/', $content, $badge));
+        $this->assertSame($card[1], $badge[1], 'Badge tab Lead tim = kartu tanpa kabar.');
+        $this->assertSame(1, preg_match('/Perlu tindakan \((\d+)\)/', $content, $chip));
+        $this->assertSame($card[1], $chip[1], 'Chip Perlu tindakan = kartu tanpa kabar.');
+    }
+
+    public function test_wp2271_lead_team_list_is_not_filtered_by_period(): void
+    {
+        $oldLead = $this->lead($this->sales, 'Lead di luar periode', '2026-07-01');
+
+        $this->actingAs($this->coordinator)
+            ->get(route('sales-pocketbook.index', ['tab' => 'lead', 'period' => 'custom', 'date_from' => '2026-08-10', 'date_to' => '2026-08-11']))
+            ->assertOk()
+            ->assertSee($oldLead->customer_name)
+            ->assertSee('Semua lead (1)', false);
+
+        $this->actingAs($this->coordinator)
+            ->get(route('sales-pocketbook.index', ['tab' => 'lead']))
+            ->assertOk()
+            ->assertSee($oldLead->customer_name)
+            ->assertSee('Semua lead (1)', false);
+    }
+
+    public function test_wp2271_report_header_columns_match_body_columns(): void
+    {
+        $content = $this->actingAs($this->coordinator)
+            ->get(route('sales-pocketbook.index', ['tab' => 'report', 'period' => 'week', 'monitor_date' => '2026-08-11']))
+            ->assertOk()
+            ->assertSee('Lead tanpa kabar')
+            ->getContent();
+
+        $dom = new \DOMDocument;
+        @$dom->loadHTML($content);
+        $xpath = new \DOMXPath($dom);
+        $table = $xpath->query("//table[contains(concat(' ', normalize-space(@class), ' '), ' spv-perf-table ')]")->item(0);
+        $this->assertNotNull($table);
+
+        $groupCells = $xpath->query('./thead/tr[1]/th', $table);
+        $columnCount = 0;
+        foreach ($groupCells as $cell) {
+            $columnCount += max(1, (int) $cell->getAttribute('colspan'));
+        }
+        $this->assertSame(9, $columnCount, 'Baris header pertama mencakup 9 kolom.');
+        $this->assertSame(8, $xpath->query('./thead/tr[2]/th', $table)->length);
+        $this->assertSame(9, $xpath->query('./tbody/tr[1]/td', $table)->length, 'Jumlah sel header = sel body.');
+    }
+
+    public function test_wp2271_last_week_period_matches_stage_movement_counts(): void
+    {
+        $lead = $this->lead($this->sales, 'Tatap muka minggu lalu', '2026-08-01');
+        $lead->forceFill(['met_at' => '2026-08-05 09:00:00'])->save();
+
+        $data = app(CoordinatorSalesMonitoringService::class)->resolve($this->coordinator, ['period' => 'last_week']);
+        $this->assertSame('2026-08-03', $data['period']['from']->toDateString());
+        $this->assertSame('2026-08-09', $data['period']['to']->toDateString());
+
+        $performance = app(TeamPerformanceService::class)->forSales($data['salesUsers'], $data['period'], $this->coordinator);
+        $row = collect($performance['rows'])->firstWhere('id', $this->sales->id);
+        $expected = app(SalesFeeReportService::class)->stageMovementCounts(
+            [$this->sales->id],
+            $data['period']['from']->startOfDay(),
+            $data['period']['to']->endOfDay(),
+        );
+        $this->assertSame(1, $expected[$this->sales->id]['tatap_muka']);
+        $this->assertSame($expected[$this->sales->id], $row['movement'], 'Minggu lalu memakai stageMovementCounts yang sama dengan Laporan Aktivitas Sales.');
+
+        $this->actingAs($this->coordinator)
+            ->get(route('sales-pocketbook.index', ['tab' => 'report', 'period' => 'last_week', 'monitor_date' => '2026-08-11']))
+            ->assertOk()
+            ->assertSee('Minggu lalu')
+            ->assertSee('Tatap muka');
+    }
+
+    private function staleContactLead(User $sales, string $name, string $stage): SalesLead
+    {
+        $lead = $this->lead($sales, $name, '2026-08-01');
+        $lead->forceFill(array_filter([
+            'lead_stage' => $stage === 'dihubungi' ? null : $stage,
+            'met_at' => in_array($stage, ['tatap_muka', 'survey'], true) ? '2026-08-01 09:00:00' : null,
+            'surveyed_at' => $stage === 'survey' ? '2026-08-01 10:00:00' : null,
+            'contacted_at' => $stage === 'dihubungi' ? '2026-08-01 09:00:00' : null,
+            'utj_at' => $stage === 'utj' ? '2026-08-01 09:00:00' : null,
+        ]))->save();
+
+        return $lead;
     }
 
     private function user(string $role, string $name, Branch $branch): User

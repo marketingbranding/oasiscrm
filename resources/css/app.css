@@ -626,8 +626,6 @@ body.sales-personal-page .sales-pocketbook-workspace { color: #141210 !important
 .coordinator-agenda-updates-count { display: inline-flex; margin: 0 16px 12px; border: 1px solid #141210; padding: 4px 7px; font-size: 11px; font-weight: 800; }
 @media (max-width: 767px) {
     body.coordinator-workspace-page { background: #fbf7ec !important; }
-    body.coordinator-workspace-page > header { display: none !important; }
-    body.coordinator-workspace-page .crm-shell-frame { padding-top: 0; }
     body.coordinator-workspace-page .crm-page-shell { width: min(100%, 780px); margin-inline: auto; padding: 28px 20px 32px; }
     body.coordinator-workspace-page .coordinator-mobile-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; font-size: 14px; font-weight: 900; letter-spacing: 0.04em; }
     body.coordinator-workspace-page .coordinator-today-heading { display: block; margin-bottom: 14px; }
@@ -876,6 +874,13 @@ body.sales-personal-page {
     --sales-reference-stamp: #b45309;
     background: var(--sales-reference-paper);
     font-family: Archivo, Arial, sans-serif;
+}
+
+body.coordinator-workspace-page {
+    --sales-reference-ink: #141210;
+    --sales-reference-paper: #fbf7ec;
+    --sales-reference-yellow: #fdc20f;
+    --sales-reference-muted: #5e594d;
 }
 
 body.sales-personal-page .crm-page-shell {
@@ -7600,6 +7605,15 @@ body.sales-personal-page #agenda-input.sales-receipt-bottom-bar .sales-receipt-a
 .coordinator-band-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .coordinator-band-action { padding: 8px 14px; border: 2px solid #111; background: #fcc20f; color: #111; font-size: 13px; font-weight: 900; text-decoration: none; }
 .coordinator-band-later { padding: 8px 14px; border: 2px solid #111; background: #fff; font-size: 13px; font-weight: 800; cursor: pointer; }
+.coordinator-page .spv-day-main { grid-template-columns: minmax(0, 1fr); }
+body.coordinator-workspace-page .crm-page-header-actions .crm-button--primary[data-accent='sales'] { border: 2px solid #141210; background: #141210; color: #fdc20f; font: 800 13px/1.2 Archivo, Arial, sans-serif; text-transform: none; }
+.coordinator-sheet { font-family: Archivo, Arial, sans-serif; }
+.coordinator-sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; border-bottom: 2px solid #141210; padding-bottom: 8px; }
+.coordinator-sheet-head button { min-height: 40px; border: 2px solid #141210; background: #fff; padding: 0 12px; font-weight: 800; cursor: pointer; }
+.coordinator-wizard-progress { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: flex-start; gap: 4px 12px; border-bottom: 2px solid #141210; padding-bottom: 10px; }
+@media (min-width: 768px) and (max-width: 1023.98px) {
+    .coordinator-page .coordinator-bottom-nav { display: none; }
+}
 
 @media (max-width: 1023.98px) {
     .team-date-nav-secondary { display: none; }

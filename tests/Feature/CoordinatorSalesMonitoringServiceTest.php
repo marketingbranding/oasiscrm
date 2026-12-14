@@ -148,7 +148,8 @@ class CoordinatorSalesMonitoringServiceTest extends TestCase
         $this->assertSame('custom', $data['period']['key']);
         $this->assertSame('2026-08-05', $data['period']['from']->toDateString());
         $this->assertSame('2026-08-07', $data['period']['to']->toDateString());
-        $this->assertSame(['Dalam Rentang'], $data['leads']->pluck('customer_name')->all());
+        // WP-2.27.1 A2: daftar Lead tim tidak difilter tanggal/periode.
+        $this->assertEqualsCanonicalizing(['Dalam Rentang', 'Di Luar Rentang'], $data['leads']->pluck('customer_name')->all());
         $this->assertSame(['Agenda Dalam Rentang'], $data['agendas']->pluck('title')->all());
         $this->assertSame(1, $data['kpi']['lead_new']);
         $this->assertSame(1, $data['kpi']['face_to_face']);
@@ -708,7 +709,7 @@ class CoordinatorSalesMonitoringServiceTest extends TestCase
     public function test_wp23_coordinator_lead_screen_shows_attention_badge_and_focus_filter(): void
     {
         $stale = $this->lead($this->sales, 'Lead Perhatian', '2026-08-01', $this->project, $this->branch);
-        $stale->forceFill(['current_status_changed_at' => Carbon::parse('2026-08-01 09:00:00')])->save();
+        $stale->forceFill(['lead_stage' => 'tatap_muka', 'met_at' => Carbon::parse('2026-08-01 09:00:00')])->save();
         $fresh = $this->lead($this->sales, 'Lead Aktif', '2026-08-10', $this->project, $this->branch);
         $fresh->forceFill(['current_status_changed_at' => Carbon::parse('2026-08-11 09:00:00')])->save();
 
@@ -719,8 +720,9 @@ class CoordinatorSalesMonitoringServiceTest extends TestCase
             ->assertOk()
             ->assertSeeText('Perlu tindakan');
 
+        // WP-2.27.1 A2: chip Perlu tindakan hanya Tatap muka/Survey tanpa kabar.
         $this->actingAs($this->coordinator)
-            ->get(route('sales-pocketbook.index', ['tab' => 'lead', 'focus' => 'attention', ...$period]))
+            ->get(route('sales-pocketbook.index', ['tab' => 'lead', 'lead_chip' => 'attention', ...$period]))
             ->assertOk()
             ->assertSeeText('Lead Perhatian')
             ->assertDontSeeText('Lead Aktif');

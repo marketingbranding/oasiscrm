@@ -4,7 +4,9 @@
 
 @section('content')
 @php
-    $query = fn (array $changes = []) => array_filter(array_merge(request()->only(['period', 'date_from', 'date_to', 'branch_id', 'coordinator_id', 'sales_id', 'monitor_date', 'monitor_status']), $changes), fn ($value) => filled($value));
+    $query = fn (array $changes = []) => array_filter(array_merge(request()->only(['period', 'date_from', 'date_to', 'branch_id', 'coordinator_id', 'sales_id', 'detail_sales_id', 'monitor_date', 'monitor_status']), $changes), fn ($value) => filled($value));
+    $detailSalesId = $filters['detail_sales_id'] ?? $filters['sales_id'] ?? null;
+    $detailCloseUrl = route('sales-pocketbook.index', $query(['detail_sales_id' => null]));
     $syncLabels = ['pending_create' => 'Belum Sync', 'synced' => 'Tersinkron', 'pending_update' => 'Perlu Sync Ulang', 'sync_failed' => 'Sync Gagal'];
     $monitorDate = $dayBoard['date'];
     $todayJakarta = \Carbon\CarbonImmutable::today(config('app.timezone'));
@@ -51,13 +53,13 @@
     $pendingBySales = collect($salesRows)->filter(fn ($row) => $row->pending_create + $row->pending_update + $row->sync_failed > 0)->sortByDesc(fn ($row) => $row->pending_create + $row->pending_update + $row->sync_failed)->values();
     $missingResultRows = collect($attention['missing_result'] ?? []);
     $belumKirimRows = $rowsAll->filter(fn (array $row) => $row['status'] === 'Belum kirim')->values();
-    $selectedSalesRow = $filters['sales_id'] ? $rowsAll->firstWhere('id', (int) $filters['sales_id']) : null;
+    $selectedSalesRow = $detailSalesId ? $rowsAll->firstWhere('id', (int) $detailSalesId) : null;
     $selectedSalesUser = $selectedSalesRow['sales'] ?? null;
     $moreSuffix = static fn (int $count): string => $count > 3 ? ' +'.($count - 3).' lainnya' : '';
     $selectedPhone = $selectedSalesUser ? (preg_replace('/\D+/', '', (string) ($selectedSalesUser->phone ?? '')) ?: '') : '';
     $selectedWaPhone = str_starts_with($selectedPhone, '0') ? '62'.substr($selectedPhone, 1) : $selectedPhone;
 @endphp
-<div class="spv-mon-page space-y-4 {{ $filters['sales_id'] ? 'has-sales-detail' : '' }}" x-data="{ rangeOpen: false, filterSheetOpen: false }">
+<div class="spv-mon-page space-y-4 {{ $detailSalesId ? 'has-sales-detail' : '' }}" x-data="{ rangeOpen: false, filterSheetOpen: false }">
     @if($teamMonitoring)<div class="tema-tinta-monitoring-wrapper">@include('crm.sales-pocketbook.partials.tema-tinta-monitoring-tim', ['teamMonitoring' => $teamMonitoring])</div>@endif
 
     <x-crm.page-header variant="canonical" class="spv-mon-header" eyebrow="Buku Saku Sales, hanya lihat" title="Monitoring tim" :description="$dayBoard['summary']">
@@ -80,7 +82,7 @@
         </nav>
         <div class="spv-date-nav">
             <a href="{{ route('sales-pocketbook.index', $query(['monitor_date' => $monitorDate->subDay()->toDateString()])) }}" aria-label="Hari sebelumnya">‹</a>
-            <strong>{{ $monitorDate->locale('id')->translatedFormat('l, d F Y') }}</strong>
+            <strong class="spv-date-full">{{ $monitorDate->locale('id')->translatedFormat('l, d F Y') }}</strong><strong class="spv-date-short">{{ $monitorDate->locale('id')->translatedFormat('D, d M') }}</strong>
             <a href="{{ route('sales-pocketbook.index', $query(['monitor_date' => $monitorDate->addDay()->toDateString()])) }}" aria-label="Hari berikutnya">›</a>
             <button type="button" class="spv-filter-open" @click="filterSheetOpen = true">Saring</button>
         </div>
@@ -146,8 +148,8 @@
                             @php($salesRow = $salesRowById->get($row['id']))
                             @php($pendingTotal = $salesRow ? $salesRow->pending_create + $salesRow->pending_update + $salesRow->sync_failed : 0)
                             @php([$statusText, $statusClass] = $statusOf($row))
-                            @php($rowUrl = route('sales-pocketbook.index', $query(['sales_id' => $row['id']])))
-                            <tr class="{{ (int) ($filters['sales_id'] ?? 0) === (int) $row['id'] ? 'is-selected' : '' }}" @click="window.location = @js($rowUrl)">
+                            @php($rowUrl = route('sales-pocketbook.index', $query(['detail_sales_id' => $row['id']])))
+                            <tr class="{{ (int) ($detailSalesId ?? 0) === (int) $row['id'] ? 'is-selected' : '' }}" @click="window.location = @js($rowUrl)">
                                 <td><a href="{{ $rowUrl }}" @click.stop>{{ $row['name'] }}</a><small>{{ \Illuminate\Support\Str::after($group['title'], 'Tim ') }}</small></td>
                                 <td><div class="spv-ruler">@foreach($row['agendas'] as $rulerAgenda)@php($block = $rulerBlock($rulerAgenda))@if($block)<span class="spv-ruler-block {{ $rulerAgenda->status === 'done' ? 'is-done' : 'is-pending' }}" style="left:{{ $block['left'] }}%;width:{{ $block['width'] }}%"></span>@endif @endforeach @if($isMonitorToday)<span class="spv-ruler-now" style="left:{{ $nowLeft }}%"></span>@endif</div></td>
                                 <td><span class="spv-status-chip {{ $statusClass }}">{{ $statusText }}</span></td>
@@ -167,7 +169,7 @@
                     @php($salesRow = $salesRowById->get($row['id']))
                     @php($pendingTotal = $salesRow ? $salesRow->pending_create + $salesRow->pending_update + $salesRow->sync_failed : 0)
                     @php([$statusText, $statusClass] = $statusOf($row))
-                    <a class="spv-sales-card" href="{{ route('sales-pocketbook.index', $query(['sales_id' => $row['id']])) }}">
+                    <a class="spv-sales-card" href="{{ route('sales-pocketbook.index', $query(['detail_sales_id' => $row['id']])) }}">
                         <span class="spv-sales-card-top"><strong>{{ $row['name'] }}</strong><span class="spv-status-chip {{ $statusClass }}">{{ $statusText }}</span></span>
                         <small>{{ $salesRow?->lead_count ?? 0 }} lead {{ $periodLeadLabel }}@if($pendingTotal > 0), {{ $pendingTotal }} belum ke Sheet @endif</small>
                         <span class="spv-ruler">@foreach($row['agendas'] as $rulerAgenda)@php($block = $rulerBlock($rulerAgenda))@if($block)<span class="spv-ruler-block {{ $rulerAgenda->status === 'done' ? 'is-done' : 'is-pending' }}" style="left:{{ $block['left'] }}%;width:{{ $block['width'] }}%"></span>@endif @endforeach @if($isMonitorToday)<span class="spv-ruler-now" style="left:{{ $nowLeft }}%"></span>@endif</span>
@@ -222,15 +224,16 @@
         </div>
     @endif
 
-    @if($filters['sales_id'] && $selectedSalesRow)
-        @php($selectedCoordinatorNames = implode('; ', $salesRowById->get((int) $filters['sales_id'])?->coordinator_names ?? []))
+    @if($detailSalesId && $selectedSalesRow)
+        @php($selectedCoordinatorNames = implode('; ', $salesRowById->get((int) $detailSalesId)?->coordinator_names ?? []))
         @php([$selectedStatusText, $selectedStatusClass] = $statusOf($selectedSalesRow))
+        <div class="spv-detail-backdrop" @click="window.location = @js($detailCloseUrl)" @keydown.escape.window="window.location = @js($detailCloseUrl)" aria-hidden="true"></div>
         <aside id="sales-detail" class="spv-sales-detail">
             <div class="spv-detail-topbar">
-                <a class="spv-detail-back" href="{{ route('sales-pocketbook.index', $query(['sales_id' => null])) }}">‹ Monitoring tim</a>
-                <a class="spv-detail-close" href="{{ route('sales-pocketbook.index', $query(['sales_id' => null])) }}" aria-label="Tutup detail sales">✕</a>
+                <a class="spv-detail-back" href="{{ $detailCloseUrl }}">‹ Monitoring tim</a>
+                <a class="spv-detail-close" href="{{ $detailCloseUrl }}" aria-label="Tutup detail sales">✕</a>
             </div>
-            <p class="spv-detail-coordinator">{{ $selectedCoordinatorNames ?: '-' }} · {{ $selectedSalesUser->branch?->name ?? $salesRowById->get((int) $filters['sales_id'])?->branch_name ?? '-' }}</p>
+            <p class="spv-detail-coordinator">{{ $selectedCoordinatorNames ?: '-' }} · {{ $selectedSalesUser->branch?->name ?? $salesRowById->get((int) $detailSalesId)?->branch_name ?? '-' }}</p>
             <h2>{{ $selectedSalesRow['name'] }}</h2>
             <span class="spv-status-chip {{ $selectedStatusClass }}">{{ $selectedStatusText }}</span>
             @if($selectedPhone)
@@ -296,7 +299,7 @@
         </form>
     </div>
 
-    @if($filters['sales_id'])
+    @if($detailSalesId)
         <section id="sales-detail-agendas" class="spv-mon-all-tables">
             <h2>Semua kegiatan</h2>
             <div class="crm-table-scroll"><table class="crm-data-table"><thead><tr><th>Tanggal</th><th>Kategori Aktivitas</th><th>Kegiatan</th><th>Lokasi</th><th>Hasil</th><th>Bukti</th><th>Status</th></tr></thead><tbody>

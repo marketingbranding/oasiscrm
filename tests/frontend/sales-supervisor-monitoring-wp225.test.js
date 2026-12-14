@@ -28,4 +28,11 @@ test('wp225 supervisor monitoring css: ruler, four numbers, detail panel, mobile
     assert.match(appStyles, /@media \(max-width: 1023\.98px\) \{/s);
     assert.match(appStyles, /\.spv-attention-section \{ order: 1;/s);
     assert.match(appStyles, /\.spv-mon-page\.has-sales-detail[^}]*display: none/s);
+    assert.match(appStyles, /\.spv-sales-card \.spv-ruler \{ display: block/s);
+    assert.match(appStyles, /\.spv-sales-card \.spv-ruler \{[^}]*height: 16px/s);
+    assert.match(appStyles, /\.spv-date-nav \{ display: grid !important; grid-template-columns: 42px minmax\(0, 1fr\) 42px auto/s);
+    assert.match(appStyles, /@media \(max-width: 479px\) \{[^}]*\.spv-date-full \{ display: none/s);
+    assert.match(appStyles, /\.spv-detail-backdrop \{[^}]*background: rgba\(17, 17, 17, \.35\)/s);
+    assert.match(view, /detail_sales_id/);
+    assert.match(view, /spv-date-short/);
 });

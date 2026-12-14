@@ -763,6 +763,24 @@ class SupervisorSalesPocketbookTest extends TestCase
             ->assertDontSee('Chat sales lewat WhatsApp');
     }
 
+    public function test_wp225_detail_sales_id_does_not_filter_table_or_numbers(): void
+    {
+        $response = $this->actingAs($this->supervisor)->get(route('sales-pocketbook.index', ['monitor_date' => '2026-08-10', 'detail_sales_id' => $this->sales1->id]));
+
+        $response->assertOk()
+            ->assertSee('detail_sales_id='.$this->sales1->id, false)
+            ->assertSee('Sales 2')
+            ->assertSee('Sales 3');
+        $this->assertSame(3, $response->viewData('dayBoard')['sales_count']);
+        $this->assertSame(3, $response->viewData('kpi')['sales_count']);
+    }
+
+    public function test_wp225_detail_sales_id_outside_team_is_not_found(): void
+    {
+        $this->actingAs($this->supervisor)->get(route('sales-pocketbook.index', ['monitor_date' => '2026-08-10', 'detail_sales_id' => $this->outsideSales->id]))
+            ->assertNotFound();
+    }
+
     private function timedAgenda(User $sales, string $title, string $date, string $start, string $end, int $duration, string $status = 'planned', ?string $result = null): ContentItem
     {
         return ContentItem::create([

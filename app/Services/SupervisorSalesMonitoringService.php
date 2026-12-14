@@ -84,9 +84,12 @@ class SupervisorSalesMonitoringService
         $coordinatorId = $coordinatorFilter !== self::DIRECT_COORDINATOR_FILTER && filled($coordinatorFilter) ? (int) $coordinatorFilter : null;
         $directFilter = $coordinatorFilter === self::DIRECT_COORDINATOR_FILTER;
         $salesId = filled($filters['sales_id'] ?? null) ? (int) $filters['sales_id'] : null;
+        $detailSalesId = filled($filters['detail_sales_id'] ?? null) ? (int) $filters['detail_sales_id'] : null;
+        $detailId = $detailSalesId ?? $salesId;
 
         abort_if($coordinatorFilter !== null && ! $directFilter && ! $team['coordinators']->contains('id', $coordinatorId), 403);
         abort_if($salesId && ! isset($team['coordinator_names_by_sales_id'][$salesId]) && ! in_array($salesId, $team['direct_sales_ids'], true), 403);
+        abort_if($detailSalesId && ! isset($team['coordinator_names_by_sales_id'][$detailSalesId]) && ! in_array($detailSalesId, $team['direct_sales_ids'], true), 404);
         abort_if($coordinatorFilter !== null && $salesId && ! $this->salesBelongsToFilter($team, $coordinatorId, $directFilter, $salesId), 403);
 
         $sales = $team['sales'];
@@ -171,11 +174,12 @@ class SupervisorSalesMonitoringService
             $coordinatorRows->prepend($directCoordinatorRow());
         }
 
-        $agendas = ($salesId || ! $paginate)
-            ? $this->agendaBase($salesIds, $period, $scope)->with(['owner:id,name', 'branch:id,name', 'salesProject:id,project_name', 'evidence'])->orderByDesc('scheduled_date')->orderByDesc('id')
+        $detailIds = $detailId ? [$detailId] : $salesIds;
+        $agendas = ($detailId || ! $paginate)
+            ? $this->agendaBase($detailIds, $period, $scope)->with(['owner:id,name', 'branch:id,name', 'salesProject:id,project_name', 'evidence'])->orderByDesc('scheduled_date')->orderByDesc('id')
             : null;
-        $leads = ($salesId || ! $paginate)
-            ? $this->leadAttention->decorate($this->leadBase($salesIds, $period, $scope))->with([
+        $leads = ($detailId || ! $paginate)
+            ? $this->leadAttention->decorate($this->leadBase($detailIds, $period, $scope))->with([
                 'sales:id,name',
                 'branch:id,name',
                 'project:id,project_name',
@@ -200,8 +204,8 @@ class SupervisorSalesMonitoringService
         $selectedSalesWeek = [];
         $selectedSalesStageCounts = ['lead_baru' => 0, 'dihubungi' => 0, 'tatap_muka' => 0, 'survey' => 0, 'utj' => 0];
         $selectedSalesStaleCount = 0;
-        if ($salesId) {
-            $selectedUser = $sales->firstWhere('id', $salesId);
+        if ($detailId) {
+            $selectedUser = $team['sales']->firstWhere('id', $detailId);
             $monitorDate = isset($filters['monitor_date'])
                 ? CarbonImmutable::createFromFormat('Y-m-d', $filters['monitor_date'], config('app.timezone'))
                 : CarbonImmutable::today(config('app.timezone'));
@@ -210,13 +214,13 @@ class SupervisorSalesMonitoringService
             $weekAgendas = ContentItem::query()
                 ->where('item_type', 'agenda')
                 ->where('agenda_type', ContentItem::SALES_AGENDA_TYPE)
-                ->where('owner_user_id', $salesId)
+                ->where('owner_user_id', $detailId)
                 ->whereDate('scheduled_date', '>=', $weekStart->toDateString())
                 ->whereDate('scheduled_date', '<=', $monitorDate->toDateString())
                 ->whereNotIn('status', ['cancelled', 'rescheduled'])
                 ->get(['scheduled_date', 'start_time', 'end_time', 'branch_id', 'is_outside_schedule']);
             $weekSubmissions = SalesAgendaDaySubmission::query()
-                ->where('owner_user_id', $salesId)
+                ->where('owner_user_id', $detailId)
                 ->whereDate('scheduled_date', '>=', $weekStart->toDateString())
                 ->whereDate('scheduled_date', '<=', $monitorDate->toDateString())
                 ->get(['scheduled_date', 'target_minutes'])
@@ -238,7 +242,7 @@ class SupervisorSalesMonitoringService
             }
             $stageFields = ['lead_stage', 'gugur_at', 'utj_at', 'surveyed_at', 'met_at', 'contacted_at', 'current_status'];
             SalesLead::query()
-                ->where('sales_user_id', $salesId)
+                ->where('sales_user_id', $detailId)
                 ->activeForLeadViews()
                 ->get($stageFields)
                 ->each(function (SalesLead $lead) use (&$selectedSalesStageCounts): void {
@@ -248,7 +252,7 @@ class SupervisorSalesMonitoringService
                     }
                 });
             $selectedSalesStaleCount = $this->leadAttention
-                ->attentionQueryFor(SalesLead::query()->where('sales_user_id', $salesId)->activeForLeadViews())
+                ->attentionQueryFor(SalesLead::query()->where('sales_user_id', $detailId)->activeForLeadViews())
                 ->get($stageFields)
                 ->filter(fn (SalesLead $lead): bool => in_array($lead->resolveStageV3(), ['tatap_muka', 'survey'], true))
                 ->count();
@@ -259,7 +263,7 @@ class SupervisorSalesMonitoringService
             'selectedSalesStageCounts' => $selectedSalesStageCounts,
             'selectedSalesStaleCount' => $selectedSalesStaleCount,
             'period' => $period,
-            'filters' => ['period' => $period['key'], 'date_from' => $period['from']->toDateString(), 'date_to' => $period['to']->toDateString(), 'branch_id' => $selectedBranchId, 'coordinator_id' => $coordinatorFilter, 'sales_id' => $salesId],
+            'filters' => ['period' => $period['key'], 'date_from' => $period['from']->toDateString(), 'date_to' => $period['to']->toDateString(), 'branch_id' => $selectedBranchId, 'coordinator_id' => $coordinatorFilter, 'sales_id' => $salesId, 'detail_sales_id' => $detailSalesId],
             'coordinators' => $team['coordinators'],
             'salesUsers' => $coordinatorId ? $team['sales']->whereIn('id', $team['sales_ids_by_coordinator'][$coordinatorId] ?? [])->values() : ($directFilter ? $team['sales']->whereIn('id', $team['direct_sales_ids'])->values() : $team['sales']),
             'kpi' => [

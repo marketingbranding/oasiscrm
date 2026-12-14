@@ -81,6 +81,7 @@ class SupervisorSalesPocketbookController extends Controller
             'branch_id' => ['nullable', 'integer', 'min:1'],
             'coordinator_id' => ['nullable', 'string', 'regex:/^(direct|[1-9][0-9]*)$/'],
             'sales_id' => ['nullable', 'integer', 'min:1'],
+            'detail_sales_id' => ['nullable', 'integer', 'min:1'],
             'monitor_date' => ['nullable', 'date_format:Y-m-d'],
             'monitor_status' => ['nullable', 'in:all,belum_kirim,kurang,tercapai'],
             'monitor_coordinator_id' => ['nullable', 'integer', 'min:1'],

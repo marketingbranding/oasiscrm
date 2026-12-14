@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Crm;
 
 use App\Http\Controllers\Controller;
 use App\Models\LeadMaster;
+use App\Services\BranchManagerSalesPocketbookService;
 use App\Services\SupervisorSalesMonitoringService;
 use App\Services\TeamDayMonitoringPresenter;
 use App\Services\TeamDayStatusCalendarService;
@@ -14,7 +15,10 @@ use Illuminate\View\View;
 
 class BranchManagerSalesPocketbookController extends Controller
 {
-    public function __construct(private readonly SupervisorSalesMonitoringService $monitoring) {}
+    public function __construct(
+        private readonly SupervisorSalesMonitoringService $monitoring,
+        private readonly BranchManagerSalesPocketbookService $summary,
+    ) {}
 
     public function index(Request $request): View|Response
     {
@@ -58,7 +62,22 @@ class BranchManagerSalesPocketbookController extends Controller
             'summary' => null,
         ];
 
+        $dayFilters = [
+            'view' => 'harian',
+            'period' => 'today',
+            'monitor_date' => $filters['monitor_date'] ?? null,
+            'project_id' => $selectedProjectId,
+        ];
+
         if ($tab === 'summary') {
+            $resolved = $this->monitoring->resolve($user, $dayFilters);
+            $data['summary'] = $this->summary->build(
+                $user,
+                $scope,
+                $selectedProjectId,
+                $this->dayBoard($user, $resolved, $dayFilters),
+            );
+
             return view('crm.sales-pocketbook.branch-manager-pocketbook', $data);
         }
 
@@ -78,22 +97,7 @@ class BranchManagerSalesPocketbookController extends Controller
         $data = array_merge($data, $this->monitoring->resolve($user, $monitoringFilters));
 
         if ($view === 'harian') {
-            $visibleSalesIds = collect($data['salesUsers'])->pluck('id')->map(fn ($id): int => (int) $id)->all();
-            $teamGroups = collect($this->monitoring->teamGroupsFor($user, $monitoringFilters))
-                ->map(fn (array $group): array => [...$group, 'sales' => $group['sales']->whereIn('id', $visibleSalesIds)->values()])
-                ->filter(fn (array $group): bool => $group['sales']->isNotEmpty())
-                ->values()
-                ->all();
-            $presenterFilters = $monitoringFilters;
-            $presenterFilters['monitor_status'] = 'all';
-            $data['dayBoard'] = app(TeamDayMonitoringPresenter::class)->present(
-                $user,
-                $teamGroups,
-                isset($monitoringFilters['monitor_date'])
-                    ? CarbonImmutable::createFromFormat('Y-m-d', $monitoringFilters['monitor_date'], config('app.timezone'))
-                    : CarbonImmutable::today(config('app.timezone')),
-                $presenterFilters,
-            );
+            $data['dayBoard'] = $this->dayBoard($user, $data, $monitoringFilters);
             $data['calendar'] = app(TeamDayStatusCalendarService::class)->month(
                 $data['dayBoard']['date'],
                 $data['salesUsers'],
@@ -107,5 +111,30 @@ class BranchManagerSalesPocketbookController extends Controller
         }
 
         return view('crm.sales-pocketbook.branch-manager-pocketbook', $data);
+    }
+
+    /**
+     * @param  array<string, mixed>  $resolved
+     * @param  array<string, mixed>  $filters
+     * @return array<string, mixed>
+     */
+    private function dayBoard($user, array $resolved, array $filters): array
+    {
+        $visibleSalesIds = collect($resolved['salesUsers'])->pluck('id')->map(fn ($id): int => (int) $id)->all();
+        $teamGroups = collect($this->monitoring->teamGroupsFor($user, $filters))
+            ->map(fn (array $group): array => [...$group, 'sales' => $group['sales']->whereIn('id', $visibleSalesIds)->values()])
+            ->filter(fn (array $group): bool => $group['sales']->isNotEmpty())
+            ->values()
+            ->all();
+        $filters['monitor_status'] = 'all';
+
+        return app(TeamDayMonitoringPresenter::class)->present(
+            $user,
+            $teamGroups,
+            isset($filters['monitor_date'])
+                ? CarbonImmutable::createFromFormat('Y-m-d', $filters['monitor_date'], config('app.timezone'))
+                : CarbonImmutable::today(config('app.timezone')),
+            $filters,
+        );
     }
 }

@@ -7,9 +7,15 @@ use App\Models\ContentItem;
 use App\Models\LeadMaster;
 use App\Models\Role;
 use App\Models\SalesCoordinatorSales;
+use App\Models\SalesLead;
+use App\Models\SalesLeadTarget;
 use App\Models\User;
+use App\Services\LeadAttentionService;
+use App\Services\SalesFeeReportService;
 use App\Services\SalesPocketbookOnboardingService;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Tests\TestCase;
 
 class BranchManagerPocketbookWp228Test extends TestCase
@@ -40,6 +46,7 @@ class BranchManagerPocketbookWp228Test extends TestCase
     {
         parent::setUp();
 
+        $this->travelTo(Carbon::parse('2026-12-14 10:00:00', config('app.timezone')));
         $this->branch = Branch::create(['name' => 'Solo', 'code' => 'SLO', 'is_active' => true]);
         $this->outsideBranch = Branch::create(['name' => 'Luar', 'code' => 'LUA', 'is_active' => true]);
         $this->project = LeadMaster::create(['branch_id' => $this->branch->id, 'project_name' => 'Proyek Solo', 'is_active' => true]);
@@ -53,6 +60,12 @@ class BranchManagerPocketbookWp228Test extends TestCase
         $this->sales = $this->salesUser('Sales Solo', $this->coordinator, $this->project);
         $this->salesUser('Sales Kedua', $this->secondCoordinator, $this->secondProject);
         $this->salesUser('Sales Luar', null, $this->outsideProject, $this->outsideBranch);
+    }
+
+    protected function tearDown(): void
+    {
+        $this->travelBack();
+        parent::tearDown();
     }
 
     public function test_wp228_branch_manager_lands_on_buku_saku_cabang_read_only_frame(): void
@@ -139,6 +152,107 @@ class BranchManagerPocketbookWp228Test extends TestCase
             'start_time' => '10:00',
             'end_time' => '11:00',
         ])->assertForbidden();
+    }
+
+    public function test_wp228_summary_project_stale_and_funnel_match_existing_services(): void
+    {
+        $stale = $this->lead($this->sales, 'Lead Tanpa Kabar', '2026-12-02');
+        $stale->forceFill(['lead_stage' => 'tatap_muka', 'met_at' => CarbonImmutable::now()->subDays(60)])->save();
+        $moved = $this->lead($this->sales, 'Lead UTJ', '2026-12-03');
+        $moved->forceFill(['lead_stage' => 'utj', 'utj_at' => '2026-12-05 09:00:00'])->save();
+        $secondUser = $this->salesUser('Sales Ketiga', $this->secondCoordinator, $this->secondProject);
+        $this->lead($secondUser, 'Lead Kedua', '2026-12-04', $this->secondProject);
+
+        SalesLeadTarget::create([
+            'sales_user_id' => $this->sales->id,
+            'period_year' => 2026,
+            'period_month' => 12,
+            'target_month' => '2026-12-01',
+            'lead_target' => 20,
+        ]);
+        SalesLeadTarget::create([
+            'sales_user_id' => $secondUser->id,
+            'period_year' => 2026,
+            'period_month' => 12,
+            'target_month' => '2026-12-01',
+            'lead_target' => 10,
+        ]);
+
+        $response = $this->actingAs($this->branchManager)->get(route('sales-pocketbook.index'))->assertOk();
+        $summary = $response->viewData('summary');
+
+        $projectCard = collect($summary['projects'])->firstWhere('id', $this->project->id);
+        $expectedStale = app(LeadAttentionService::class)->contactStaleLeads(
+            SalesLead::query()
+                ->whereIn('sales_user_id', [$this->sales->id])
+                ->whereIn('project_id', [$this->project->id])
+                ->activeForLeadViews()
+        )->count();
+        $this->assertSame($expectedStale, $projectCard['stale_count']);
+        $this->assertSame(1, $projectCard['stale_count']);
+
+        $expectedMovement = app(SalesFeeReportService::class)->stageMovementCounts(
+            [$this->sales->id],
+            CarbonImmutable::parse('2026-12-01')->startOfDay(),
+            CarbonImmutable::parse('2026-12-31')->endOfDay(),
+            $this->branch->id,
+            [$this->project->id],
+        );
+        $this->assertSame($expectedMovement[$this->sales->id]['utj'], $projectCard['movement']['utj']);
+
+        $this->assertSame(20, $projectCard['target']);
+        $this->assertSame(2, $projectCard['lead_count']);
+        $secondCard = collect($summary['projects'])->firstWhere('id', $this->secondProject->id);
+        $this->assertSame(10, $secondCard['target']);
+        $this->assertSame(1, $secondCard['lead_count']);
+
+        $this->assertSame(30, $summary['branch']['target']);
+        $this->assertSame(3, $summary['branch']['lead_count']);
+        $this->assertSame(1, $summary['branch']['utj_count']);
+
+        $response->assertSee('Corong lead Desember 2026')
+            ->assertSee('Perlu keputusan BM')
+            ->assertSee('Proyek Solo')
+            ->assertSee('Proyek Kedua')
+            ->assertSee('dari target 20');
+    }
+
+    public function test_wp228_summary_decisions_put_red_projects_without_coordinator_first(): void
+    {
+        $thirdProject = LeadMaster::create(['branch_id' => $this->branch->id, 'project_name' => 'Proyek Tanpa Koordinator', 'is_active' => true]);
+        $direct = $this->user('sales', 'Sales Tanpa Koordinator', $this->branch, $this->supervisor);
+        $direct->assignedProjects()->attach($thirdProject, ['is_primary' => true, 'is_active' => true]);
+        SalesLeadTarget::create([
+            'sales_user_id' => $direct->id,
+            'period_year' => 2026,
+            'period_month' => 12,
+            'target_month' => '2026-12-01',
+            'lead_target' => 5,
+        ]);
+
+        $response = $this->actingAs($this->branchManager)
+            ->get(route('sales-pocketbook.index'))
+            ->assertOk();
+        $summary = $response->viewData('summary');
+
+        $decisions = $summary['decisions'];
+        $this->assertNotEmpty($decisions);
+        $this->assertSame('red', $decisions[0]['tone']);
+        $response->assertSee('Koordinator belum ada · 1 sales langsung ke SPV');
+        $this->assertTrue(collect($decisions)->contains(fn (array $item): bool => str_contains($item['title'], 'belum punya target')));
+        $this->assertTrue(collect($summary['supervisors'])->contains(fn (array $box): bool => $box['name'] === 'SPV Solo'));
+    }
+
+    private function lead(User $sales, string $name, string $date, ?LeadMaster $project = null): SalesLead
+    {
+        return SalesLead::create([
+            'branch_id' => $this->branch->id,
+            'project_id' => ($project ?? $this->project)->id,
+            'sales_user_id' => $sales->id,
+            'lead_date' => $date,
+            'customer_name' => $name,
+            'created_by' => $sales->id,
+        ]);
     }
 
     private function user(string $role, string $name, Branch $branch, ?User $supervisor = null): User

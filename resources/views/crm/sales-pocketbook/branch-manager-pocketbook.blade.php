@@ -72,7 +72,101 @@
     </div>
 
     @if($tab === 'summary')
-        <p class="bm-summary-placeholder">Ringkasan cabang belum tersedia.</p>
+        @php
+            $branch = $summary['branch'];
+            $monthLabel = \Carbon\CarbonImmutable::today(config('app.timezone'))->locale('id')->translatedFormat('F Y');
+            $decisions = collect($summary['decisions']);
+            $funnelMax = max(1, collect($summary['funnel'])->max('total'));
+        @endphp
+        <div class="bm-summary space-y-4">
+        <section class="bm-branch-map" aria-label="Peta cabang">
+            <article class="bm-branch-box">
+                <p class="bm-branch-eyebrow">Cabang</p>
+                <h2>{{ $branch['name'] ?? 'Cabang belum ditentukan' }}</h2>
+                <p class="bm-branch-lead"><strong>{{ $branch['lead_count'] }}</strong> lead bulan ini <span>{{ $branch['target_label'] }}</span></p>
+                <div class="bm-progress"><span class="is-{{ $branch['pace']['tone'] }}" style="width: {{ $branch['pace']['percent'] }}%"></span><i style="left: {{ min(100, $branch['day_index'] / $branch['days_in_month'] * 100) }}%"></i></div>
+                <p class="bm-progress-caption">{{ $branch['pace']['label'] }} · hari ke-{{ $branch['day_index'] }} dari {{ $branch['days_in_month'] }}</p>
+                <dl class="bm-branch-numbers">
+                    <div><dt>UTJ bulan ini</dt><dd>{{ $branch['utj_count'] }}</dd></div>
+                    <div><dt>Rencana terkirim hari ini</dt><dd>{{ $branch['plans_submitted'] }}/{{ $branch['plans_total'] }}</dd></div>
+                    <div><dt>Tanpa kabar</dt><dd>{{ $branch['stale_count'] }}</dd></div>
+                </dl>
+            </article>
+            <div class="bm-supervisor-row" aria-label="Tim per SPV">
+                @forelse($summary['supervisors'] as $box)
+                    <article class="bm-supervisor-box">
+                        <h3>{{ $box['name'] }}</h3>
+                        <p>{{ $box['sales_count'] }} sales @if(! $box['direct'] && $box['coordinator_count'] > 0)· {{ $box['coordinator_count'] }} koordinator @endif</p>
+                    </article>
+                @empty
+                    <article class="bm-supervisor-box"><h3>Langsung ke BM</h3><p>Tidak ada SPV di cabang ini.</p></article>
+                @endforelse
+            </div>
+        </section>
+
+        <p class="bm-path-note">{{ $summary['path_note'] }}</p>
+
+        <section class="bm-project-cards" aria-label="Kartu proyek">
+            @foreach($summary['projects'] as $project)
+                <a class="bm-project-card" href="{{ $url(['tab' => 'summary', 'project_id' => $project['id']]) }}">
+                    <h3>{{ $project['name'] }}</h3>
+                    <p class="bm-project-chips">
+                        @forelse($project['coordinators'] as $coordinatorName)
+                            <span class="bm-chip">{{ $coordinatorName }}</span>
+                        @empty
+                            <span class="bm-chip is-red">Koordinator belum ada · {{ $project['sales_count'] }} sales langsung ke SPV</span>
+                        @endforelse
+                    </p>
+                    <p class="bm-project-lead"><strong>{{ $project['lead_count'] }}</strong> lead bulan ini
+                        <span>{{ $project['target'] > 0 ? 'dari target '.$project['target'] : 'target belum ditetapkan' }}</span></p>
+                    <div class="bm-progress"><span class="is-{{ $project['pace']['tone'] }}" style="width: {{ $project['pace']['percent'] }}%"></span><i style="left: {{ min(100, $branch['day_index'] / $branch['days_in_month'] * 100) }}%"></i></div>
+                    <p class="bm-progress-caption">{{ $project['pace']['label'] }} · rencana terkirim hari ini {{ $project['plans_submitted'] }}/{{ $project['plans_total'] }}</p>
+                    <p class="bm-project-stale">{{ $project['stale_count'] }} Tatap muka/Survey tanpa kabar</p>
+                </a>
+            @endforeach
+        </section>
+
+        <section class="bm-decisions" aria-label="Perlu keputusan BM">
+            <h2>Perlu keputusan BM</h2>
+            @if($decisions->isEmpty())
+                <p class="bm-decisions-empty">Tidak ada yang perlu keputusan hari ini.</p>
+            @else
+                <ul>
+                    @foreach($decisions as $decision)
+                        <li class="is-{{ $decision['tone'] }}">
+                            <div><strong>{{ $decision['title'] }}</strong><span>{{ $decision['detail'] }}</span></div>
+                            <a href="{{ $decision['url'] }}">{{ $decision['label'] }}</a>
+                        </li>
+                    @endforeach
+                </ul>
+            @endif
+        </section>
+
+        <section class="bm-funnel" aria-label="Corong lead">
+            <h2>Corong lead {{ $monthLabel }}</h2>
+            @foreach($summary['funnel'] as $stage)
+                <div class="bm-funnel-stage">
+                    <h3>{{ $stage['label'] }}</h3>
+                    <div class="bm-funnel-total" title="{{ $stage['label'] }} cabang">
+                        <span class="bm-funnel-bar is-total" style="width: {{ $stage['total'] > 0 ? max(4, round($stage['total'] / $funnelMax * 100)) : 0 }}%"></span>
+                        <strong>{{ $stage['total'] }}</strong>
+                    </div>
+                    <div class="bm-funnel-projects">
+                        @foreach($stage['rows'] as $index => $row)
+                            <div class="bm-funnel-row" title="{{ $row['name'] }}">
+                                <span class="bm-funnel-name">{{ $row['name'] }}</span>
+                                <span class="bm-funnel-track"><span class="bm-funnel-bar is-{{ $index === 0 ? 'black' : ($index === 1 ? 'yellow' : 'gray') }}" style="width: {{ max(4, round($row['count'] / $stage['max'] * 100)) }}%"></span></span>
+                                <strong>{{ $row['count'] }}</strong>
+                                @if($stage['key'] === 'utj')
+                                    <small>Lead → UTJ {{ $row['ratio'] }}%</small>
+                                @endif
+                            </div>
+                        @endforeach
+                    </div>
+                </div>
+            @endforeach
+        </section>
+        </div>
     @elseif($tab === 'today')
         <div class="spv-date-bar">
             <div class="spv-date-nav">

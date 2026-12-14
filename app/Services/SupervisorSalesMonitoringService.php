@@ -17,7 +17,7 @@ class SupervisorSalesMonitoringService
 {
     private const DIRECT_COORDINATOR_FILTER = 'direct';
 
-    private const DIRECT_COORDINATOR_LABEL = 'Langsung di bawah SPV';
+    public const DIRECT_COORDINATOR_LABEL = 'Langsung di bawah SPV';
 
     public function __construct(
         private readonly OrganizationScopeService $organizationScope,
@@ -417,7 +417,13 @@ class SupervisorSalesMonitoringService
         ];
     }
 
-    private function team(User $actor, array $scope, bool $includeHistorical = false): array
+    /**
+     * Tim dalam scope aktor: atasan, koordinator, sales, dan peta penugasan.
+     *
+     * @param  array{branch_ids: array<int, int>, project_ids: array<int, int>}  $scope
+     * @return array<string, mixed>
+     */
+    public function team(User $actor, array $scope, bool $includeHistorical = false): array
     {
         $canonical = $this->salesTeamScope->forWorkspace($actor, $scope['branch_ids'], $scope['project_ids'], includeHistorical: $includeHistorical);
         $coordinators = $canonical['coordinators']->sortBy('name')->values();
@@ -457,10 +463,13 @@ class SupervisorSalesMonitoringService
 
         return [
             'coordinators' => $coordinators,
+            'supervisors' => $canonical['supervisors'],
+            'coordinator_ids_by_supervisor' => $canonical['coordinator_ids_by_supervisor'],
             'sales' => $sales,
             'coordinator_names_by_sales_id' => $coordinatorNamesBySalesId,
             'direct_sales_ids' => $directSalesIds,
             'sales_ids_by_coordinator' => $salesIdsByCoordinator,
+            'sales_ids_direct_by_supervisor' => $canonical['sales_ids_direct_by_supervisor'],
         ];
     }
 

@@ -9,6 +9,7 @@ use App\Models\Branch;
 use App\Models\LeadMaster;
 use App\Models\User;
 use App\Services\ProjectAdministrationService;
+use App\Services\ProjectSpreadsheetService;
 use App\Services\SalesLeadSheetOptionService;
 use App\Services\SystemAdministrationAuthorizationService;
 use Illuminate\Http\Request;
@@ -90,7 +91,8 @@ class ProjectController extends Controller
             }
         }
 
-        return view('crm.projects.edit', compact('project', 'branches', 'projectOptions', 'sheetOptionsWarning'));
+        return view('crm.projects.edit', compact('project', 'branches', 'projectOptions', 'sheetOptionsWarning'))
+            ->with('projectSpreadsheet', $project->spreadsheet);
     }
 
     public function update(UpdateProjectRequest $request, LeadMaster $project, ProjectAdministrationService $projects)
@@ -102,6 +104,25 @@ class ProjectController extends Controller
 
         return redirect()->route('projects.index', array_filter($request->only(['branch_id'])))
             ->with('success', 'Proyek berhasil diperbarui.');
+    }
+
+    public function updateSpreadsheet(Request $request, LeadMaster $project, ProjectSpreadsheetService $spreadsheets)
+    {
+        $this->authorizeSystemAdministration();
+        abort_unless($request->user()?->isSuperadmin(), 403);
+
+        $data = $request->validate([
+            'spreadsheet_input' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        try {
+            $spreadsheets->saveForProject($request->user(), $project, $data['spreadsheet_input'] ?? null);
+        } catch (\InvalidArgumentException $exception) {
+            return back()->withErrors(['spreadsheet_input' => $exception->getMessage()])->withInput();
+        }
+
+        return redirect()->route('projects.edit', ['project' => $project->id])
+            ->with('success', 'ID spreadsheet proyek disimpan.');
     }
 
     public function destroy(Request $request, LeadMaster $project, ProjectAdministrationService $projects)

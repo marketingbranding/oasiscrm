@@ -56,6 +56,24 @@
                 </div>
             </form>
 
+            <div class="border-t-2 border-black mt-6 pt-4">
+                <h3 class="font-[Helvetica] font-bold text-xs uppercase mb-1">File spreadsheet proyek</h3>
+                <p class="text-xs font-[Helvetica] mb-3">Satu file per proyek, terpisah dari file sinkron lama per cabang. Tempel URL penuh atau ID file; yang disimpan hanya ID-nya. Kosongkan untuk melepas file.</p>
+                <form method="POST" action="{{ route('projects.spreadsheet.update', ['project' => $project->id]) }}" class="space-y-3">
+                    @csrf
+                    @method('PUT')
+                    <div>
+                        <label for="spreadsheet-input" class="font-[Helvetica] font-bold text-xs uppercase block mb-1">ID spreadsheet proyek</label>
+                        <input id="spreadsheet-input" type="text" name="spreadsheet_input" value="{{ old('spreadsheet_input', $projectSpreadsheet?->spreadsheet_id) }}" placeholder="URL atau ID spreadsheet Google" class="w-full border-2 border-black px-3 py-2 text-sm font-['Times_New_Roman'] bg-white rounded-none @error('spreadsheet_input') border-[#e91d2a] @enderror">
+                        @error('spreadsheet_input') <p class="text-[#e91d2a] text-xs mt-1 font-[Helvetica] font-bold">{{ $message }}</p> @enderror
+                    </div>
+                    @if($projectSpreadsheet?->spreadsheet_id)
+                        <p class="text-xs font-[Helvetica]">Status terakhir: {{ $projectSpreadsheet->last_status ?? 'belum diperiksa' }}@if($projectSpreadsheet->last_checked_at) &middot; {{ $projectSpreadsheet->last_checked_at->format('d/m/Y H.i') }} @endif</p>
+                    @endif
+                    <button type="submit" class="bg-black text-white px-6 py-2 text-sm font-[Helvetica] font-bold border-2 border-black rounded-none hover:bg-gray-800">Simpan ID spreadsheet</button>
+                </form>
+            </div>
+
             @if($project->is_active)
             <div class="border-t-2 border-black mt-6 pt-4">
                 <form method="POST" action="{{ route('projects.destroy', ['project' => $project->id]) }}"

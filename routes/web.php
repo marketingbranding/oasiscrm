@@ -494,6 +494,7 @@ Route::middleware(['auth', 'active', 'verified', 'password.changed', 'operationa
         Route::resource('projects', ProjectController::class)
             ->middleware('module.maintenance:projects')
             ->middlewareFor(['store', 'update', 'destroy'], 'not.impersonating');
+        Route::put('/projects/{project}/spreadsheet', [ProjectController::class, 'updateSpreadsheet'])->middleware('not.impersonating')->name('projects.spreadsheet.update');
         Route::middleware(['module.maintenance:kavling', 'system.admin:kavlings'])->group(function () {
             Route::get('/projects/{project}/kavlings', [KavlingController::class, 'index'])->name('kavlings.index');
             Route::get('/projects/{project}/kavlings/bulk-import', [KavlingController::class, 'bulkImport'])->name('kavlings.bulk-import');

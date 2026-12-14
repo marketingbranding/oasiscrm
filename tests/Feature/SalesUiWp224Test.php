@@ -7,6 +7,7 @@ use App\Models\Branch;
 use App\Models\ContentItem;
 use App\Models\LeadMaster;
 use App\Models\Role;
+use App\Models\SalesAgendaDaySubmission;
 use App\Models\SalesLead;
 use App\Models\User;
 use App\Services\OptimisticLockService;
@@ -172,6 +173,92 @@ class SalesUiWp224Test extends TestCase
             ->assertOk()
             ->assertSee('Istirahat 12.00–13.00')
             ->assertDontSee('Jam kosong 12.00–13.00');
+    }
+
+    public function test_wp2241_all_done_below_target_still_offers_add_agenda(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-07-27 09:00:00', config('app.timezone')));
+        [, $project, $sales] = $this->salesContext();
+        $this->agenda($sales, $project, '2026-07-27', 'done', 'Agenda Selesai WP2241', '08:00', '08:30', 30);
+
+        $content = $this->actingAs($sales)->get(route('sales-agendas.index', ['tab' => 'agenda']))
+            ->assertOk()
+            ->getContent();
+
+        $this->assertStringContainsString('Semua kegiatan sudah selesai. Kirim ke koordinator bila target tercapai.', $content);
+        $this->assertSame(1, substr_count($content, '<span>+ Tambah agenda</span>'));
+        $this->assertStringContainsString('sales-draft-add-trigger', $content);
+        $this->assertStringContainsString('Tambah 7,5 jam lagi supaya bisa dikirim.', $content);
+    }
+
+    public function test_wp2241_all_done_at_target_offers_add_agenda_and_active_submit(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-07-27 09:00:00', config('app.timezone')));
+        [, $project, $sales] = $this->salesContext();
+        $this->agenda($sales, $project, '2026-07-27', 'done', 'Agenda Penuh WP2241', '08:00', '16:00', 480);
+
+        $content = $this->actingAs($sales)->get(route('sales-agendas.index', ['tab' => 'agenda']))
+            ->assertOk()
+            ->getContent();
+
+        $this->assertSame(1, substr_count($content, '<span>+ Tambah agenda</span>'));
+        $this->assertStringContainsString('Sobek dan kirim ke koordinator', $content);
+        $this->assertStringNotContainsString('sales-receipt-submit-disabled', $content);
+    }
+
+    public function test_wp2241_empty_draft_and_mixed_states_have_exactly_one_add_agenda_button(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-07-27 09:00:00', config('app.timezone')));
+        [, $project, $sales] = $this->salesContext();
+
+        $empty = $this->actingAs($sales)->get(route('sales-agendas.index', ['tab' => 'agenda']))->assertOk()->getContent();
+        $this->assertSame(1, substr_count($empty, '<span>+ Tambah agenda</span>'));
+
+        $this->agenda($sales, $project, '2026-07-27', 'planned', 'Agenda Draft WP2241', '08:00', '09:00', 60);
+        $draft = $this->actingAs($sales)->get(route('sales-agendas.index', ['tab' => 'agenda']))->assertOk()->getContent();
+        $this->assertSame(1, substr_count($draft, '<span>+ Tambah agenda</span>'));
+
+        $this->agenda($sales, $project, '2026-07-27', 'done', 'Agenda Campuran WP2241', '09:00', '10:00', 60);
+        $mixed = $this->actingAs($sales)->get(route('sales-agendas.index', ['tab' => 'agenda']))->assertOk()->getContent();
+        $this->assertSame(1, substr_count($mixed, '<span>+ Tambah agenda</span>'));
+    }
+
+    public function test_wp2241_submitted_day_keeps_additional_agenda_button(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-07-27 09:00:00', config('app.timezone')));
+        [, $project, $sales] = $this->salesContext();
+        $this->agenda($sales, $project, '2026-07-27', 'done', 'Agenda Terkirim WP2241', '08:00', '16:00', 480);
+        SalesAgendaDaySubmission::create([
+            'owner_user_id' => $sales->id,
+            'scheduled_date' => '2026-07-27',
+            'target_minutes' => 480,
+            'normal_minutes_at_submission' => 480,
+            'is_weekend' => false,
+            'is_free_day' => false,
+            'submitted_at' => now(),
+        ]);
+
+        $content = $this->actingAs($sales)->get(route('sales-agendas.index', ['tab' => 'agenda']))
+            ->assertOk()
+            ->getContent();
+
+        $this->assertStringContainsString('+ Tambah agenda tambahan', $content);
+        $this->assertStringNotContainsString('<span>+ Tambah agenda</span>', $content);
+    }
+
+    public function test_wp2241_changelog_is_idempotent_and_reversible(): void
+    {
+        $title = 'Perbaiki tombol tambah agenda yang hilang';
+        $migration = require database_path('migrations/2026_12_14_090000_add_wp2241_tambah_agenda_changelog.php');
+
+        $migration->up();
+        $migration->up();
+
+        $this->assertSame(1, DB::table('changelogs')->whereNull('version')->where('title', $title)->count());
+
+        $migration->down();
+
+        $this->assertSame(0, DB::table('changelogs')->whereNull('version')->where('title', $title)->count());
     }
 
     public function test_wp224_changelog_is_idempotent_and_reversible(): void

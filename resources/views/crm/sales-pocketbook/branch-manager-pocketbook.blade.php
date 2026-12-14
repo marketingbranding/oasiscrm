@@ -195,7 +195,7 @@
                         <h3>{{ $stage['label'] }}</h3>
                         <div class="bm-funnel-bars">
                             @foreach($stage['rows'] as $row)
-                                <div class="bm-funnel-row" title="{{ $row['name'] }}: {{ $row['count'] }}">
+                                <div class="bm-funnel-row{{ $row['count'] > 0 ? '' : ' is-zero' }}" title="{{ $row['name'] }}: {{ $row['count'] }}">
                                     @if($row['count'] > 0)
                                         <span class="bm-funnel-bar is-{{ $summary['funnel_legend'][$loop->index]['class'] ?? 'gray' }}" style="width: {{ round($row['count'] / $funnelLeadMax * 100) }}%"></span>
                                     @endif

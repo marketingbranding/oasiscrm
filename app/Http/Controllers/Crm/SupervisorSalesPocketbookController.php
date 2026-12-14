@@ -21,9 +21,14 @@ class SupervisorSalesPocketbookController extends Controller
     {
         $this->authorizeSupervisor($request);
         $filters = $this->validatedFilters($request);
+        $filters['view'] = $filters['view'] ?? 'harian';
+        if ($filters['view'] === 'kinerja' && empty($filters['period'] ?? null)) {
+            $filters['period'] = 'week';
+        }
         $data = $this->monitoring->resolve($request->user(), $filters);
         $data['canExport'] = $request->user()->hasPermission('sales_pocketbook.export_team');
         $presenterFilters = $filters;
+        $presenterFilters['monitor_status'] = 'all';
         if (filled($filters['coordinator_id'] ?? null) && is_numeric($filters['coordinator_id']) && empty($filters['monitor_coordinator_id'] ?? null)) {
             $presenterFilters['monitor_coordinator_id'] = (int) $filters['coordinator_id'];
         }
@@ -75,7 +80,11 @@ class SupervisorSalesPocketbookController extends Controller
     private function validatedFilters(Request $request): array
     {
         return $request->validate([
-            'period' => ['nullable', 'in:today,week,month,custom'],
+            'view' => ['nullable', 'in:harian,kinerja'],
+            'detail_tab' => ['nullable', 'in:ringkasan,lead'],
+            'lead_stage' => ['nullable', 'in:semua,tanpa_kabar,lead_baru,dihubungi,tatap_muka,survey,utj'],
+            'lead_q' => ['nullable', 'string', 'max:100'],
+            'period' => ['nullable', 'in:today,week,last_week,month,custom'],
             'date_from' => ['nullable', 'required_if:period,custom', 'date'],
             'date_to' => ['nullable', 'required_if:period,custom', 'date', 'after_or_equal:date_from'],
             'branch_id' => ['nullable', 'integer', 'min:1'],

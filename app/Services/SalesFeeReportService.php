@@ -87,49 +87,18 @@ class SalesFeeReportService
             ->where('lead_date', '>=', $filters['date_from'])
             ->where('lead_date', '<', $dateToExclusive)
             ->orderBy('lead_date')->orderBy('id')->get();
-        $stageV3Enabled = FeatureFlag::enabledForBranch('lead_stages_v3', $access['branchId']);
-        $lifecycleLeads = SalesLead::query()->activeForLeadViews()
-            ->with([
-                'stageHistories' => fn ($query) => $query
-                    ->whereIn('to_stage', ['tatap_muka', 'survey', 'utj'])
-                    ->orderBy('changed_at')
-                    ->orderBy('id'),
-                'statusHistories' => fn ($query) => $query
-                    ->whereIn('status', [SalesLeadStatus::FaceToFace->value, SalesLeadStatus::SiteVisit->value, SalesLeadStatus::Utj->value])
-                    ->orderBy('changed_at')
-                    ->orderBy('id'),
-            ])
-            ->where('branch_id', $access['branchId'])
-            ->where('sales_user_id', $salesUser->id)
-            ->where('project_id', $project->id)
-            ->get();
-        $lifecycle = collect([
-            'face_to_face' => ['stage' => 'tatap_muka', 'legacy_status' => SalesLeadStatus::FaceToFace->value, 'legacy_column' => 'met_at'],
-            'site_visit' => ['stage' => 'survey', 'legacy_status' => SalesLeadStatus::SiteVisit->value, 'legacy_column' => 'surveyed_at'],
-            'utj' => ['stage' => 'utj', 'legacy_status' => SalesLeadStatus::Utj->value, 'legacy_column' => 'utj_at'],
-        ])->mapWithKeys(function (array $definition, string $metric) use ($lifecycleLeads, $filters): array {
-            $from = CarbonImmutable::parse($filters['date_from'])->startOfDay();
-            $to = CarbonImmutable::parse($filters['date_to'])->endOfDay();
-            $total = $lifecycleLeads->filter(function (SalesLead $lead) use ($definition, $from, $to): bool {
-                $stageTimestamp = $lead->stageHistories
-                    ->where('to_stage', $definition['stage'])
-                    ->filter(fn ($history): bool => $history->changed_at?->betweenIncluded($from, $to) ?? false)
-                    ->sortBy(fn ($history) => $history->changed_at)
-                    ->first()?->changed_at;
-                $legacyTimestamp = $lead->statusHistories
-                    ->where('status', $definition['legacy_status'])
-                    ->filter(fn ($history): bool => $history->changed_at?->betweenIncluded($from, $to) ?? false)
-                    ->sortBy(fn ($history) => $history->changed_at)
-                    ->first()?->changed_at;
-                $legacyColumnTimestamp = $lead->{$definition['legacy_column']};
-
-                return ($stageTimestamp !== null && $stageTimestamp->betweenIncluded($from, $to))
-                    || $legacyTimestamp !== null
-                    || ($legacyColumnTimestamp !== null && $legacyColumnTimestamp->betweenIncluded($from, $to));
-            })->count();
-
-            return [$metric => $total];
-        });
+        $movement = $this->stageMovementCounts(
+            [$salesUser->id],
+            CarbonImmutable::parse($filters['date_from'])->startOfDay(),
+            CarbonImmutable::parse($filters['date_to'])->endOfDay(),
+            $access['branchId'],
+            [$project->id],
+        )[$salesUser->id] ?? [];
+        $lifecycle = [
+            'face_to_face' => $movement['tatap_muka'] ?? 0,
+            'site_visit' => $movement['survey'] ?? 0,
+            'utj' => $movement['utj'] ?? 0,
+        ];
 
         $agendas = $agendas->reject(fn (ContentItem $agenda): bool => $agenda->status === 'cancelled')->values();
 
@@ -159,6 +128,72 @@ class SalesFeeReportService
             'agendas' => $agendas,
             'leads' => $leads,
         ];
+    }
+
+    /**
+     * Counts leads per sales whose stage transition happened inside the period,
+     * using the same combined v3 + legacy history logic as the fee report detail.
+     *
+     * @param  array<int, int|string>  $salesIds
+     * @param  array<int, int|string>|null  $projectIds
+     * @return array<int, array{dihubungi: int, tatap_muka: int, survey: int, utj: int}>
+     */
+    public function stageMovementCounts(array $salesIds, CarbonImmutable $from, CarbonImmutable $to, ?int $branchId = null, ?array $projectIds = null): array
+    {
+        $definitions = [
+            'dihubungi' => ['legacy_status' => SalesLeadStatus::Discussion->value, 'legacy_column' => 'contacted_at'],
+            'tatap_muka' => ['legacy_status' => SalesLeadStatus::FaceToFace->value, 'legacy_column' => 'met_at'],
+            'survey' => ['legacy_status' => SalesLeadStatus::SiteVisit->value, 'legacy_column' => 'surveyed_at'],
+            'utj' => ['legacy_status' => SalesLeadStatus::Utj->value, 'legacy_column' => 'utj_at'],
+        ];
+        $counts = [];
+        foreach ($salesIds as $salesId) {
+            $counts[(int) $salesId] = ['dihubungi' => 0, 'tatap_muka' => 0, 'survey' => 0, 'utj' => 0];
+        }
+        if ($salesIds === []) {
+            return $counts;
+        }
+
+        $stageKeys = array_keys($definitions);
+        $leads = SalesLead::query()->activeForLeadViews()
+            ->with([
+                'stageHistories' => fn ($query) => $query
+                    ->whereIn('to_stage', $stageKeys)
+                    ->orderBy('changed_at')
+                    ->orderBy('id'),
+                'statusHistories' => fn ($query) => $query
+                    ->whereIn('status', array_column($definitions, 'legacy_status'))
+                    ->orderBy('changed_at')
+                    ->orderBy('id'),
+            ])
+            ->whereIn('sales_user_id', $salesIds)
+            ->when($branchId !== null, fn ($query) => $query->where('branch_id', $branchId))
+            ->when($projectIds !== null, fn ($query) => $query->whereIn('project_id', $projectIds))
+            ->get(['id', 'sales_user_id', 'branch_id', 'project_id', 'contacted_at', 'met_at', 'surveyed_at', 'utj_at']);
+
+        foreach ($leads as $lead) {
+            foreach ($definitions as $stage => $definition) {
+                $stageTimestamp = $lead->stageHistories
+                    ->where('to_stage', $stage)
+                    ->filter(fn ($history): bool => $history->changed_at?->betweenIncluded($from, $to) ?? false)
+                    ->sortBy(fn ($history) => $history->changed_at)
+                    ->first()?->changed_at;
+                $legacyTimestamp = $lead->statusHistories
+                    ->where('status', $definition['legacy_status'])
+                    ->filter(fn ($history): bool => $history->changed_at?->betweenIncluded($from, $to) ?? false)
+                    ->sortBy(fn ($history) => $history->changed_at)
+                    ->first()?->changed_at;
+                $legacyColumnTimestamp = $lead->{$definition['legacy_column']};
+
+                if (($stageTimestamp !== null && $stageTimestamp->betweenIncluded($from, $to))
+                    || $legacyTimestamp !== null
+                    || ($legacyColumnTimestamp !== null && $legacyColumnTimestamp->betweenIncluded($from, $to))) {
+                    $counts[(int) $lead->sales_user_id][$stage]++;
+                }
+            }
+        }
+
+        return $counts;
     }
 
     private function access(User $actor, array $filters): array

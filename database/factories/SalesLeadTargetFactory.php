@@ -25,6 +25,7 @@ class SalesLeadTargetFactory extends Factory
             'lead_target' => fake()->numberBetween(1, 100),
             'created_by' => null,
             'updated_by' => null,
+            'is_override' => false,
         ];
     }
 }

@@ -130,6 +130,22 @@ class AppSettingCatalog
                 'description' => 'Nama boleh dikirim ke penyedia AI; data pribadi lain tetap disaring (BR-70).',
                 'rules' => ['boolean'],
             ],
+            'sales_target.default_inhouse' => [
+                'group' => 'target_lead',
+                'type' => 'integer',
+                'default' => null,
+                'label' => 'Target bawaan Inhouse',
+                'description' => 'Target lead bulanan bawaan untuk Sales kategori Inhouse. Kosong berarti belum diatur.',
+                'rules' => ['nullable', 'integer', 'min:1', 'max:100000'],
+            ],
+            'sales_target.default_ojt' => [
+                'group' => 'target_lead',
+                'type' => 'integer',
+                'default' => null,
+                'label' => 'Target bawaan OJT',
+                'description' => 'Target lead bulanan bawaan untuk Sales kategori OJT. Kosong berarti belum diatur.',
+                'rules' => ['nullable', 'integer', 'min:1', 'max:100000'],
+            ],
             'backup.database_retention_days' => [
                 'group' => 'backup',
                 'type' => 'integer',

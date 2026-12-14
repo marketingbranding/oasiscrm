@@ -442,4 +442,30 @@ class AppSettingTest extends TestCase
             $this->assertArrayNotHasKey('secret', $log->properties);
         }
     }
+
+    public function test_wp230_target_defaults_are_nullable_grouped_and_audited(): void
+    {
+        $superadmin = $this->user('superadmin');
+        $resolver = app(AppSettingResolver::class);
+
+        $this->assertNull($resolver->value('sales_target.default_inhouse'));
+        $this->assertNull($resolver->value('sales_target.default_ojt'));
+        $this->assertSame('target_lead', AppSettingCatalog::definition('sales_target.default_inhouse')['group']);
+        $this->assertSame('target_lead', AppSettingCatalog::definition('sales_target.default_ojt')['group']);
+
+        app(AppSettingService::class)->update($superadmin, [
+            'sales_target.default_inhouse' => 15,
+            'sales_target.default_ojt' => null,
+        ]);
+
+        $this->assertSame(15, $resolver->value('sales_target.default_inhouse'));
+        $this->assertNull($resolver->value('sales_target.default_ojt'));
+        $this->assertSame(1, ActivityLog::query()->where('event', 'app_setting_updated')
+            ->where('description', 'Pengaturan sales_target.default_inhouse diperbarui.')->count());
+
+        $this->actingAs($superadmin)->put(route('admin.app-settings.update'), [
+            'settings' => ['sales_target__default_inhouse' => 0],
+        ])->assertSessionHasErrors('settings.sales_target__default_inhouse');
+        $this->assertSame(15, $resolver->value('sales_target.default_inhouse'));
+    }
 }

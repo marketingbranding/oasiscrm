@@ -134,6 +134,12 @@ class AppSettingService
         $normalized = [];
         foreach ($values as $key => $value) {
             $definition = AppSettingCatalog::definition($key);
+
+            if (in_array('nullable', $definition['rules'], true) && ($value === null || $value === '')) {
+                $normalized[$key] = null;
+
+                continue;
+            }
             $normalizedValue = match ($definition['type']) {
                 'integer' => is_int($value) || (is_string($value) && filter_var($value, FILTER_VALIDATE_INT) !== false)
                     ? (int) $value

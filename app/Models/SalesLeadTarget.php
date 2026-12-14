@@ -22,6 +22,7 @@ class SalesLeadTarget extends Model
         'target_leads',
         'created_by',
         'updated_by',
+        'is_override',
     ];
 
     protected function casts(): array
@@ -32,6 +33,7 @@ class SalesLeadTarget extends Model
             'lead_target' => 'integer',
             'target_month' => 'date',
             'target_leads' => 'integer',
+            'is_override' => 'boolean',
         ];
     }
 

@@ -374,6 +374,19 @@ class BranchManagerPocketbookWp228Test extends TestCase
             ->assertSee('Jalur lapor: Sales → Koordinator → SPV → BM. Kalau koordinator kosong, sales lapor langsung ke SPV.');
     }
 
+    public function test_wp2281_mobile_summary_uses_project_chips_and_bottom_nav(): void
+    {
+        $this->actingAs($this->branchManager)
+            ->get(route('sales-pocketbook.index'))
+            ->assertOk()
+            ->assertSee('bm-project-chips-scroll', false)
+            ->assertSee('bm-project-chip is-active', false)
+            ->assertSee('Proyek Solo')
+            ->assertSee('Proyek Kedua')
+            ->assertSee('coordinator-bottom-nav', false)
+            ->assertSee('Semua proyek');
+    }
+
     private function lead(User $sales, string $name, string $date, ?LeadMaster $project = null): SalesLead
     {
         return SalesLead::create([

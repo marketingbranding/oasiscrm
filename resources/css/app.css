@@ -7703,6 +7703,7 @@ body.coordinator-workspace-page { --oasis-font-data: Archivo, Arial, sans-serif;
 .bm-project-metric.is-alert strong { color: #c0392b; }
 .bm-project-empty { margin: 0; border: 2px dashed #b8b2a5; padding: 14px; font-size: 13px; color: #4a443a; }
 .bm-projects-without-sales { margin: 2px 0 0; font-size: 11px; color: #4a443a; }
+.bm-project-chips-scroll { display: none; }
 .bm-path-note { margin: 0; border-left: 6px solid #fcc20f; background: #fff; padding: 8px 12px; font-size: 13px; }
 .bm-bottom { display: grid; grid-template-columns: minmax(0, 1fr) 470px; gap: 12px; align-items: start; }
 .bm-decisions { border: 2px solid #141210; background: #fff; }
@@ -7736,6 +7737,29 @@ body.coordinator-workspace-page { --oasis-font-data: Archivo, Arial, sans-serif;
 .bm-funnel-row strong, .bm-funnel-total strong { padding-right: 6px; text-align: right; font-weight: 900; }
 
 @media (max-width: 767px) {
+    .bm-cabang-page { padding-bottom: 84px; }
+    .bm-cabang-page .spv-tabs-row { display: none; }
+    .bm-project-form { display: none; }
+    .bm-project-chips-scroll { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
+    .bm-project-chips-scroll::-webkit-scrollbar { display: none; }
+    .bm-project-chip { flex: 0 0 auto; border: 2px solid #141210; background: #fff; padding: 6px 10px; color: #141210; font-size: 12px; font-weight: 800; text-decoration: none; white-space: nowrap; }
+    .bm-project-chip.is-active { background: #fcc20f; }
+    .bm-map { display: block; padding: 10px; }
+    .bm-map-link { display: none; }
+    .bm-branch-box { background: #141210; padding: 12px; color: #fff; }
+    .bm-branch-eyebrow { color: #fcc20f; }
+    .bm-branch-box h2 { color: #fff; font-size: 22px; }
+    .bm-branch-lead { color: #cfc7b6; }
+    .bm-branch-lead strong { color: #fcc20f; font-size: 26px; }
+    .bm-branch-box .bm-progress { border-color: #fff; background: #3a352d; }
+    .bm-branch-box .bm-progress-caption { color: #cfc7b6; }
+    .bm-spv-column { display: flex; width: auto; margin-top: 10px; gap: 8px; overflow-x: auto; }
+    .bm-supervisor-box { flex: 0 0 170px; }
+    .bm-project-column { margin-top: 10px; }
+    .bm-project-card { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; padding: 10px; }
+    .bm-project-main, .bm-project-lead-block { grid-column: 1 / -1; }
+    .bm-project-metric { border-top: 1px solid #dedcd4; padding-top: 6px; }
+    .bm-bottom { grid-template-columns: minmax(0, 1fr); }
     .bm-funnel-projects { display: none; }
     .bm-funnel-stage { padding-bottom: 0; }
     .bm-funnel-stage:last-child { padding-bottom: 12px; }

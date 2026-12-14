@@ -37,6 +37,12 @@
 <div class="spv-mon-page bm-cabang-page space-y-4 {{ $detailSalesId ? 'has-sales-detail' : '' }}" x-data="{ rangeOpen: false }">
     <x-crm.page-header variant="canonical" class="spv-mon-header" eyebrow="Buku Saku Sales, hanya lihat · {{ $branchName ?? 'Cabang belum ditentukan' }}" title="Buku Saku Cabang">
         <x-slot:actions>
+            <div class="bm-project-chips-scroll" role="group" aria-label="Saring proyek">
+                <a href="{{ $url(['project_id' => null]) }}" class="bm-project-chip {{ $selectedProjectId === null ? 'is-active' : '' }}">Semua proyek</a>
+                @foreach($projects as $project)
+                    <a href="{{ $url(['project_id' => $project->id]) }}" class="bm-project-chip {{ $selectedProjectId === (int) $project->id ? 'is-active' : '' }}">{{ $project->project_name }}</a>
+                @endforeach
+            </div>
             <form method="GET" class="spv-mon-coordinator-form bm-project-form" action="{{ route('sales-pocketbook.index') }}">
                 @foreach(['tab' => $tab, 'period' => request('period'), 'date_from' => request('date_from'), 'date_to' => request('date_to'), 'monitor_date' => request('monitor_date'), 'detail_sales_id' => $detailSalesId] as $hiddenName => $hiddenValue)
                     @if(filled($hiddenValue))<input type="hidden" name="{{ $hiddenName }}" value="{{ $hiddenValue }}">@endif

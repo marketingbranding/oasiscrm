@@ -102,6 +102,10 @@ Route::middleware(['auth', 'active', 'verified', 'password.changed', 'operationa
     Route::prefix('admin/pengaturan-aturan')->name('admin.app-settings.')->middleware(['permission:system.settings_manage', 'system.admin:settings'])->group(function () {
         Route::get('/', [AppSettingController::class, 'index'])->name('index');
         Route::put('/', [AppSettingController::class, 'update'])->middleware('not.impersonating')->name('update');
+        Route::post('/target-lead/bawaan', [SalesLeadTargetController::class, 'updateDefaults'])->middleware(['permission:sales_pocketbook.targets_manage', 'not.impersonating'])->name('targets.defaults');
+        Route::post('/target-lead/terapkan', [SalesLeadTargetController::class, 'applyCategory'])->middleware(['permission:sales_pocketbook.targets_manage', 'not.impersonating'])->name('targets.apply');
+        Route::post('/target-lead/pengecualian', [SalesLeadTargetController::class, 'storeOverride'])->middleware(['permission:sales_pocketbook.targets_manage', 'not.impersonating'])->name('targets.override-store');
+        Route::post('/target-lead/pengecualian/kembalikan', [SalesLeadTargetController::class, 'clearOverride'])->middleware(['permission:sales_pocketbook.targets_manage', 'not.impersonating'])->name('targets.override-clear');
     });
 
     Route::prefix('admin/status-migrasi-cabang')->name('admin.branch-migration-states.')->middleware(['permission:system.branch_migration_manage', 'system.admin:settings'])->group(function (): void {

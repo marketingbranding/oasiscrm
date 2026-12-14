@@ -52,11 +52,17 @@ class AppSettingService
                     continue;
                 }
 
-                $setting->fill([
-                    'value' => $value,
-                    'group' => $definition['group'],
-                    'updated_by' => $actor->id,
-                ])->save();
+                if ($value === null) {
+                    // Nullable settings (mis. target bawaan) use absence of a row
+                    // for "belum diatur"; the resolver falls back to the null default.
+                    $setting->delete();
+                } else {
+                    $setting->fill([
+                        'value' => $value,
+                        'group' => $definition['group'],
+                        'updated_by' => $actor->id,
+                    ])->save();
+                }
 
                 ActivityLog::query()->create([
                     'causer_id' => $actor->id,
@@ -134,6 +140,12 @@ class AppSettingService
         $normalized = [];
         foreach ($values as $key => $value) {
             $definition = AppSettingCatalog::definition($key);
+
+            if (in_array('nullable', $definition['rules'], true) && ($value === null || $value === '')) {
+                $normalized[$key] = null;
+
+                continue;
+            }
             $normalizedValue = match ($definition['type']) {
                 'integer' => is_int($value) || (is_string($value) && filter_var($value, FILTER_VALIDATE_INT) !== false)
                     ? (int) $value

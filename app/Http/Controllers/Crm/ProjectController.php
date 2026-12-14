@@ -9,6 +9,7 @@ use App\Models\Branch;
 use App\Models\LeadMaster;
 use App\Models\User;
 use App\Services\ProjectAdministrationService;
+use App\Services\ProjectSpreadsheetInspector;
 use App\Services\ProjectSpreadsheetService;
 use App\Services\SalesLeadSheetOptionService;
 use App\Services\SystemAdministrationAuthorizationService;
@@ -74,7 +75,7 @@ class ProjectController extends Controller
             ->with('success', 'Proyek berhasil ditambahkan.');
     }
 
-    public function edit(LeadMaster $project, SalesLeadSheetOptionService $sheetOptions)
+    public function edit(LeadMaster $project, SalesLeadSheetOptionService $sheetOptions, ProjectSpreadsheetInspector $inspector)
     {
         $this->authorizeSystemAdministration();
         $branches = Branch::where('is_active', true)->forDropdown()->get();
@@ -92,7 +93,8 @@ class ProjectController extends Controller
         }
 
         return view('crm.projects.edit', compact('project', 'branches', 'projectOptions', 'sheetOptionsWarning'))
-            ->with('projectSpreadsheet', $project->spreadsheet);
+            ->with('projectSpreadsheet', $project->spreadsheet)
+            ->with('serviceAccountEmail', $inspector->serviceAccountEmail());
     }
 
     public function update(UpdateProjectRequest $request, LeadMaster $project, ProjectAdministrationService $projects)
@@ -123,6 +125,27 @@ class ProjectController extends Controller
 
         return redirect()->route('projects.edit', ['project' => $project->id])
             ->with('success', 'ID spreadsheet proyek disimpan.');
+    }
+
+    public function inspectSpreadsheet(Request $request, LeadMaster $project, ProjectSpreadsheetInspector $inspector)
+    {
+        $this->authorizeSystemAdministration();
+        abort_unless($request->user()?->isSuperadmin(), 403);
+
+        $project->loadMissing('spreadsheet');
+        if (blank($project->spreadsheet?->spreadsheet_id)) {
+            return redirect()->route('projects.edit', ['project' => $project->id])
+                ->with('warning', 'Belum ada ID spreadsheet proyek untuk diperiksa.');
+        }
+
+        $result = $inspector->inspectProject($project);
+
+        $redirect = redirect()->route('projects.edit', ['project' => $project->id])
+            ->with('sheet_inspect', $result);
+
+        return $result['status'] === 'ok'
+            ? $redirect->with('success', 'Pemeriksaan file selesai: '.$result['tab_count'].' tab dibaca judulnya.')
+            : $redirect->with('error', 'Pemeriksaan file gagal: '.$result['error']);
     }
 
     public function destroy(Request $request, LeadMaster $project, ProjectAdministrationService $projects)

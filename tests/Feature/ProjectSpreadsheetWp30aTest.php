@@ -8,8 +8,11 @@ use App\Models\LeadMaster;
 use App\Models\ProjectSpreadsheet;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\GoogleSheetsApiService;
+use App\Services\ProjectSpreadsheetInspector;
 use App\Services\ProjectSpreadsheetService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class ProjectSpreadsheetWp30aTest extends TestCase
@@ -79,21 +82,175 @@ class ProjectSpreadsheetWp30aTest extends TestCase
             ->assertSee('name="spreadsheet_input"', false);
     }
 
+    public function test_wp30a_inspect_reads_only_header_row_from_metadata_and_saves_json(): void
+    {
+        Storage::fake('local');
+        $this->useFakeCredentials('kavling-bot@proj.iam.gserviceaccount.com');
+        $this->bindFakeGoogle([
+            ['title' => 'Akad', 'sheet_id' => 1, 'row_count' => 120, 'column_count' => 9],
+            ['title' => 'PSJB', 'sheet_id' => 2, 'row_count' => 50, 'column_count' => 7],
+            ['title' => 'trx_master', 'sheet_id' => 3, 'row_count' => 3, 'column_count' => 5],
+            ['title' => 'project_registry', 'sheet_id' => 4, 'row_count' => 2, 'column_count' => 4],
+        ], [
+            'Akad' => ['ID Transaksi', 'Nama Konsumen', 'Status'],
+            'PSJB' => ['No PSJB', 'Blok'],
+            'trx_master' => ['id_transaksi'],
+            'project_registry' => ['project_id'],
+        ]);
+        $project = $this->project($this->branch(), 'Proyek Periksa');
+        $row = ProjectSpreadsheet::create(['lead_master_id' => $project->id, 'spreadsheet_id' => 'FILE1']);
+
+        $this->artisan('oasis:sheets:inspect', ['project_id' => $project->id])->assertSuccessful();
+
+        $row->refresh();
+        $this->assertSame('ok', $row->last_status);
+        $this->assertNotNull($row->last_checked_at);
+        $this->assertNull($row->last_error);
+
+        $path = 'sheet-inspect/'.now()->format('Y-m-d')."/{$project->id}.json";
+        Storage::disk('local')->assertExists($path);
+        $payload = json_decode(Storage::disk('local')->get($path), true);
+        $this->assertSame(4, $payload['tab_count']);
+        $this->assertSame(['Data Sales'], $payload['required_missing']);
+        $this->assertSame(['ID Transaksi', 'Nama Konsumen', 'Status'], $payload['tabs'][0]['headers']);
+        $this->assertSame(120, $payload['tabs'][0]['row_count']);
+
+        $fake = app(GoogleSheetsApiService::class);
+        $this->assertCount(4, $fake->ranges);
+        foreach ($fake->ranges as $range) {
+            $this->assertStringEndsWith('!1:1', $range);
+            $this->assertStringNotContainsString('2:', $range);
+            $this->assertStringNotContainsString('ZZ', $range);
+        }
+    }
+
+    public function test_wp30a_access_denied_is_recorded_as_gagal_with_share_hint_and_all_continues(): void
+    {
+        Storage::fake('local');
+        $this->useFakeCredentials('kavling-bot@proj.iam.gserviceaccount.com');
+        $denied = $this->project($this->branch(), 'Proyek Ditolak');
+        $deniedRow = ProjectSpreadsheet::create(['lead_master_id' => $denied->id, 'spreadsheet_id' => 'DENIED']);
+        $ok = $this->project($this->branch(), 'Proyek Lolos');
+        $okRow = ProjectSpreadsheet::create(['lead_master_id' => $ok->id, 'spreadsheet_id' => 'FILEOK']);
+
+        $this->bindFakeGoogle(
+            [['title' => 'Akad', 'sheet_id' => 1, 'row_count' => 1, 'column_count' => 1]],
+            ['Akad' => ['ID']],
+            'DENIED',
+        );
+
+        $this->artisan('oasis:sheets:inspect', ['--all' => true])->assertSuccessful();
+
+        $deniedRow->refresh();
+        $okRow->refresh();
+        $this->assertSame('gagal', $deniedRow->last_status);
+        $this->assertStringContainsString('403', (string) $deniedRow->last_error);
+        $this->assertSame('ok', $okRow->last_status);
+
+        $summary = app(ProjectSpreadsheetInspector::class)->inspectProject($denied->fresh());
+        $this->assertSame('gagal', $summary['status']);
+        $this->assertStringContainsString('Bagikan file ke kavling-bot@proj.iam.gserviceaccount.com sebagai Viewer', (string) $summary['share_hint']);
+    }
+
+    public function test_wp30a_projects_without_file_are_skipped(): void
+    {
+        Storage::fake('local');
+        $this->bindFakeGoogle([], []);
+        $noFile = $this->project($this->branch(), 'Tanpa File');
+        $inactive = $this->project($this->branch(), 'Proyek Nonaktif');
+        $inactive->forceFill(['is_active' => false])->saveQuietly();
+        $inactiveRow = ProjectSpreadsheet::create(['lead_master_id' => $inactive->id, 'spreadsheet_id' => 'FILEX']);
+
+        $this->artisan('oasis:sheets:inspect', ['--all' => true])->assertSuccessful();
+        $this->artisan('oasis:sheets:inspect', ['project_id' => $noFile->id])->assertSuccessful();
+
+        $inactiveRow->refresh();
+        $this->assertNull($inactiveRow->last_status);
+        $this->assertDatabaseMissing('project_spreadsheets', ['lead_master_id' => $noFile->id]);
+    }
+
+    public function test_wp30a_inspect_button_runs_for_superadmin_and_shows_service_account_email(): void
+    {
+        Storage::fake('local');
+        $this->useFakeCredentials('kavling-bot@proj.iam.gserviceaccount.com');
+        $this->bindFakeGoogle(
+            [['title' => 'Data Sales', 'sheet_id' => 9, 'row_count' => 4, 'column_count' => 3]],
+            ['Data Sales' => ['Nama Sales', 'Cabang', 'Kategori']],
+        );
+        $project = $this->project($this->branch(), 'Proyek Tombol');
+        ProjectSpreadsheet::create(['lead_master_id' => $project->id, 'spreadsheet_id' => 'FILEBTN']);
+        $actor = $this->user('superadmin');
+
+        $this->actingAs($actor)->get(route('projects.edit', $project))
+            ->assertOk()
+            ->assertSee('kavling-bot@proj.iam.gserviceaccount.com')
+            ->assertSee('Periksa file');
+
+        $this->actingAs($actor)->post(route('projects.spreadsheet.inspect', $project))
+            ->assertRedirect(route('projects.edit', $project));
+
+        $this->assertDatabaseHas('project_spreadsheets', ['lead_master_id' => $project->id, 'last_status' => 'ok']);
+
+        $this->actingAs($this->user('sales'))->post(route('projects.spreadsheet.inspect', $project))
+            ->assertForbidden();
+    }
+
+    private function bindFakeGoogle(array $metadata, array $headers, ?string $deniedSpreadsheetId = null): object
+    {
+        $fake = new class($metadata, $headers, $deniedSpreadsheetId) extends GoogleSheetsApiService
+        {
+            /** @var list<string> */
+            public array $ranges = [];
+
+            public function __construct(private readonly array $metadata, private readonly array $headers, private readonly ?string $deniedId = null) {}
+
+            public function sheetMetadata(string $spreadsheetId): array
+            {
+                if ($this->deniedId !== null && $spreadsheetId === $this->deniedId) {
+                    throw new \RuntimeException('403 The caller does not have permission');
+                }
+
+                return $this->metadata;
+            }
+
+            public function batchGetRaw(string $spreadsheetId, array $ranges, string $valueRenderOption = 'FORMATTED_VALUE'): array
+            {
+                $this->ranges = $ranges;
+                $result = [];
+                foreach ($this->metadata as $sheet) {
+                    $result[$sheet['title']] = [$this->headers[$sheet['title']] ?? []];
+                }
+
+                return $result;
+            }
+        };
+        $this->app->instance(GoogleSheetsApiService::class, $fake);
+
+        return $fake;
+    }
+
+    private function useFakeCredentials(string $email): void
+    {
+        $path = sys_get_temp_dir().'/wp30a-service-account.json';
+        file_put_contents($path, json_encode(['type' => 'service_account', 'client_email' => $email]));
+        config(['services.google_sheets.credentials_path' => $path]);
+    }
+
     private function branch(): Branch
     {
         return Branch::query()->create([
             'name' => 'Solo',
-            'code' => 'SLO30',
+            'code' => 'SLO30'.random_int(100, 999),
             'sheet_id' => 'BRANCH-OLD-FILE',
             'is_active' => true,
         ]);
     }
 
-    private function project(Branch $branch): LeadMaster
+    private function project(Branch $branch, string $name = 'Proyek Tiga Puluh'): LeadMaster
     {
         return LeadMaster::query()->create([
             'branch_id' => $branch->id,
-            'project_name' => 'Proyek Tiga Puluh',
+            'project_name' => $name,
             'is_active' => true,
         ]);
     }

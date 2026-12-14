@@ -85,6 +85,30 @@ class GoogleSheetsApiService
         return $ids;
     }
 
+    /**
+     * Metadata tab only (title + grid size); never reads cell values.
+     *
+     * @return array<int, array{title:string,sheet_id:int,row_count:int,column_count:int}>
+     */
+    public function sheetMetadata(string $spreadsheetId): array
+    {
+        $spreadsheet = $this->sheets->spreadsheets->get($spreadsheetId, [
+            'fields' => 'sheets.properties(title,sheetId,gridProperties(rowCount,columnCount))',
+        ]);
+
+        return array_values(array_map(function ($sheet): array {
+            $properties = $sheet->getProperties();
+            $grid = $properties->getGridProperties();
+
+            return [
+                'title' => (string) $properties->getTitle(),
+                'sheet_id' => (int) $properties->getSheetId(),
+                'row_count' => (int) ($grid?->getRowCount() ?? 0),
+                'column_count' => (int) ($grid?->getColumnCount() ?? 0),
+            ];
+        }, $spreadsheet->getSheets() ?? []));
+    }
+
     public function batchGetRaw(string $spreadsheetId, array $ranges, string $valueRenderOption = 'FORMATTED_VALUE'): array
     {
         $response = $this->sheets->spreadsheets_values->batchGet($spreadsheetId, [

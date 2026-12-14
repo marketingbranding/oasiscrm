@@ -59,6 +59,20 @@
             <div class="border-t-2 border-black mt-6 pt-4">
                 <h3 class="font-[Helvetica] font-bold text-xs uppercase mb-1">File spreadsheet proyek</h3>
                 <p class="text-xs font-[Helvetica] mb-3">Satu file per proyek, terpisah dari file sinkron lama per cabang. Tempel URL penuh atau ID file; yang disimpan hanya ID-nya. Kosongkan untuk melepas file.</p>
+                <p class="text-xs font-[Helvetica] mb-3">Bagikan file ke <strong>{{ $serviceAccountEmail ?? 'email service account (tidak terbaca dari kredensial server)' }}</strong> sebagai Viewer agar bisa diperiksa.</p>
+                @if(session('sheet_inspect'))
+                    @php($inspect = session('sheet_inspect'))
+                    <div class="border border-black bg-[#fff3b0] px-3 py-2 text-xs font-[Helvetica] mb-3">
+                        @if(($inspect['status'] ?? null) === 'ok')
+                            <strong>Ringkasan pemeriksaan:</strong> {{ $inspect['tab_count'] }} tab.
+                            Tab wajib ditemukan: {{ collect($inspect['required_found'] ?? [])->implode(', ') ?: 'tidak ada' }}.
+                            Tab wajib hilang: {{ collect($inspect['required_missing'] ?? [])->implode(', ') ?: 'tidak ada' }}.
+                        @else
+                            <strong>Pemeriksaan gagal.</strong> {{ $inspect['error'] ?? 'Akses file ditolak.' }}
+                            @if($inspect['share_hint'] ?? null)<br>{{ $inspect['share_hint'] }}.@endif
+                        @endif
+                    </div>
+                @endif
                 <form method="POST" action="{{ route('projects.spreadsheet.update', ['project' => $project->id]) }}" class="space-y-3">
                     @csrf
                     @method('PUT')
@@ -72,6 +86,12 @@
                     @endif
                     <button type="submit" class="bg-black text-white px-6 py-2 text-sm font-[Helvetica] font-bold border-2 border-black rounded-none hover:bg-gray-800">Simpan ID spreadsheet</button>
                 </form>
+                @if($projectSpreadsheet?->spreadsheet_id)
+                    <form method="POST" action="{{ route('projects.spreadsheet.inspect', ['project' => $project->id]) }}" class="mt-3">
+                        @csrf
+                        <button type="submit" class="bg-white text-black px-6 py-2 text-sm font-[Helvetica] font-bold border-2 border-black rounded-none hover:bg-[#fff3b0]">Periksa file</button>
+                    </form>
+                @endif
             </div>
 
             @if($project->is_active)

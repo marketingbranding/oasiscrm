@@ -116,6 +116,7 @@ class TeamDayMonitoringPresenter
                 'title' => $group['title'],
                 'rows' => collect($group['sales'])->map(fn (User $salesUser): array => $summaries->get($salesUser->id))->values(),
             ])->values();
+        $allGroups = $renderedGroups;
         $statusFilter = $filters['monitor_status'] ?? 'all';
         if ($statusFilter !== 'all') {
             $renderedGroups = $renderedGroups->map(function (array $group) use ($statusFilter): array {
@@ -158,6 +159,9 @@ class TeamDayMonitoringPresenter
                 'title' => $group['title'],
             ])->values(),
             'groups' => $renderedGroups,
+            'groups_all' => $allGroups,
+            'total_minutes' => $allRows->sum('minutes'),
+            'total_target_minutes' => $allRows->where('requires_target', true)->sum('target_minutes'),
             'sales_count' => $sales->count(),
             'submitted_count' => $allRows->filter(fn (array $row): bool => $row['requires_target'] && $row['submitted'])->count(),
             'completed_count' => $allRows->sum('completed_count'),

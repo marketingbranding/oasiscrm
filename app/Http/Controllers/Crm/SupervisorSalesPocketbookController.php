@@ -23,16 +23,27 @@ class SupervisorSalesPocketbookController extends Controller
         $filters = $this->validatedFilters($request);
         $data = $this->monitoring->resolve($request->user(), $filters);
         $data['canExport'] = $request->user()->hasPermission('sales_pocketbook.export_team');
-        $data['teamMonitoring'] = ThemeResolver::tintaEnabledFor($request->user())
-            ? app(TeamDayMonitoringPresenter::class)->present(
-                $request->user(),
-                $this->monitoring->teamGroupsFor($request->user(), $filters),
-                isset($filters['monitor_date'])
-                    ? CarbonImmutable::createFromFormat('Y-m-d', $filters['monitor_date'], config('app.timezone'))
-                    : CarbonImmutable::today(config('app.timezone')),
-                $filters,
-            )
-            : null;
+        $presenterFilters = $filters;
+        if (filled($filters['coordinator_id'] ?? null) && is_numeric($filters['coordinator_id']) && empty($filters['monitor_coordinator_id'] ?? null)) {
+            $presenterFilters['monitor_coordinator_id'] = (int) $filters['coordinator_id'];
+        }
+        $teamGroups = $this->monitoring->teamGroupsFor($request->user(), $filters);
+        if (($filters['coordinator_id'] ?? null) === 'direct') {
+            $teamGroups = array_values(array_filter($teamGroups, fn (array $group): bool => ($group['coordinator_id'] ?? null) === null && ($group['title'] ?? '') === 'Sales langsung di bawah SPV'));
+        }
+        $dayBoard = app(TeamDayMonitoringPresenter::class)->present(
+            $request->user(),
+            $teamGroups,
+            isset($filters['monitor_date'])
+                ? CarbonImmutable::createFromFormat('Y-m-d', $filters['monitor_date'], config('app.timezone'))
+                : CarbonImmutable::today(config('app.timezone')),
+            $presenterFilters,
+        );
+        $dayBoard['followup_count'] = $dayBoard['attention']['stale_leads']
+            ->filter(fn ($lead): bool => in_array($lead->resolveStageV3(), ['tatap_muka', 'survey'], true))
+            ->count();
+        $data['dayBoard'] = $dayBoard;
+        $data['teamMonitoring'] = ThemeResolver::tintaEnabledFor($request->user()) ? $dayBoard : null;
 
         return view('crm.sales-pocketbook.supervisor-monitoring', $data);
     }
@@ -70,6 +81,7 @@ class SupervisorSalesPocketbookController extends Controller
             'branch_id' => ['nullable', 'integer', 'min:1'],
             'coordinator_id' => ['nullable', 'string', 'regex:/^(direct|[1-9][0-9]*)$/'],
             'sales_id' => ['nullable', 'integer', 'min:1'],
+            'detail_sales_id' => ['nullable', 'integer', 'min:1'],
             'monitor_date' => ['nullable', 'date_format:Y-m-d'],
             'monitor_status' => ['nullable', 'in:all,belum_kirim,kurang,tercapai'],
             'monitor_coordinator_id' => ['nullable', 'integer', 'min:1'],

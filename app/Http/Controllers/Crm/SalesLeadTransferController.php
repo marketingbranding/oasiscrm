@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Services\AppSettingResolver;
 use App\Services\CoordinatorLeadTeamService;
 use App\Services\SalesLeadTransferService;
+use App\Services\SupervisorSalesMonitoringService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -20,6 +21,7 @@ class SalesLeadTransferController extends Controller
         private readonly SalesLeadTransferService $transfers,
         private readonly CoordinatorLeadTeamService $teams,
         private readonly AppSettingResolver $settings,
+        private readonly SupervisorSalesMonitoringService $monitoring,
     ) {}
 
     public function store(TransferSalesLeadRequest $request): JsonResponse|RedirectResponse
@@ -42,16 +44,25 @@ class SalesLeadTransferController extends Controller
     public function queue(Request $request): View|JsonResponse
     {
         $user = $request->user();
-        abort_unless($user->isSuperadmin() || ($this->teams->isCoordinator($user) && $user->hasPermission('sales_pocketbook.manage_team')), 403);
+        $isCoordinator = $this->teams->isCoordinator($user) && $user->hasPermission('sales_pocketbook.manage_team');
+        $isScopedLeader = $user->hasPrimaryRole(['supervisor', 'branch_manager']);
+        abort_unless($user->isSuperadmin() || $isCoordinator || $isScopedLeader, 403);
 
+        // WP-2.31: beranda SPV/BM menautkan ke antrean yang sama, ter-scope cabang/proyek.
         $query = SalesLeadUnownedQueue::query()->with(['lead.sales', 'lead.project', 'formerSales', 'coordinator'])->where('status', 'open');
-        if (! $user->isSuperadmin()) {
+        if ($user->isSuperadmin()) {
+            // all open entries
+        } elseif ($isCoordinator) {
             $query->where('queue_coordinator_user_id', $user->id);
+        } else {
+            $scope = $this->monitoring->scope($user);
+            $query->whereHas('lead', fn ($lead) => $lead->whereIn('branch_id', $scope['branch_ids'])
+                ->when($scope['project_ids'] !== [], fn ($inner) => $inner->whereIn('project_id', $scope['project_ids'])));
         }
         $queue = $query->latest()->get();
         $targets = $user->isSuperadmin()
             ? User::query()->whereHas('role', fn ($role) => $role->where('slug', 'sales'))->where('account_status', 'active')->where('is_active', true)->orderBy('name')->get()
-            : $this->teams->currentSales($user);
+            : ($isCoordinator ? $this->teams->currentSales($user) : collect());
         $data = [
             'queue' => $queue,
             'queueTransferTargets' => $targets,

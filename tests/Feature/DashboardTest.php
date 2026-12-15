@@ -133,10 +133,12 @@ class DashboardTest extends TestCase
             'customer_name' => 'Siti',
         ]);
 
+        // WP-2.31: koordinator mendapat beranda peran yang mengarahkan ke Buku
+        // Saku, bukan daftar aksi lead dashboard lama.
         $this->actingAs($user)->get(route('dashboard'))->assertOk()
-            ->assertSee('Lead baru: Siti')
-            ->assertSee(route('sales-leads.create'), false)
-            ->assertSee(route('sales-pocketbook.index'), false)
+            ->assertViewIs('crm.dashboard-role')
+            ->assertSee('Buka Buku Saku Tim')
+            ->assertDontSee('Lead baru: Siti')
             ->assertDontSee(route('database.index', ['sheet' => 'lead']), false);
     }
 
@@ -286,10 +288,14 @@ class DashboardTest extends TestCase
     {
         [$branch, $coordinator] = $this->dashboardUser('sales_coordinator');
 
-        $response = $this->actingAs($coordinator)->get(route('dashboard'))->assertOk();
+        // WP-2.31: koordinator kini mendapat beranda peran; tautan Buku Sakunya
+        // tidak meneruskan branch_id generik dashboard lama.
+        $response = $this->actingAs($coordinator)->get(route('dashboard'))->assertOk()
+            ->assertViewIs('crm.dashboard-role');
 
-        $response->assertSee(route('sales-pocketbook.index', ['tab' => 'report']), false)
-            ->assertDontSee(route('sales-pocketbook.index', ['tab' => 'report', 'branch_id' => $branch->id]), false);
+        $home = $response->viewData('home');
+        $this->assertStringNotContainsString('branch_id', $home['book_url']);
+        $this->assertStringNotContainsString('branch_id', $home['summary']['detail_url']);
     }
 
     public function test_superadmin_quick_actions_do_not_silently_drop_authorized_destinations(): void

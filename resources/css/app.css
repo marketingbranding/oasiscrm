@@ -7829,3 +7829,52 @@ body.coordinator-workspace-page { --oasis-font-data: Archivo, Arial, sans-serif;
 .bm-perf-subtotal th small.is-missing { color: #f6c545; }
 .spv-perf-table tbody tr.is-indented td:first-child { padding-left: 26px; }
 .spv-perf-table tbody tr.is-indented td small { color: #6b6659; }
+
+/* WP-2.31 Beranda per peran */
+.role-home { max-width: 1180px; }
+.role-home-eyebrow { margin: 0 0 4px; font-size: 12px; font-weight: 700; color: #66645f; }
+.role-home-title { margin: 0 0 16px; font-size: 30px; font-weight: 900; line-height: 1.1; }
+.role-home-hero { background: #141210; color: #fff; border: 2px solid #111; padding: 20px 22px; margin-bottom: 20px; }
+.role-home-hero-date { margin: 0 0 8px; font-size: 12px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: #fcc20f; }
+.role-home-headline { margin: 0 0 16px; font-size: 22px; font-weight: 800; line-height: 1.3; max-width: 720px; }
+.role-home-hero-btn { display: inline-block; background: #fcc20f; color: #111; border: 2px solid #fcc20f; padding: 10px 18px; font-size: 14px; font-weight: 800; text-decoration: none; }
+.role-home-hero-btn:hover, .role-home-hero-btn:focus-visible { background: #fff3b0; border-color: #fff3b0; }
+.role-home-layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; align-items: start; }
+.role-home-tasks h2 { margin: 0 0 12px; font-size: 15px; font-weight: 900; text-transform: uppercase; letter-spacing: .03em; }
+.role-home-task { display: grid; grid-template-columns: 6px 64px minmax(0, 1fr) 160px; gap: 12px; align-items: center; border: 2px solid #111; background: #fff; padding: 12px 14px 12px 0; margin-bottom: 10px; }
+.role-home-task-strip { align-self: stretch; width: 6px; background: #b8b2a5; }
+.role-home-task.is-red .role-home-task-strip { background: #c0392b; }
+.role-home-task.is-amber .role-home-task-strip { background: #d9a400; }
+.role-home-task.is-gray .role-home-task-strip { background: #b8b2a5; }
+.role-home-task-count { font-size: 34px; font-weight: 900; line-height: 1; text-align: center; }
+.role-home-task-text { min-width: 0; }
+.role-home-task-text h3 { margin: 0; font-size: 15px; font-weight: 800; line-height: 1.25; }
+.role-home-task-text p { margin: 3px 0 0; font-size: 12px; color: #66645f; line-height: 1.35; }
+.role-home-task-btn { display: flex; align-items: center; justify-content: center; min-height: 40px; padding: 8px 10px; border: 2px solid #111; background: #fff; color: #111; font-size: 13px; font-weight: 800; text-decoration: none; text-align: center; }
+.role-home-task-btn:hover, .role-home-task-btn:focus-visible { background: #fff3b0; }
+.role-home-empty { border: 2px dashed #b8b2a5; padding: 16px; font-size: 14px; font-weight: 700; color: #66645f; }
+.role-home-side { display: grid; gap: 16px; min-width: 0; }
+.role-home-card { border: 2px solid #111; background: #fff; padding: 16px; }
+.role-home-card-label { margin: 0; font-size: 12px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: #66645f; }
+.role-home-queue-count { margin: 4px 0 2px; font-size: 44px; font-weight: 900; line-height: 1; }
+.role-home-card-detail { margin: 0 0 14px; font-size: 13px; color: #66645f; line-height: 1.4; }
+.role-home-card-btn { display: flex; align-items: center; justify-content: center; min-height: 42px; padding: 9px 12px; border: 2px solid #111; background: #141210; color: #fff; font-size: 13px; font-weight: 800; text-decoration: none; }
+.role-home-card-btn:hover, .role-home-card-btn:focus-visible { background: #333; }
+.role-home-summary-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0; padding: 9px 0; border-bottom: 1px solid #e8e2d4; font-size: 13px; }
+.role-home-summary-row strong { font-size: 17px; font-weight: 900; white-space: nowrap; }
+.role-home-summary-link { display: inline-block; margin-top: 12px; font-size: 13px; font-weight: 800; color: #111; text-decoration: underline; }
+
+@media (max-width: 900px) {
+    .role-home-layout { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 767px) {
+    .role-home-title { font-size: 24px; }
+    .role-home-hero { padding: 16px; }
+    .role-home-headline { font-size: 19px; }
+    .role-home-task { grid-template-columns: 6px 52px minmax(0, 1fr); grid-template-areas: "strip count text" "strip count btn"; row-gap: 10px; }
+    .role-home-task-strip { grid-area: strip; }
+    .role-home-task-count { grid-area: count; font-size: 28px; }
+    .role-home-task-text { grid-area: text; }
+    .role-home-task-btn { grid-area: btn; width: 100%; }
+}

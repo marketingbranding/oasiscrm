@@ -14,6 +14,7 @@ use App\Services\DashboardConsumerMetricsService;
 use App\Services\KonsumenProgressSyncService;
 use App\Services\OrganizationScopeService;
 use App\Services\ProjectIdentityResolver;
+use App\Services\RoleHomeService;
 use App\Services\SalesWeeklyMetricsService;
 use App\Services\WorkspaceAccessService;
 use Illuminate\Http\Request;
@@ -27,11 +28,19 @@ class DashboardController extends Controller
         private readonly SalesWeeklyMetricsService $weeklyMetrics,
         private readonly DashboardConsumerMetricsService $consumerMetrics,
         private readonly ProjectIdentityResolver $projectIdentities,
+        private readonly RoleHomeService $roleHome,
     ) {}
 
     public function index(Request $request)
     {
         $user = Auth::user();
+
+        if ($user->hasPrimaryRole(['sales_coordinator', 'supervisor', 'branch_manager'])) {
+            return view('crm.dashboard-role', [
+                'home' => $this->roleHome->for($user),
+                'user' => $user,
+            ]);
+        }
         $selectedBranchId = $request->get('branch_id');
         $selectedProject = $request->get('project_name');
 

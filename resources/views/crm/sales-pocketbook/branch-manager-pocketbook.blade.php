@@ -155,11 +155,15 @@
                 @empty
                     <p class="bm-project-empty">Belum ada proyek dengan sales aktif di cabang ini.</p>
                 @endforelse
-                @if($summary['projects_without_sales'] !== [])
+                @if($summary['projects_without_sales'] !== [] && count($summary['projects']) !== 1)
                     <p class="bm-projects-without-sales">Proyek tanpa sales aktif: {{ implode(', ', $summary['projects_without_sales']) }}</p>
                 @endif
             </div>
         </section>
+
+        @if($summary['projects_without_sales'] !== [] && count($summary['projects']) === 1)
+            <p class="bm-projects-without-sales">Proyek tanpa sales aktif: {{ implode(', ', $summary['projects_without_sales']) }}</p>
+        @endif
 
         <p class="bm-path-note">{{ $summary['path_note'] }}</p>
 

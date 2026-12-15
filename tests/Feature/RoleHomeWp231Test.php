@@ -154,6 +154,30 @@ class RoleHomeWp231Test extends TestCase
         $this->actingAs($this->sales)->get(route('sales-leads.unowned-queue'))->assertForbidden();
     }
 
+    public function test_wp231_role_home_page_shows_hero_tasks_queue_and_summary(): void
+    {
+        $this->actingAs($this->coordinator)->get(route('dashboard'))
+            ->assertOk()
+            ->assertSee('Koordinator &middot; Solo &middot; 2 sales', false)
+            ->assertSee('Pagi, Koordinator')
+            ->assertSee('Hari ini, Selasa, 11 Agustus 2026')
+            ->assertSee('Buka Buku Saku Tim')
+            ->assertSee('Yang perlu dikerjakan')
+            ->assertSee('Sales belum kirim rencana hari ini')
+            ->assertSee('Antrean Lead')
+            ->assertSee('Buka Antrean Lead')
+            ->assertSee('Hari kirim (minggu ini)')
+            ->assertSee('Rincian di tab Laporan');
+
+        $this->actingAs($this->branchManager)->get(route('dashboard'))
+            ->assertOk()
+            ->assertSee('BM &middot; Solo &middot;', false)
+            ->assertSee('Buka Buku Saku Cabang')
+            ->assertSee('Lead bulan ini')
+            ->assertSee('Rasio Lead → UTJ')
+            ->assertSee('Disiplin rencana');
+    }
+
     private function user(string $role, string $name, Branch $branch, ?User $supervisor = null): User
     {
         $user = User::factory()->create([

@@ -529,9 +529,13 @@ class SalesPocketbookScopeMatrixTest extends TestCase
     {
         $context = $this->context();
 
-        foreach ([$context['branchManager'], $context['supervisor'], $context['sales']] as $actor) {
-            $this->actingAs($actor)->get(route('sales-leads.unowned-queue'))->assertForbidden();
+        // WP-2.31: SPV/BM membuka halaman antrean yang sama dalam scope
+        // cabang/proyeknya (tautan dari beranda); peran lain tetap ditolak.
+        foreach ([$context['branchManager'], $context['supervisor']] as $actor) {
+            $this->actingAs($actor)->get(route('sales-leads.unowned-queue'))->assertOk();
         }
+
+        $this->actingAs($context['sales'])->get(route('sales-leads.unowned-queue'))->assertForbidden();
     }
 
     public function test_superadmin_sales_pocketbook_keeps_original_monitoring_view_http(): void

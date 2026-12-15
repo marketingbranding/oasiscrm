@@ -25,6 +25,8 @@ class BranchManagerHotfixWp2285Test extends TestCase
 
     private User $sales;
 
+    private User $secondSales;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -38,7 +40,7 @@ class BranchManagerHotfixWp2285Test extends TestCase
         $supervisor = $this->user('supervisor', 'SPV Solo', $this->branch, $this->branchManager);
         $coordinator = $this->user('sales_coordinator', 'Koordinator Solo', $this->branch, $supervisor);
         $this->sales = $this->salesUser('Sales Solo', $coordinator, $this->project);
-        $this->salesUser('Sales Kedua', $coordinator, $this->secondProject);
+        $this->secondSales = $this->salesUser('Sales Kedua', $coordinator, $this->secondProject);
     }
 
     protected function tearDown(): void
@@ -113,6 +115,24 @@ class BranchManagerHotfixWp2285Test extends TestCase
             ->get(route('sales-pocketbook.index', ['tab' => 'summary']))
             ->assertOk()
             ->assertDontSee('bm-tangkai-vertical', false);
+    }
+
+    public function test_wp2286_single_project_note_sits_outside_the_centered_project_column(): void
+    {
+        $this->secondSales->assignedProjects()->detach($this->secondProject);
+
+        $response = $this->actingAs($this->branchManager)
+            ->get(route('sales-pocketbook.index', ['tab' => 'summary']))
+            ->assertOk()
+            ->assertSee('bm-map is-single', false)
+            ->assertSee('Proyek tanpa sales aktif: Proyek Kedua');
+
+        $html = $response->getContent();
+        $columnStart = strpos($html, 'bm-project-column');
+        $sectionEnd = strpos($html, '</section>', $columnStart);
+        $this->assertNotFalse($columnStart);
+        $this->assertNotFalse($sectionEnd);
+        $this->assertStringNotContainsString('Proyek tanpa sales aktif:', substr($html, $columnStart, $sectionEnd - $columnStart));
     }
 
     private function user(string $role, string $name, Branch $branch, ?User $supervisor = null): User

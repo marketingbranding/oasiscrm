@@ -10,6 +10,7 @@ function makeSelects() {
         project_name: { value: '' },
         branch_id: { value: '' },
         status: { value: '' },
+        status_perkawinan: { value: '' },
     };
 }
 
@@ -61,12 +62,15 @@ test('wp2331 edit modal selects the record project instead of the first option',
         project_name: 'Marison Tegal',
         branch_id: 11,
         status: 'sanggup',
+        status_perkawinan_pilihan: 'Kawin',
+        keterangan_status_kawin: 'nikah siri',
         kav: 'A12',
     }, null);
 
     assert.equal(selects.project_name.value, 'Marison Tegal');
     assert.equal(selects.branch_id.value, '11');
     assert.equal(selects.status.value, 'sanggup');
+    assert.equal(selects.status_perkawinan.value, 'Kawin');
 });
 
 test('wp2331 add modal reselects branch and project restored from old input', () => {
@@ -146,10 +150,65 @@ test('wp2332 multi-branch user without a chosen branch stays unselected', () => 
     });
     component.projectCatalog = [
         { id: 2, name: 'Marison Tegal', branch_id: 11 },
+        { id: 3, name: 'Marison Jepara', branch_id: 12 },
     ];
 
     component.init();
 
     assert.equal(component.addForm.branch_id, '');
     assert.equal(component.addForm.project_name, '');
+});
+
+test('wp235 projects are grouped by branch and branch follows the chosen project', () => {
+    const selects = makeSelects();
+    const component = makeComponent(selects);
+    component.projectCatalog = [
+        { id: 1, name: 'Marison Kandeman', branch_id: 11, branch_name: 'KC Batang' },
+        { id: 2, name: 'Marison Tegal', branch_id: 11, branch_name: 'KC Batang' },
+        { id: 3, name: 'Marison Jepara', branch_id: 12, branch_name: 'KC Jepara' },
+    ];
+    component.addForm = { branch_id: '', project_name: 'Marison Tegal', kav: '', consumer_application_id: '' };
+
+    const groups = component.groupedProjects();
+    assert.equal(groups.length, 2);
+    assert.equal(groups[0].branch_name, 'KC Batang');
+    assert.deepEqual(groups[0].projects.map((project) => project.name), ['Marison Kandeman', 'Marison Tegal']);
+
+    component.changeAddProject();
+    assert.equal(component.addForm.branch_id, '11');
+    assert.equal(component.branchNameForProject('Marison Tegal'), 'KC Batang');
+});
+
+test('wp235 nominal input formats thousands and stores plain digits', () => {
+    const component = makeComponent(makeSelects());
+    const event = { target: { value: '15000000' } };
+
+    component.onNominalInput(event, 'add');
+
+    assert.equal(event.target.value, '15.000.000');
+    assert.equal(component.addForm.nominal, '15000000');
+    assert.equal(component.formatRupiah('1500000'), '1.500.000');
+    assert.equal(component.formatRupiah('15000000.00'), '15.000.000');
+});
+
+test('wp235 id preview uses branch code, tanggal month, and next sequence', () => {
+    const component = makeComponent(makeSelects());
+    component.projectCatalog = [{ id: 2, name: 'Marison Tegal', branch_id: 11, branch_name: 'KC Jepara', branch_code: 'JPR' }];
+    component.branchCodes = { 11: 'JPR' };
+    component.idTransaksiCounts = { '11|2612': 20 };
+    component.addForm = { branch_id: '11', project_name: 'Marison Tegal', tanggal: '2026-12-15', kav: '', consumer_application_id: '' };
+
+    assert.equal(component.idPreviewText(), 'ID transaksi dibuat otomatis: DT-JPR-2612-0021 (perkiraan).');
+
+    component.addForm.project_name = '';
+    assert.equal(component.idPreviewText(), 'ID transaksi dibuat otomatis setelah proyek dipilih.');
+});
+
+test('wp235 blade forms drop removed fields and use grouped project selects', () => {
+    assert.match(blade, /<optgroup :label="group\.branch_name">/);
+    assert.match(blade, /Keterangan Status Kawin/);
+    assert.match(blade, /Sudah dikonfirmasi keuangan/);
+    assert.doesNotMatch(blade, /Pilih Konsumen Workspace/);
+    assert.doesNotMatch(blade, /ID PSJB/);
+    assert.doesNotMatch(blade, /name="id_transaksi"/);
 });

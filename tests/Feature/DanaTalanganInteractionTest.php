@@ -312,7 +312,8 @@ class DanaTalanganInteractionTest extends TestCase
         $this->assertSame('Rp9.876.543.210,99', $record->fresh()->formattedNominal());
 
         $create = $this->actingAs($user)->get(route('dana-talangan.create'));
-        $create->assertOk()->assertSee('name="nominal"', false)->assertSee('step="0.01"', false);
+        // WP-2.35: nominal tampil terformat Rp dengan hidden angka murni.
+        $create->assertOk()->assertSee('name="nominal"', false)->assertSee('id="nominal-display"', false)->assertSee('Rp', false);
 
         $edit = $this->actingAs($user)->get(route('dana-talangan.edit', $record));
         $edit->assertOk()->assertSee('name="nominal"', false)->assertSee('9876543210.99', false);

@@ -238,17 +238,10 @@ class DanaTalanganController extends Controller
             ->when($this->organizationScope->requiresProjectScope($user, 'bridge_fund', 'manage'), fn ($query) => $query->whereIn('id', $this->organizationScope->projectIds($user, 'bridge_fund', 'manage')))
             ->orderBy('project_name')->get();
 
-        $accessibleBranchIds = $allowedBranchIds;
-        $projectIds = $this->organizationScope->projectIds($user, 'bridge_fund', 'manage');
-        $kavlings = Kavling::with('project')
-            ->whereHas('project', fn ($query) => $query->whereIn('branch_id', $accessibleBranchIds)
-                ->when($this->organizationScope->requiresProjectScope($user, 'bridge_fund', 'manage'), fn ($query) => $query->whereIn('id', $projectIds)))
-            ->orderBy('kavling_code')->get();
-
-        return view('crm.dana-talangan.create', compact('branches', 'projects', 'kavlings'));
+        return view('crm.dana-talangan.create', compact('branches', 'projects'));
     }
 
-    public function store(StoreDanaTalanganRequest $request, DanaTalanganService $service, DanaTalanganOptionService $optionService)
+    public function store(StoreDanaTalanganRequest $request, DanaTalanganService $service)
     {
         $user = Auth::user();
         abort_unless($user->can('create', DanaTalangan::class), 403);
@@ -264,9 +257,7 @@ class DanaTalanganController extends Controller
         $branch = Branch::findOrFail($project->branch_id);
         abort_unless($this->organizationScope->allowsProjectRecord($user, 'bridge_fund', 'manage', (int) $branch->id, (int) $project->id), 403);
         abort_unless($this->workspaceAccess->canEditBranch($user, $branch), 403);
-        if (! $optionService->isValidKavling($branch, $data['project_name'], $data['kav'] ?? null)) {
-            return back()->withInput()->withErrors(['kav' => 'Kav tidak terdaftar pada Proyek yang dipilih.']);
-        }
+        $this->applyManualKav($data, (int) $project->id);
 
         $data['pinjam_nama'] = $request->boolean('pinjam_nama');
         $data['konfirmasi_keuangan'] = $request->boolean('konfirmasi_keuangan');
@@ -291,17 +282,11 @@ class DanaTalanganController extends Controller
             ->orderBy('project_name')->get();
 
         $record = $danaTalangan;
-        $accessibleBranchIds = $allowedBranchIds;
-        $projectIds = $this->organizationScope->projectIds($user, 'bridge_fund', 'manage');
-        $kavlings = Kavling::with('project')
-            ->whereHas('project', fn ($query) => $query->whereIn('branch_id', $accessibleBranchIds)
-                ->when($this->organizationScope->requiresProjectScope($user, 'bridge_fund', 'manage'), fn ($query) => $query->whereIn('id', $projectIds)))
-            ->orderBy('kavling_code')->get();
 
-        return view('crm.dana-talangan.edit', compact('record', 'branches', 'projects', 'kavlings'));
+        return view('crm.dana-talangan.edit', compact('record', 'branches', 'projects'));
     }
 
-    public function update(UpdateDanaTalanganRequest $request, DanaTalangan $danaTalangan, DanaTalanganService $service, DanaTalanganOptionService $optionService)
+    public function update(UpdateDanaTalanganRequest $request, DanaTalangan $danaTalangan, DanaTalanganService $service)
     {
         $user = Auth::user();
         abort_unless($user->can('update', $danaTalangan), 403);
@@ -324,10 +309,7 @@ class DanaTalanganController extends Controller
         $branch = Branch::findOrFail($project->branch_id);
         abort_unless($this->organizationScope->allowsProjectRecord($user, 'bridge_fund', 'manage', (int) $branch->id, (int) $project->id), 403);
         abort_unless($this->workspaceAccess->canEditBranch($user, $branch), 403);
-        $kavChanged = $this->normalizeKav($data['kav'] ?? null) !== $this->normalizeKav($danaTalangan->kav);
-        if ($kavChanged && ! $optionService->isValidKavling($branch, $data['project_name'], $data['kav'] ?? null)) {
-            return back()->withInput()->withErrors(['kav' => 'Kav tidak terdaftar pada Proyek yang dipilih.']);
-        }
+        $this->applyManualKav($data, (int) $project->id);
 
         $data['pinjam_nama'] = $request->boolean('pinjam_nama');
         $data['konfirmasi_keuangan'] = $request->boolean('konfirmasi_keuangan');
@@ -669,6 +651,35 @@ class DanaTalanganController extends Controller
         }
 
         return back()->with('success', 'Baris remote berhasil disetujui dan masuk ke OASIS.');
+    }
+
+    /**
+     * WP-2.33: kav yang diketik manual dibersihkan (trim, rapatkan spasi,
+     * huruf besar) dan ditautkan ke baris kavlings proyek bila kodenya cocok;
+     * tidak pernah membuat baris kavling baru.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function applyManualKav(array &$data, int $projectId): void
+    {
+        if (filled($data['consumer_application_id'] ?? null)) {
+            return;
+        }
+
+        $kav = trim((string) preg_replace('/\s+/u', ' ', trim((string) ($data['kav'] ?? ''))));
+        $data['kav'] = $kav === '' ? null : mb_strtoupper($kav);
+
+        if ($data['kav'] === null) {
+            $data['kavling_id'] = null;
+
+            return;
+        }
+
+        $needle = $this->normalizeKav($data['kav']);
+        $data['kavling_id'] = Kavling::query()
+            ->where('project_id', $projectId)
+            ->get(['id', 'kavling_code'])
+            ->first(fn (Kavling $kavling): bool => $this->normalizeKav($kavling->kavling_code) === $needle)?->id;
     }
 
     private function applyConsumerSelection(array &$data, User $user): void

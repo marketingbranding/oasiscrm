@@ -63,37 +63,11 @@
                     </div>
                 </div>
 
-                @if(isset($branches) && $branches->count() > 1)
-                @php $cabangError = $errors->has('branch_id') ? 'border-[#e91d2a]' : 'border-black'; @endphp
-                <div>
-                    <label class="font-[Helvetica] font-bold text-xs uppercase block mb-1">Cabang</label>
-                    <div class="select-wrapper" data-accent="#f1c40f" style="position:relative">
-                        <div class="select-display w-full border-2 px-3 py-2 text-sm font-['Times_New_Roman'] bg-white cursor-pointer select-none flex items-center justify-between {{ $cabangError }}" tabindex="0">
-                            <span class="select-text">— Pilih Cabang —</span>
-                            <span class="select-arrow">▼</span>
-                        </div>
-                        <div class="select-dropdown" style="display:none;position:absolute;top:100%;left:0;right:0;z-index:9999;border:2px solid #000;background:#fff">
-                            <input type="text" class="select-search" style="width:100%;border-bottom:2px solid #000;padding:6px 12px;font-size:13px;font-family:'Times New Roman';background:#f9fafb;outline:none;box-sizing:border-box" placeholder="Cari...">
-                            <ul class="select-options" style="list-style:none;margin:0;padding:0;max-height:200px;overflow-y:auto">
-                                @foreach($branches as $b)
-                                    <li data-value="{{ $b->id }}" style="padding:6px 12px;font-size:13px;font-family:'Times New Roman';cursor:pointer;{{ str_contains(mb_strtolower($b->name), 'pusat') ? 'color:#b8860b;font-weight:700;background:#fff3b0' : '' }}" class="select-li {{ old('branch_id', $record->branch_id) == $b->id ? 's-selected' : '' }}">{{ $b->name }}</li>
-                                @endforeach
-                            </ul>
-                        </div>
-                        <select name="branch_id" style="position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0">
-                            <option value="">— Pilih Cabang —</option>
-                            @foreach($branches as $b)
-                                <option value="{{ $b->id }}" {{ old('branch_id', $record->branch_id) == $b->id ? 'selected' : '' }} @if(str_contains(mb_strtolower($b->name), 'pusat')) style="color:#b8860b;font-weight:700;background:#fff3b0" @endif>{{ $b->name }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-                    @error('branch_id') <p class="text-[#e91d2a] text-xs mt-1 font-[Helvetica] font-bold">{{ $message }}</p> @enderror
-                </div>
-                @endif
-                @if(isset($branches) && $branches->count() === 1)
-                <input type="hidden" name="branch_id" value="{{ old('branch_id', $record->branch_id) }}">
+                @if(isset($branches) && $branches->count() >= 1)
+                <input type="hidden" name="branch_id" id="branch-hidden" value="{{ old('branch_id', $record->branch_id) }}">
                 @endif
 
+                <h3 class="font-[Helvetica] font-bold text-xs uppercase tracking-wide border-t-2 border-black pt-3">Unit</h3>
                 <div>
                     <label class="font-[Helvetica] font-bold text-xs uppercase block mb-1">Proyek</label>
                     <div class="select-wrapper" data-accent="#f1c40f" style="position:relative">
@@ -104,30 +78,30 @@
                         <div class="select-dropdown" style="display:none;position:absolute;top:100%;left:0;right:0;z-index:9999;border:2px solid #000;background:#fff">
                             <input type="text" class="select-search" style="width:100%;border-bottom:2px solid #000;padding:6px 12px;font-size:13px;font-family:'Times New Roman';background:#f9fafb;outline:none;box-sizing:border-box" placeholder="Cari...">
                             <ul class="select-options" style="list-style:none;margin:0;padding:0;max-height:200px;overflow-y:auto">
-                                @foreach($projects as $p)
+                                @foreach($projects->groupBy('branch_id') as $branchId => $group)
+                                    <li style="padding:6px 12px;font-size:11px;font-weight:bold;font-family:Helvetica;background:#f3f3f3;cursor:default">{{ $branches->firstWhere('id', $branchId)?->name ?? 'Cabang '.$branchId }}</li>
+                                    @foreach($group as $p)
                                     <li data-value="{{ $p->project_name }}" data-branch="{{ $p->branch_id }}" style="padding:6px 12px;font-size:13px;font-family:'Times New Roman';cursor:pointer" class="select-li {{ old('project_name', $record->project_name) === $p->project_name ? 's-selected' : '' }}">{{ $p->project_name }}</li>
+                                    @endforeach
                                 @endforeach
                             </ul>
                         </div>
                         <select name="project_name" style="position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0">
                             <option value="">— Pilih Proyek —</option>
-                            @foreach($projects as $p)
+                            @foreach($projects->groupBy('branch_id') as $branchId => $group)
+                                <optgroup label="{{ $branches->firstWhere('id', $branchId)?->name ?? 'Cabang '.$branchId }}">
+                                @foreach($group as $p)
                                 <option value="{{ $p->project_name }}" data-branch="{{ $p->branch_id }}" {{ old('project_name', $record->project_name) === $p->project_name ? 'selected' : '' }}>{{ $p->project_name }}</option>
+                                @endforeach
+                                </optgroup>
                             @endforeach
                         </select>
                     </div>
                     @error('project_name') <p class="text-[#e91d2a] text-xs mt-1 font-[Helvetica] font-bold">{{ $message }}</p> @enderror
+                    <p id="project-branch-text" class="mt-1 text-xs font-[Helvetica] font-bold text-[#66645f]" hidden></p>
                 </div>
 
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                    <div>
-                        <label class="font-[Helvetica] font-bold text-xs uppercase block mb-1">ID Transaksi</label>
-                        <input name="id_transaksi" value="{{ old('id_transaksi', $record->id_transaksi) }}" maxlength="80" class="w-full border-2 border-black px-3 py-2 text-sm font-['Times_New_Roman']">
-                    </div>
-                    <div>
-                        <label class="font-[Helvetica] font-bold text-xs uppercase block mb-1">ID PSJB</label>
-                        <input name="id_psjb" value="{{ old('id_psjb', $record->id_psjb) }}" maxlength="150" class="w-full border-2 border-black px-3 py-2 text-sm font-['Times_New_Roman']">
-                    </div>
                     <div>
                         <label class="font-[Helvetica] font-bold text-xs uppercase block mb-1">Kav</label>
                         <input type="text" name="kav" id="kav-input" list="kav-list" value="{{ old('kav', $record->kav) }}" maxlength="100" autocomplete="off" placeholder="Pilih proyek terlebih dahulu" disabled class="w-full border-2 border-black px-3 py-2 text-sm font-['Times_New_Roman'] bg-white disabled:bg-gray-100 @error('kav') border-[#e91d2a] @enderror">
@@ -152,6 +126,7 @@
                     </div>
                 </div>
 
+                <h3 class="font-[Helvetica] font-bold text-xs uppercase tracking-wide border-t-2 border-black pt-3">Konsumen</h3>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
                         <label class="font-[Helvetica] font-bold text-xs uppercase block mb-1">Pekerjaan</label>
@@ -160,18 +135,47 @@
                         @error('pekerjaan') <p class="text-[#e91d2a] text-xs mt-1 font-[Helvetica] font-bold">{{ $message }}</p> @enderror
                     </div>
 
+                    @php
+                        $statusKawinValue = trim((string) old('status_perkawinan', $record->status_perkawinan));
+                        $statusKawinPilihan = '';
+                        $statusKawinKeterangan = (string) old('keterangan_status_kawin', '');
+                        foreach (['Belum kawin', 'Kawin', 'Cerai hidup', 'Cerai mati'] as $statusKawinOption) {
+                            if ($statusKawinValue === $statusKawinOption) {
+                                $statusKawinPilihan = $statusKawinOption;
+                                $statusKawinKeterangan = $statusKawinKeterangan !== '' ? $statusKawinKeterangan : '';
+                            } elseif (preg_match('/^'.preg_quote($statusKawinOption, '/').' \((.*)\)$/s', $statusKawinValue, $statusKawinMatches)) {
+                                $statusKawinPilihan = $statusKawinOption;
+                                $statusKawinKeterangan = $statusKawinKeterangan !== '' ? $statusKawinKeterangan : $statusKawinMatches[1];
+                            }
+                        }
+                        if ($statusKawinPilihan === '' && $statusKawinKeterangan === '') {
+                            $statusKawinKeterangan = $statusKawinValue;
+                        }
+                    @endphp
                     <div>
-                        <label class="font-[Helvetica] font-bold text-xs uppercase block mb-1">Status Perkawinan</label>
-                        <input type="text" name="status_perkawinan" value="{{ old('status_perkawinan', $record->status_perkawinan) }}" placeholder="Cth: KAWIN (ANAK 2)"
-                               class="w-full border-2 border-black px-3 py-2 text-sm font-['Times_New_Roman'] bg-white rounded-none @error('status_perkawinan') border-[#e91d2a] @enderror">
+                        <label class="font-[Helvetica] font-bold text-xs uppercase block mb-1">Status Kawin</label>
+                        <select name="status_perkawinan" class="w-full border-2 border-black px-3 py-2 text-sm font-['Times_New_Roman'] bg-white rounded-none @error('status_perkawinan') border-[#e91d2a] @enderror">
+                            <option value="">— Pilih —</option>
+                            @foreach(['Belum kawin', 'Kawin', 'Cerai hidup', 'Cerai mati'] as $statusKawinOption)
+                                <option value="{{ $statusKawinOption }}" {{ $statusKawinPilihan === $statusKawinOption ? 'selected' : '' }}>{{ $statusKawinOption }}</option>
+                            @endforeach
+                        </select>
                         @error('status_perkawinan') <p class="text-[#e91d2a] text-xs mt-1 font-[Helvetica] font-bold">{{ $message }}</p> @enderror
+                    </div>
+                    <div>
+                        <label class="font-[Helvetica] font-bold text-xs uppercase block mb-1">Keterangan Status Kawin</label>
+                        <input type="text" name="keterangan_status_kawin" value="{{ $statusKawinKeterangan }}" maxlength="60" placeholder="Opsional"
+                               class="w-full border-2 border-black px-3 py-2 text-sm font-['Times_New_Roman'] bg-white rounded-none @error('keterangan_status_kawin') border-[#e91d2a] @enderror">
+                        @error('keterangan_status_kawin') <p class="text-[#e91d2a] text-xs mt-1 font-[Helvetica] font-bold">{{ $message }}</p> @enderror
                     </div>
                 </div>
 
+                <h3 class="font-[Helvetica] font-bold text-xs uppercase tracking-wide border-t-2 border-black pt-3">Komitmen</h3>
                 <div>
                     <label class="font-[Helvetica] font-bold text-xs uppercase block mb-1">Nama Marketing</label>
-                    <input type="text" name="nama_marketing" value="{{ old('nama_marketing', $record->nama_marketing) }}"
+                    <input type="text" name="nama_marketing" list="marketing-list" autocomplete="off" value="{{ old('nama_marketing', $record->nama_marketing) }}"
                            class="w-full border-2 border-black px-3 py-2 text-sm font-['Times_New_Roman'] bg-white rounded-none @error('nama_marketing') border-[#e91d2a] @enderror">
+                    <datalist id="marketing-list"></datalist>
                     @error('nama_marketing') <p class="text-[#e91d2a] text-xs mt-1 font-[Helvetica] font-bold">{{ $message }}</p> @enderror
                 </div>
 
@@ -207,13 +211,18 @@
 
                 <div>
                     <label class="font-[Helvetica] font-bold text-xs uppercase block mb-1">Nominal</label>
-                    <input type="number" name="nominal" value="{{ old('nominal', $record->nominal) }}" min="0" step="0.01"
-                           class="w-full border-2 border-black px-3 py-2 text-sm font-['Times_New_Roman'] bg-white rounded-none @error('nominal') border-[#e91d2a] @enderror">
+                    <div class="relative">
+                        <span class="absolute left-3 top-1/2 -translate-y-1/2 font-[Helvetica] font-bold text-sm">Rp</span>
+                        <input type="text" id="nominal-display" inputmode="numeric" autocomplete="off" placeholder="0" value="{{ old('nominal', $record->nominal) }}"
+                               class="w-full border-2 border-black pl-9 pr-3 py-2 text-sm font-['Times_New_Roman'] bg-white rounded-none @error('nominal') border-[#e91d2a] @enderror">
+                    </div>
+                    <input type="hidden" name="nominal" id="nominal-hidden" value="{{ old('nominal', $record->nominal) }}">
                     @error('nominal') <p class="text-[#e91d2a] text-xs mt-1 font-[Helvetica] font-bold">{{ $message }}</p> @enderror
                 </div>
 
+                <h3 class="font-[Helvetica] font-bold text-xs uppercase tracking-wide border-t-2 border-black pt-3">Progres penagihan</h3>
                 <div>
-                    <label class="font-[Helvetica] font-bold text-xs uppercase block mb-1">Progress Penagihan</label>
+                    <label class="font-[Helvetica] font-bold text-xs uppercase block mb-1">Catatan penyelesaian</label>
                     <textarea name="penyelesaian" rows="3" placeholder="Contoh: Follow-up WA 08 Jul, konsumen janji bayar 12 Jul, menunggu bukti transfer."
                               class="w-full border-2 border-black px-3 py-2 text-sm font-['Times_New_Roman'] bg-white rounded-none @error('penyelesaian') border-[#e91d2a] @enderror">{{ old('penyelesaian', $record->penyelesaian) }}</textarea>
                     @error('penyelesaian') <p class="text-[#e91d2a] text-xs mt-1 font-[Helvetica] font-bold">{{ $message }}</p> @enderror
@@ -221,7 +230,7 @@
 
                 <div class="border-t-2 border-black pt-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
-                        <label class="font-[Helvetica] font-bold text-xs uppercase block mb-1">Konfirmasi Keuangan</label>
+                        <label class="font-[Helvetica] font-bold text-xs uppercase block mb-1">Sudah dikonfirmasi keuangan</label>
                         <select name="konfirmasi_keuangan" class="w-full border-2 border-black px-3 py-2 text-sm font-['Times_New_Roman'] bg-white rounded-none">
                             <option value="0" {{ old('konfirmasi_keuangan', $record->konfirmasi_keuangan) ? '' : 'selected' }}>Belum Dikonfirmasi</option>
                             <option value="1" {{ old('konfirmasi_keuangan', $record->konfirmasi_keuangan) ? 'selected' : '' }}>Sudah Dikonfirmasi</option>
@@ -239,6 +248,8 @@
                         @error('status') <p class="text-[#e91d2a] text-xs mt-1 font-[Helvetica] font-bold">{{ $message }}</p> @enderror
                     </div>
                 </div>
+
+                <p class="text-xs font-[Helvetica] font-bold text-[#66645f]">ID transaksi: {{ $record->id_transaksi ?: '—' }}</p>
 
                 <div class="flex items-center justify-between pt-2">
                     <div class="flex items-center gap-3">
@@ -327,6 +338,10 @@ document.addEventListener('DOMContentLoaded', function() {
     var kavListEl = document.getElementById('kav-list');
     var kavWarning = document.getElementById('kav-warning');
     var kavEndpoint = @json(route('dana-talangan.kavling-options'));
+    var branchNamesById = @json($branches->pluck('name', 'id'));
+    var branchCodes = @json($branchCodes);
+    var idTransaksiCounts = @json($idTransaksiCounts);
+    var marketingByProject = @json($marketingSuggestionsByProject);
     var kavSuggestions = [];
     var kavLoadedFor = '';
 
@@ -343,9 +358,53 @@ document.addEventListener('DOMContentLoaded', function() {
         kavWarning.hidden = !show;
     }
 
+    function selectedProjectData() {
+        var projectEl = document.querySelector('[name="project_name"]');
+        var name = projectEl ? projectEl.value : '';
+        return (projectData || []).find(function (item) { return item.name === name; }) || null;
+    }
+
+    function updateIdPreview() {
+        var el = document.getElementById('id-preview');
+        if (!el) return;
+        var selected = selectedProjectData();
+        if (!selected) {
+            el.textContent = 'ID transaksi dibuat otomatis setelah proyek dipilih.';
+            return;
+        }
+        var tanggalEl = document.querySelector('[name="tanggal"]');
+        var tanggal = tanggalEl ? tanggalEl.value : '';
+        var yymm = /^\d{4}-\d{2}/.test(tanggal) ? tanggal.slice(2, 4) + tanggal.slice(5, 7) : new Date().toISOString().slice(2, 7).replace('-', '');
+        var code = branchCodes[selected.branch] || ('CAB' + selected.branch);
+        var next = (idTransaksiCounts[selected.branch + '|' + yymm] || 0) + 1;
+        el.textContent = 'ID transaksi dibuat otomatis: DT-' + code + '-' + yymm + '-' + String(next).padStart(4, '0') + ' (perkiraan).';
+    }
+
+    function syncProjectDerived() {
+        var selected = selectedProjectData();
+        var hidden = document.getElementById('branch-hidden');
+        if (hidden && selected) hidden.value = selected.branch;
+        var branchText = document.getElementById('project-branch-text');
+        if (branchText) {
+            branchText.hidden = !selected;
+            branchText.textContent = selected ? 'Cabang: ' + (branchNamesById[selected.branch] || selected.branch) + ' (terisi dari proyek)' : '';
+        }
+        var marketingList = document.getElementById('marketing-list');
+        if (marketingList) {
+            marketingList.innerHTML = '';
+            ((selected && marketingByProject[selected.id]) || []).forEach(function (name) {
+                var option = document.createElement('option');
+                option.value = name;
+                marketingList.appendChild(option);
+            });
+        }
+        updateIdPreview();
+    }
+
     async function loadKavSuggestions(clearValue) {
         var branchEl = document.querySelector('[name="branch_id"]');
         var projectName = proyekSelect ? proyekSelect.value : '';
+        syncProjectDerived();
         if (clearValue && kavInput) kavInput.value = '';
         kavSuggestions = [];
         kavLoadedFor = '';
@@ -377,6 +436,23 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     if (kavInput) kavInput.addEventListener('input', refreshKavWarning);
+    var tanggalInput = document.querySelector('[name="tanggal"]');
+    if (tanggalInput) tanggalInput.addEventListener('change', updateIdPreview);
+    var nominalDisplay = document.getElementById('nominal-display');
+    var nominalHidden = document.getElementById('nominal-hidden');
+    if (nominalDisplay) {
+        var formatNominalValue = function (value) {
+            var digits = String(value || '').replace(/[^\d]/g, '').replace(/^0+(?=\d)/, '');
+            return digits === '' ? '' : Number(digits).toLocaleString('id-ID');
+        };
+        nominalDisplay.value = formatNominalValue(nominalDisplay.value);
+        if (nominalHidden) nominalHidden.value = nominalDisplay.value.replace(/[^\d]/g, '');
+        nominalDisplay.addEventListener('input', function () {
+            var digits = nominalDisplay.value.replace(/[^\d]/g, '');
+            nominalDisplay.value = formatNominalValue(digits);
+            if (nominalHidden) nominalHidden.value = digits;
+        });
+    }
     if (proyekSelect) proyekSelect.addEventListener('change', function () { loadKavSuggestions(true); });
     if (branchSelect) branchSelect.addEventListener('change', function () { loadKavSuggestions(true); });
     if (proyekSelect && !proyekSelect.value) {

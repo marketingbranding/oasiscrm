@@ -39,6 +39,19 @@
     if ($filterMode === 'month' && ($monthFrom || $monthTo)) {
         $activeFilters[] = 'Bulan: '.($monthFrom ?: 'awal').' - '.($monthTo ?: 'akhir');
     }
+    $splitStatusKawin = function (?string $value): array {
+        $value = trim((string) $value);
+        foreach (['Belum kawin', 'Kawin', 'Cerai hidup', 'Cerai mati'] as $option) {
+            if ($value === $option) {
+                return [$option, ''];
+            }
+            if (preg_match('/^'.preg_quote($option, '/').' \((.*)\)$/s', $value, $matches)) {
+                return [$option, $matches[1]];
+            }
+        }
+
+        return ['', $value];
+    };
     $danaTalanganConfig = [
         'adding' => $errors->any() && ! in_array(old('form_mode'), ['edit', 'payment'], true),
         'editingRecord' => $oldEditingRecord,
@@ -55,16 +68,31 @@
         'updateBaseUrl' => url('dana-talangan'),
         'kavlingOptionsUrl' => route('dana-talangan.kavling-options'),
         'consumerOptionsUrl' => route('dana-talangan.consumer-options'),
-        'projectCatalog' => $formProjects->unique(fn ($project) => $project->branch_id.'|'.mb_strtolower(trim($project->project_name)))->map(fn ($project) => [
-            'id' => $project->id,
-            'name' => $project->project_name,
-            'branch_id' => $project->branch_id,
-        ])->values(),
+        'projectCatalog' => $formProjects->unique(fn ($project) => $project->branch_id.'|'.mb_strtolower(trim($project->project_name)))->map(function ($project) use ($branches, $branchCodes) {
+            $branch = $branches->firstWhere('id', $project->branch_id);
+
+            return [
+                'id' => $project->id,
+                'name' => $project->project_name,
+                'branch_id' => $project->branch_id,
+                'branch_name' => $branch?->name,
+                'branch_code' => $branchCodes[$project->branch_id] ?? null,
+            ];
+        })->values(),
+        'branchCodes' => $branchCodes,
+        'idTransaksiCounts' => $idTransaksiCounts,
+        'marketingSuggestionsByProject' => $marketingSuggestionsByProject,
         'addForm' => [
             'branch_id' => (string) old('branch_id', $selectedBranchId ?? ($branches->count() === 1 ? $branches->first()->id : '')),
             'project_name' => old('project_name', ''),
             'kav' => old('kav', ''),
             'consumer_application_id' => old('consumer_application_id', ''),
+            'tanggal' => old('tanggal', now()->format('Y-m-d')),
+            'status_perkawinan' => old('status_perkawinan', ''),
+            'keterangan_status_kawin' => old('keterangan_status_kawin', ''),
+            'pinjam_nama' => old('pinjam_nama') === '1',
+            'konfirmasi_keuangan' => old('konfirmasi_keuangan') === '1',
+            'nominal' => old('nominal', ''),
         ],
         'modalFocusSelector' => 'a[href], button:not([disabled]), input:not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
     ];
@@ -214,7 +242,7 @@
                 <div class="dana-mobile-actions mt-3 grid grid-cols-2 gap-2">
                     @if($canManage)
                         <button type="button" class="crm-button crm-button--primary" @click="openPayment(@js(['id' => $r->id, 'name' => $r->nama_konsumen, 'kav' => $r->kav, 'nominal' => $r->formattedNominal(), 'paid' => \App\Support\DanaTalanganMoney::format(data_get($r->payment_summary ?? [], 'verified', '0.00')), 'remaining' => \App\Support\DanaTalanganMoney::format(data_get($r->payment_summary ?? [], 'remaining', $r->nominal)), 'action' => route('dana-talangan.payments.store', $r)]))">Bayar</button>
-                        <button type="button" class="crm-button crm-button--secondary" @click="openEdit(@js(['id' => $r->id, 'tanggal' => $r->tanggal?->format('Y-m-d'), 'nama_konsumen' => $r->nama_konsumen, 'kav' => $r->kav, 'project_name' => $r->project_name, 'nominal' => $r->nominal, 'pinjam_nama' => $r->pinjam_nama, 'pekerjaan' => $r->pekerjaan, 'status_perkawinan' => $r->status_perkawinan, 'umur' => $r->umur, 'nama_marketing' => $r->nama_marketing, 'tgl_komitmen' => $r->tgl_komitmen?->format('Y-m-d'), 'penyelesaian' => $r->penyelesaian, 'konfirmasi_keuangan' => $r->konfirmasi_keuangan, 'branch_id' => $r->branch_id, 'status' => $r->status, 'updated_at' => $r->updated_at?->copy()->utc()->format('Y-m-d H:i:s')]), $event.currentTarget)">Edit</button>
+                        <button type="button" class="crm-button crm-button--secondary" @click="openEdit(@js(['id' => $r->id, 'tanggal' => $r->tanggal?->format('Y-m-d'), 'nama_konsumen' => $r->nama_konsumen, 'kav' => $r->kav, 'id_transaksi' => $r->id_transaksi, 'status_perkawinan_pilihan' => $splitStatusKawin($r->status_perkawinan ?? '')[0], 'keterangan_status_kawin' => $splitStatusKawin($r->status_perkawinan ?? '')[1], 'project_name' => $r->project_name, 'nominal' => $r->nominal, 'pinjam_nama' => $r->pinjam_nama, 'pekerjaan' => $r->pekerjaan, 'status_perkawinan' => $r->status_perkawinan, 'umur' => $r->umur, 'nama_marketing' => $r->nama_marketing, 'tgl_komitmen' => $r->tgl_komitmen?->format('Y-m-d'), 'penyelesaian' => $r->penyelesaian, 'konfirmasi_keuangan' => $r->konfirmasi_keuangan, 'branch_id' => $r->branch_id, 'status' => $r->status, 'updated_at' => $r->updated_at?->copy()->utc()->format('Y-m-d H:i:s')]), $event.currentTarget)">Edit</button>
                         @if(auth()->user()->hasPermission('comments.view'))<a href="{{ route('comments.thread', ['alias' => 'bridge-fund', 'id' => $r->id]) }}" class="crm-button crm-button--secondary text-center">Komentar ({{ $r->comments_count }})</a>@endif
                         <form method="POST" action="{{ route('dana-talangan.destroy', ['dana_talangan' => $r->id]) }}" class="contents" @submit.prevent="confirm('Hapus data ini?') && $el.submit()">@csrf @method('DELETE')<button type="submit" class="crm-button crm-button--danger w-full">Hapus</button></form>
                     @endif
@@ -388,57 +416,20 @@
             <form method="POST" action="{{ route('dana-talangan.store') }}" class="space-y-4">
                 @csrf
                 <input type="hidden" name="form_mode" value="add">
+                                <input type="hidden" name="branch_id" :value="addForm.branch_id">
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                        <label class="font-[Helvetica] font-bold text-xs uppercase block mb-1">Tanggal</label>
-                        <div class="date-wrapper" data-accent="#f1c40f" style="position:relative">
-                            <div class="date-display w-full border-2 border-black px-3 py-2 text-sm font-['Times_New_Roman'] bg-white cursor-pointer select-none flex items-center justify-between" tabindex="0">
-                                <span class="date-text">— Pilih Tanggal —</span><span class="date-arrow">▼</span>
-                            </div>
-                            <input type="date" name="tanggal" value="{{ old('tanggal', now()->format('Y-m-d')) }}" required
-                                   style="position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0">
-                        </div>
-                    </div>
-                    <div>
-                        <label class="font-[Helvetica] font-bold text-xs uppercase block mb-1">Nama Konsumen</label>
-                        <input name="nama_konsumen" value="{{ old('nama_konsumen') }}" required class="w-full border-2 border-black px-3 py-2 text-sm font-['Times_New_Roman']">
-                    </div>
-                    @if($branches->count() > 1)
-                    <div>
-                        <label class="font-[Helvetica] font-bold text-xs uppercase block mb-1">Cabang</label>
-                        <select name="branch_id" x-model="addForm.branch_id" @change="changeAddBranch()" required class="w-full border-2 border-black px-3 py-2 text-sm font-['Times_New_Roman'] bg-white">
-                            <option value="">— Pilih Cabang —</option>
-                            @foreach($branches as $branch)
-                            <option value="{{ $branch->id }}" :selected="{{ $branch->id }} == addForm.branch_id" @if(str_contains(mb_strtolower($branch->name), 'pusat')) style="color:#b8860b;font-weight:700;background:#fff3b0" @endif>{{ $branch->name }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-                    @endif
-                    @if($branches->count() === 1)
-                    <input type="hidden" name="branch_id" :value="addForm.branch_id">
-                    @endif
-                    <div>
-                        <label class="font-[Helvetica] font-bold text-xs uppercase block mb-1">Proyek</label>
-                        <select name="project_name" x-model="addForm.project_name" @change="changeAddProject()" :disabled="!addForm.branch_id" required class="w-full border-2 border-black px-3 py-2 text-sm font-['Times_New_Roman'] bg-white disabled:bg-gray-100">
-                            <option value="">— Pilih Proyek —</option>
-                            <template x-for="project in projectsFor(addForm.branch_id, addForm.project_name)" :key="project.id || project.name"><option :value="project.name" :selected="project.name === addForm.project_name" x-text="project.name"></option></template>
-                        </select>
-                    </div>
+                    <div class="sm:col-span-2 border-t-2 border-black pt-3"><h3 class="font-[Helvetica] font-bold text-xs uppercase tracking-wide">Unit</h3></div>
                     <div class="sm:col-span-2">
-                        <label for="consumer_search" class="font-[Helvetica] font-bold text-xs uppercase block mb-1">Pilih Konsumen Workspace (opsional)</label>
-                        <input id="consumer_search" type="search" x-model="consumerSearch" @input.debounce.300ms="searchConsumers()" placeholder="Cari nama atau kavling" class="w-full border-2 border-black px-3 py-2 text-sm font-['Times_New_Roman']">
-                        <div class="mt-1 border-2 border-black bg-white" x-show="consumerOptions.length" x-cloak>
-                            <template x-for="option in consumerOptions" :key="option.id"><button type="button" class="block w-full px-3 py-2 text-left text-sm hover:bg-yellow-100" @click="selectConsumer(option)"><span x-text="option.name"></span> — <span x-text="option.kavling || 'Tanpa kavling'"></span></button></template>
-                        </div>
-                        <input type="hidden" name="consumer_application_id" x-model="addForm.consumer_application_id">
-                    </div>
-                    <div>
-                        <label class="font-[Helvetica] font-bold text-xs uppercase block mb-1">ID Transaksi</label>
-                        <input name="id_transaksi" value="{{ old('id_transaksi') }}" maxlength="80" class="w-full border-2 border-black px-3 py-2 text-sm font-['Times_New_Roman']">
-                    </div>
-                    <div>
-                        <label class="font-[Helvetica] font-bold text-xs uppercase block mb-1">ID PSJB</label>
-                        <input name="id_psjb" value="{{ old('id_psjb') }}" maxlength="150" class="w-full border-2 border-black px-3 py-2 text-sm font-['Times_New_Roman']">
+                        <label class="font-[Helvetica] font-bold text-xs uppercase block mb-1">Proyek</label>
+                        <select name="project_name" x-model="addForm.project_name" @change="changeAddProject()" required class="w-full border-2 border-black px-3 py-2 text-sm font-['Times_New_Roman'] bg-white">
+                            <option value="">— Pilih Proyek —</option>
+                            <template x-for="group in groupedProjects()" :key="group.branch_id">
+                                <optgroup :label="group.branch_name">
+                                    <template x-for="project in group.projects" :key="project.id || project.name"><option :value="project.name" :selected="project.name === addForm.project_name" x-text="project.name"></option></template>
+                                </optgroup>
+                            </template>
+                        </select>
+                        <p x-show="addForm.project_name" x-text="'Cabang: ' + (branchNameForProject(addForm.project_name) || '-') + ' (terisi dari proyek)'" class="mt-1 text-xs font-[Helvetica] font-bold text-[#66645f]"></p>
                     </div>
                     <div>
                         <label class="font-[Helvetica] font-bold text-xs uppercase block mb-1">Kav</label>
@@ -447,20 +438,55 @@
                         <p x-show="!addKavLoading && addForm.kav && !addKavlings.some(code => normalizeKav(code) === normalizeKav(addForm.kav))" class="mt-1 text-xs font-[Helvetica] font-bold text-[#b8860b]">Kavling baru untuk proyek ini — pastikan kodenya benar.</p>
                     </div>
                     <div>
-                        <label class="font-[Helvetica] font-bold text-xs uppercase block mb-1">Marketing</label>
-                        <input name="nama_marketing" value="{{ old('nama_marketing') }}" class="w-full border-2 border-black px-3 py-2 text-sm font-['Times_New_Roman']">
+                        <label class="font-[Helvetica] font-bold text-xs uppercase block mb-1">Tanggal</label>
+                        <div class="date-wrapper" data-accent="#f1c40f" style="position:relative">
+                            <div class="date-display w-full border-2 border-black px-3 py-2 text-sm font-['Times_New_Roman'] bg-white cursor-pointer select-none flex items-center justify-between" tabindex="0">
+                                <span class="date-text">— Pilih Tanggal —</span><span class="date-arrow">▼</span>
+                            </div>
+                            <input type="date" name="tanggal" x-model="addForm.tanggal" value="{{ old('tanggal', now()->format('Y-m-d')) }}" required
+                                   style="position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0">
+                        </div>
+                    </div>
+
+                    <div class="sm:col-span-2 border-t-2 border-black pt-3"><h3 class="font-[Helvetica] font-bold text-xs uppercase tracking-wide">Konsumen</h3></div>
+                    <div class="sm:col-span-2">
+                        <label class="font-[Helvetica] font-bold text-xs uppercase block mb-1">Nama Konsumen</label>
+                        <input name="nama_konsumen" value="{{ old('nama_konsumen') }}" required class="w-full border-2 border-black px-3 py-2 text-sm font-['Times_New_Roman']">
                     </div>
                     <div>
                         <label class="font-[Helvetica] font-bold text-xs uppercase block mb-1">Pekerjaan</label>
                         <input name="pekerjaan" value="{{ old('pekerjaan') }}" class="w-full border-2 border-black px-3 py-2 text-sm font-['Times_New_Roman']">
                     </div>
                     <div>
-                        <label class="font-[Helvetica] font-bold text-xs uppercase block mb-1">Status Kawin</label>
-                        <input name="status_perkawinan" value="{{ old('status_perkawinan') }}" class="w-full border-2 border-black px-3 py-2 text-sm font-['Times_New_Roman']">
-                    </div>
-                    <div>
                         <label class="font-[Helvetica] font-bold text-xs uppercase block mb-1">Umur</label>
                         <input type="number" name="umur" value="{{ old('umur') }}" min="0" max="150" class="w-full border-2 border-black px-3 py-2 text-sm font-['Times_New_Roman']">
+                    </div>
+                    <div>
+                        <label class="font-[Helvetica] font-bold text-xs uppercase block mb-1">Status Kawin</label>
+                        <select name="status_perkawinan" x-model="addForm.status_perkawinan" class="w-full border-2 border-black px-3 py-2 text-sm font-['Times_New_Roman'] bg-white">
+                            <option value="">— Pilih —</option>
+                            <option value="Belum kawin" :selected="addForm.status_perkawinan === 'Belum kawin'">Belum kawin</option>
+                            <option value="Kawin" :selected="addForm.status_perkawinan === 'Kawin'">Kawin</option>
+                            <option value="Cerai hidup" :selected="addForm.status_perkawinan === 'Cerai hidup'">Cerai hidup</option>
+                            <option value="Cerai mati" :selected="addForm.status_perkawinan === 'Cerai mati'">Cerai mati</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="font-[Helvetica] font-bold text-xs uppercase block mb-1">Keterangan Status Kawin</label>
+                        <input name="keterangan_status_kawin" x-model="addForm.keterangan_status_kawin" maxlength="60" placeholder="Opsional" class="w-full border-2 border-black px-3 py-2 text-sm font-['Times_New_Roman']">
+                    </div>
+                    <div class="flex items-center gap-2 pt-5">
+                        <label class="flex items-center gap-2 font-['Times_New_Roman'] text-sm"><input type="hidden" name="pinjam_nama" value="0"><input type="checkbox" name="pinjam_nama" value="1" x-model="addForm.pinjam_nama" class="w-5 h-5 accent-[#f1c40f]"> Pinjam Nama</label>
+                    </div>
+
+                    <div class="sm:col-span-2 border-t-2 border-black pt-3"><h3 class="font-[Helvetica] font-bold text-xs uppercase tracking-wide">Komitmen</h3></div>
+                    <div>
+                        <label class="font-[Helvetica] font-bold text-xs uppercase block mb-1">Nominal</label>
+                        <div class="relative">
+                            <span class="absolute left-3 top-1/2 -translate-y-1/2 font-[Helvetica] font-bold text-sm">Rp</span>
+                            <input type="text" inputmode="numeric" autocomplete="off" placeholder="0" :value="formatRupiah(addForm.nominal)" @input="onNominalInput($event, 'add')" class="w-full border-2 border-black pl-9 pr-3 py-2 text-sm font-['Times_New_Roman'] bg-white">
+                        </div>
+                        <input type="hidden" name="nominal" x-model="addForm.nominal">
                     </div>
                     <div>
                         <label class="font-[Helvetica] font-bold text-xs uppercase block mb-1">TGL Komitmen</label>
@@ -473,8 +499,9 @@
                         </div>
                     </div>
                     <div>
-                        <label class="font-[Helvetica] font-bold text-xs uppercase block mb-1">Nominal</label>
-                        <input type="number" name="nominal" value="{{ old('nominal') }}" min="0" step="0.01" inputmode="decimal" class="w-full border-2 border-black px-3 py-2 text-sm font-['Times_New_Roman'] bg-white">
+                        <label class="font-[Helvetica] font-bold text-xs uppercase block mb-1">Marketing</label>
+                        <input type="text" name="nama_marketing" value="{{ old('nama_marketing') }}" list="add-marketing-list" autocomplete="off" class="w-full border-2 border-black px-3 py-2 text-sm font-['Times_New_Roman']">
+                        <datalist id="add-marketing-list"><template x-for="name in marketingSuggestionsFor('add')" :key="name"><option :value="name"></option></template></datalist>
                     </div>
                     <div>
                         <label class="font-[Helvetica] font-bold text-xs uppercase block mb-1">Status Cicilan</label>
@@ -482,19 +509,21 @@
                              <option value="belum_ditentukan" {{ old('status', 'belum_ditentukan') === 'belum_ditentukan' ? 'selected' : '' }}>Belum Ditentukan</option><option value="sanggup" {{ old('status') === 'sanggup' ? 'selected' : '' }}>Sanggup</option><option value="tidak_sanggup" {{ old('status') === 'tidak_sanggup' ? 'selected' : '' }}>Tidak Sanggup</option><option value="lunas" {{ old('status') === 'lunas' ? 'selected' : '' }}>Lunas</option>
                         </select>
                     </div>
-                    <div class="flex items-center gap-6 pt-5">
-                        <label class="flex items-center gap-2 font-['Times_New_Roman'] text-sm"><input type="hidden" name="pinjam_nama" value="0"><input type="checkbox" name="pinjam_nama" value="1" class="w-5 h-5 accent-[#f1c40f]"> Pinjam Nama</label>
-                        <label class="flex items-center gap-2 font-['Times_New_Roman'] text-sm"><input type="hidden" name="konfirmasi_keuangan" value="0"><input type="checkbox" name="konfirmasi_keuangan" value="1" class="w-5 h-5 accent-[#f1c40f]"> Konfirmasi Keuangan</label>
+                    <div class="flex items-center gap-2 pt-5">
+                        <label class="flex items-center gap-2 font-['Times_New_Roman'] text-sm"><input type="hidden" name="konfirmasi_keuangan" value="0"><input type="checkbox" name="konfirmasi_keuangan" value="1" x-model="addForm.konfirmasi_keuangan" class="w-5 h-5 accent-[#f1c40f]"> Sudah dikonfirmasi keuangan</label>
                     </div>
+
+                    <div class="sm:col-span-2 border-t-2 border-black pt-3"><h3 class="font-[Helvetica] font-bold text-xs uppercase tracking-wide">Progres penagihan</h3></div>
                     <div class="sm:col-span-2">
                         <label class="font-[Helvetica] font-bold text-xs uppercase block mb-1">Penyelesaian</label>
                         <textarea name="penyelesaian" rows="3" class="w-full border-2 border-black px-3 py-2 text-sm font-['Times_New_Roman']">{{ old('penyelesaian') }}</textarea>
                     </div>
                 </div>
+                <p class="text-xs font-[Helvetica] font-bold text-[#66645f]" x-text="idPreviewText()"></p>
                 @if($errors->any())
                 <div class="border-2 border-black bg-[#d77a7a] px-3 py-2 text-sm font-['Times_New_Roman']">{{ $errors->first() }}</div>
                 @endif
-                <div class="flex gap-2"><button class="bg-black text-white border-2 border-black px-6 py-2 text-sm font-[Helvetica] font-bold">Simpan</button><button type="button" @click="closeAddModal()" class="bg-white border-2 border-black px-6 py-2 text-sm font-[Helvetica] font-bold">Batal</button></div>
+                <div class="flex gap-2"><button class="bg-[#fcc20f] text-black border-2 border-black px-6 py-2 text-sm font-[Helvetica] font-bold">Simpan</button><button type="button" @click="closeAddModal()" class="bg-white border-2 border-black px-6 py-2 text-sm font-[Helvetica] font-bold">Batal</button></div>
             </form>
         </div>
     </div>
@@ -511,33 +540,47 @@
                 <input type="hidden" name="record_id" :value="editingRecord.id">
                 <input type="hidden" name="expected_updated_at" :value="editingRecord.updated_at">
                 <div x-data="crmPresence(@js(['enabled' => config('presence.enabled', true), 'heartbeatUrl' => route('presence.heartbeat'), 'indexUrl' => route('presence.index'), 'destroyUrl' => route('presence.destroy'), 'heartbeatSeconds' => config('presence.heartbeat_seconds', 25), 'pageKey' => 'dana-talangan', 'branchId' => null, 'recordType' => 'dana_talangan', 'recordId' => null, 'mode' => 'editing']))" x-init="updateContext({ branchId: editingRecord.branch_id, recordType: 'dana_talangan', recordId: editingRecord.id, mode: 'editing' })" x-show="others.length" :title="fullNames" class="border-2 border-black bg-[#eef1ff] px-3 py-2 text-xs"><span class="font-bold" x-text="summary"></span><span class="block text-[#8a4b08]">Perubahan terakhir akan diperiksa saat menyimpan.</span></div>
+                                <input type="hidden" name="branch_id" :value="editingRecord.branch_id">
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div><label class="font-[Helvetica] font-bold text-xs uppercase block mb-1">Tanggal</label><div class="date-wrapper" data-accent="#f1c40f" style="position:relative"><div class="date-display w-full border-2 border-black px-3 py-2 text-sm font-['Times_New_Roman'] bg-white cursor-pointer select-none flex items-center justify-between" tabindex="0"><span class="date-text">— Pilih Tanggal —</span><span class="date-arrow">▼</span></div><input type="date" name="tanggal" x-model="editingRecord.tanggal" required style="position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0"></div></div>
-                    <div><label class="font-[Helvetica] font-bold text-xs uppercase block mb-1">Nama Konsumen</label><input name="nama_konsumen" x-model="editingRecord.nama_konsumen" required class="w-full border-2 border-black px-3 py-2 text-sm font-['Times_New_Roman']"></div>
-                    @if($branches->count() > 1)
-                    <div><label class="font-[Helvetica] font-bold text-xs uppercase block mb-1">Cabang</label><select name="branch_id" x-model="editingRecord.branch_id" @change="changeEditBranch()" required class="w-full border-2 border-black px-3 py-2 text-sm font-['Times_New_Roman'] bg-white">@foreach($branches as $branch)<option value="{{ $branch->id }}" :selected="{{ $branch->id }} == editingRecord.branch_id" @if(str_contains(mb_strtolower($branch->name), 'pusat')) style="color:#b8860b;font-weight:700;background:#fff3b0" @endif>{{ $branch->name }}</option>@endforeach</select></div>
-                    @endif
-                    @if($branches->count() === 1)
-                    <input type="hidden" name="branch_id" :value="editingRecord.branch_id">
-                    @endif
-                    <div><label class="font-[Helvetica] font-bold text-xs uppercase block mb-1">Proyek</label><select name="project_name" x-model="editingRecord.project_name" @change="changeEditProject()" required class="w-full border-2 border-black px-3 py-2 text-sm font-['Times_New_Roman'] bg-white"><template x-for="project in projectsFor(editingRecord.branch_id, editingRecord.project_name)" :key="project.id || project.name"><option :value="project.name" :selected="project.name === editingRecord.project_name" x-text="project.name"></option></template></select></div>
-                    <div><label class="font-[Helvetica] font-bold text-xs uppercase block mb-1">ID Transaksi</label><input name="id_transaksi" x-model="editingRecord.id_transaksi" maxlength="80" class="w-full border-2 border-black px-3 py-2 text-sm font-['Times_New_Roman']"></div>
-                    <div><label class="font-[Helvetica] font-bold text-xs uppercase block mb-1">ID PSJB</label><input name="id_psjb" x-model="editingRecord.id_psjb" maxlength="150" class="w-full border-2 border-black px-3 py-2 text-sm font-['Times_New_Roman']"></div>
+                    <div class="sm:col-span-2 border-t-2 border-black pt-3"><h3 class="font-[Helvetica] font-bold text-xs uppercase tracking-wide">Unit</h3></div>
+                    <div class="sm:col-span-2">
+                        <label class="font-[Helvetica] font-bold text-xs uppercase block mb-1">Proyek</label>
+                        <select name="project_name" x-model="editingRecord.project_name" @change="changeEditProject()" required class="w-full border-2 border-black px-3 py-2 text-sm font-['Times_New_Roman'] bg-white">
+                            <option value="">— Pilih Proyek —</option>
+                            <template x-for="group in groupedProjects()" :key="group.branch_id">
+                                <optgroup :label="group.branch_name">
+                                    <template x-for="project in group.projects" :key="project.id || project.name"><option :value="project.name" :selected="project.name === editingRecord.project_name" x-text="project.name"></option></template>
+                                </optgroup>
+                            </template>
+                        </select>
+                        <p x-show="editingRecord.project_name" x-text="'Cabang: ' + (branchNameForProject(editingRecord.project_name) || '-') + ' (terisi dari proyek)'" class="mt-1 text-xs font-[Helvetica] font-bold text-[#66645f]"></p>
+                    </div>
                     <div><label class="font-[Helvetica] font-bold text-xs uppercase block mb-1">Kav</label><input type="text" name="kav" x-model="editingRecord.kav" :disabled="!editingRecord.project_name" :placeholder="!editingRecord.project_name ? 'Pilih proyek terlebih dahulu' : 'Ketik kode kavling, mis. A12'" list="edit-kav-list" maxlength="100" autocomplete="off" class="w-full border-2 border-black px-3 py-2 text-sm font-['Times_New_Roman'] bg-white disabled:bg-gray-100"><datalist id="edit-kav-list"><template x-for="code in editKavlings" :key="code"><option :value="code"></option></template></datalist><p x-show="!editKavLoading && editingRecord.kav && !editKavlings.some(code => normalizeKav(code) === normalizeKav(editingRecord.kav))" class="mt-1 text-xs font-[Helvetica] font-bold text-[#b8860b]">Kavling baru untuk proyek ini — pastikan kodenya benar.</p></div>
-                    <div><label class="font-[Helvetica] font-bold text-xs uppercase block mb-1">Marketing</label><input name="nama_marketing" x-model="editingRecord.nama_marketing" class="w-full border-2 border-black px-3 py-2 text-sm font-['Times_New_Roman']"></div>
+                    <div><label class="font-[Helvetica] font-bold text-xs uppercase block mb-1">Tanggal</label><div class="date-wrapper" data-accent="#f1c40f" style="position:relative"><div class="date-display w-full border-2 border-black px-3 py-2 text-sm font-['Times_New_Roman'] bg-white cursor-pointer select-none flex items-center justify-between" tabindex="0"><span class="date-text">— Pilih Tanggal —</span><span class="date-arrow">▼</span></div><input type="date" name="tanggal" x-model="editingRecord.tanggal" required style="position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0"></div></div>
+
+                    <div class="sm:col-span-2 border-t-2 border-black pt-3"><h3 class="font-[Helvetica] font-bold text-xs uppercase tracking-wide">Konsumen</h3></div>
+                    <div class="sm:col-span-2"><label class="font-[Helvetica] font-bold text-xs uppercase block mb-1">Nama Konsumen</label><input name="nama_konsumen" x-model="editingRecord.nama_konsumen" required class="w-full border-2 border-black px-3 py-2 text-sm font-['Times_New_Roman']"></div>
                     <div><label class="font-[Helvetica] font-bold text-xs uppercase block mb-1">Pekerjaan</label><input name="pekerjaan" x-model="editingRecord.pekerjaan" class="w-full border-2 border-black px-3 py-2 text-sm font-['Times_New_Roman']"></div>
-                    <div><label class="font-[Helvetica] font-bold text-xs uppercase block mb-1">Status Kawin</label><input name="status_perkawinan" x-model="editingRecord.status_perkawinan" class="w-full border-2 border-black px-3 py-2 text-sm font-['Times_New_Roman']"></div>
                     <div><label class="font-[Helvetica] font-bold text-xs uppercase block mb-1">Umur</label><input type="number" name="umur" x-model="editingRecord.umur" min="0" max="150" class="w-full border-2 border-black px-3 py-2 text-sm font-['Times_New_Roman']"></div>
-                     <div><label class="font-[Helvetica] font-bold text-xs uppercase block mb-1">TGL Komitmen</label><div class="date-wrapper" data-accent="#f1c40f" style="position:relative"><div class="date-display w-full border-2 border-black px-3 py-2 text-sm font-['Times_New_Roman'] bg-white cursor-pointer select-none flex items-center justify-between" tabindex="0"><span class="date-text">— Pilih Tanggal —</span><span class="date-arrow">▼</span></div><input type="date" name="tgl_komitmen" x-model="editingRecord.tgl_komitmen" style="position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0"></div></div>
-                     <div><label class="font-[Helvetica] font-bold text-xs uppercase block mb-1">Nominal</label><input type="number" name="nominal" x-model="editingRecord.nominal" min="0" step="0.01" inputmode="decimal" class="w-full border-2 border-black px-3 py-2 text-sm font-['Times_New_Roman']"></div>
-                     <div><label class="font-[Helvetica] font-bold text-xs uppercase block mb-1">Status Cicilan</label><select name="status" x-model="editingRecord.status" required class="w-full border-2 border-black px-3 py-2 text-sm font-['Times_New_Roman'] bg-white"><option value="belum_ditentukan" :selected="editingRecord.status === 'belum_ditentukan'">Belum Ditentukan</option><option value="sanggup" :selected="editingRecord.status === 'sanggup'">Sanggup</option><option value="tidak_sanggup" :selected="editingRecord.status === 'tidak_sanggup'">Tidak Sanggup</option><option value="lunas" :selected="editingRecord.status === 'lunas'">Lunas</option></select></div>
-                    <div class="flex items-center gap-6 pt-5"><label class="flex items-center gap-2 text-sm font-['Times_New_Roman']"><input type="hidden" name="pinjam_nama" value="0"><input type="checkbox" name="pinjam_nama" value="1" x-model="editingRecord.pinjam_nama" class="w-5 h-5 accent-[#f1c40f]"> Pinjam Nama</label><label class="flex items-center gap-2 text-sm font-['Times_New_Roman']"><input type="hidden" name="konfirmasi_keuangan" value="0"><input type="checkbox" name="konfirmasi_keuangan" value="1" x-model="editingRecord.konfirmasi_keuangan" class="w-5 h-5 accent-[#f1c40f]"> Konfirmasi Keuangan</label></div>
+                    <div><label class="font-[Helvetica] font-bold text-xs uppercase block mb-1">Status Kawin</label><select name="status_perkawinan" x-model="editingRecord.status_perkawinan_pilihan" class="w-full border-2 border-black px-3 py-2 text-sm font-['Times_New_Roman'] bg-white"><option value="">— Pilih —</option><option value="Belum kawin" :selected="editingRecord.status_perkawinan_pilihan === 'Belum kawin'">Belum kawin</option><option value="Kawin" :selected="editingRecord.status_perkawinan_pilihan === 'Kawin'">Kawin</option><option value="Cerai hidup" :selected="editingRecord.status_perkawinan_pilihan === 'Cerai hidup'">Cerai hidup</option><option value="Cerai mati" :selected="editingRecord.status_perkawinan_pilihan === 'Cerai mati'">Cerai mati</option></select></div>
+                    <div><label class="font-[Helvetica] font-bold text-xs uppercase block mb-1">Keterangan Status Kawin</label><input name="keterangan_status_kawin" x-model="editingRecord.keterangan_status_kawin" maxlength="60" placeholder="Opsional" class="w-full border-2 border-black px-3 py-2 text-sm font-['Times_New_Roman']"></div>
+                    <div class="flex items-center gap-2 pt-5"><label class="flex items-center gap-2 text-sm font-['Times_New_Roman']"><input type="hidden" name="pinjam_nama" value="0"><input type="checkbox" name="pinjam_nama" value="1" x-model="editingRecord.pinjam_nama" class="w-5 h-5 accent-[#f1c40f]"> Pinjam Nama</label></div>
+
+                    <div class="sm:col-span-2 border-t-2 border-black pt-3"><h3 class="font-[Helvetica] font-bold text-xs uppercase tracking-wide">Komitmen</h3></div>
+                    <div><label class="font-[Helvetica] font-bold text-xs uppercase block mb-1">Nominal</label><div class="relative"><span class="absolute left-3 top-1/2 -translate-y-1/2 font-[Helvetica] font-bold text-sm">Rp</span><input type="text" inputmode="numeric" autocomplete="off" placeholder="0" :value="formatRupiah(editingRecord.nominal)" @input="onNominalInput($event, 'edit')" class="w-full border-2 border-black pl-9 pr-3 py-2 text-sm font-['Times_New_Roman'] bg-white"></div><input type="hidden" name="nominal" x-model="editingRecord.nominal"></div>
+                    <div><label class="font-[Helvetica] font-bold text-xs uppercase block mb-1">TGL Komitmen</label><div class="date-wrapper" data-accent="#f1c40f" style="position:relative"><div class="date-display w-full border-2 border-black px-3 py-2 text-sm font-['Times_New_Roman'] bg-white cursor-pointer select-none flex items-center justify-between" tabindex="0"><span class="date-text">— Pilih Tanggal —</span><span class="date-arrow">▼</span></div><input type="date" name="tgl_komitmen" x-model="editingRecord.tgl_komitmen" style="position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0"></div></div>
+                    <div><label class="font-[Helvetica] font-bold text-xs uppercase block mb-1">Marketing</label><input type="text" name="nama_marketing" x-model="editingRecord.nama_marketing" list="edit-marketing-list" autocomplete="off" class="w-full border-2 border-black px-3 py-2 text-sm font-['Times_New_Roman']"><datalist id="edit-marketing-list"><template x-for="name in marketingSuggestionsFor('edit')" :key="name"><option :value="name"></option></template></datalist></div>
+                    <div><label class="font-[Helvetica] font-bold text-xs uppercase block mb-1">Status Cicilan</label><select name="status" x-model="editingRecord.status" required class="w-full border-2 border-black px-3 py-2 text-sm font-['Times_New_Roman'] bg-white"><option value="belum_ditentukan" :selected="editingRecord.status === 'belum_ditentukan'">Belum Ditentukan</option><option value="sanggup" :selected="editingRecord.status === 'sanggup'">Sanggup</option><option value="tidak_sanggup" :selected="editingRecord.status === 'tidak_sanggup'">Tidak Sanggup</option><option value="lunas" :selected="editingRecord.status === 'lunas'">Lunas</option></select></div>
+                    <div class="flex items-center gap-2 pt-5"><label class="flex items-center gap-2 text-sm font-['Times_New_Roman']"><input type="hidden" name="konfirmasi_keuangan" value="0"><input type="checkbox" name="konfirmasi_keuangan" value="1" x-model="editingRecord.konfirmasi_keuangan" class="w-5 h-5 accent-[#f1c40f]"> Sudah dikonfirmasi keuangan</label></div>
+
+                    <div class="sm:col-span-2 border-t-2 border-black pt-3"><h3 class="font-[Helvetica] font-bold text-xs uppercase tracking-wide">Progres penagihan</h3></div>
                     <div class="sm:col-span-2"><label class="font-[Helvetica] font-bold text-xs uppercase block mb-1">Penyelesaian</label><textarea name="penyelesaian" x-model="editingRecord.penyelesaian" rows="3" class="w-full border-2 border-black px-3 py-2 text-sm font-['Times_New_Roman']"></textarea></div>
                 </div>
+                <p class="text-xs font-[Helvetica] font-bold text-[#66645f]" x-text="editingRecord.id_transaksi ? 'ID transaksi: ' + editingRecord.id_transaksi : 'ID transaksi: —'"></p>
                 @if($errors->any() && old('form_mode') === 'edit')
                 <div class="border-2 border-black bg-[#d77a7a] px-3 py-2 text-sm font-['Times_New_Roman']">{{ $errors->first() }}</div>
                 @endif
-                <div class="flex gap-2"><button class="bg-black text-white border-2 border-black px-6 py-2 text-sm font-[Helvetica] font-bold">Simpan</button><button type="button" @click="closeEditModal()" class="bg-white border-2 border-black px-6 py-2 text-sm font-[Helvetica] font-bold">Batal</button></div>
+                <div class="flex gap-2"><button class="bg-[#fcc20f] text-black border-2 border-black px-6 py-2 text-sm font-[Helvetica] font-bold">Simpan</button><button type="button" @click="closeEditModal()" class="bg-white border-2 border-black px-6 py-2 text-sm font-[Helvetica] font-bold">Batal</button></div>
             </form>
         </div>
         </template>

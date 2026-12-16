@@ -14,11 +14,20 @@ export default function registerDanaTalangan(Alpine) {
         consumerSearch: '',
         selectedConsumer: null,
         projectCatalog: [],
+        branchCodes: {},
+        idTransaksiCounts: {},
+        marketingSuggestionsByProject: {},
         addForm: {
             branch_id: '',
             project_name: '',
             kav: '',
             consumer_application_id: '',
+            tanggal: '',
+            status_perkawinan: '',
+            keterangan_status_kawin: '',
+            pinjam_nama: false,
+            konfirmasi_keuangan: false,
+            nominal: '',
         },
         addKavlings: [],
         editKavlings: [],
@@ -43,10 +52,75 @@ export default function registerDanaTalangan(Alpine) {
         // WP-2.33.2: cabang dengan satu proyek memilih proyek itu otomatis.
         maybeAutoSelectSingleProject() {
             if (this.addForm.project_name) return;
-            const projects = this.projectsFor(this.addForm.branch_id, '');
+            const catalogBranches = [...new Set(this.projectCatalog.map((project) => String(project.branch_id)))];
+            const projects = this.addForm.branch_id
+                ? this.projectsFor(this.addForm.branch_id, '')
+                : (catalogBranches.length === 1 ? [...new Map(this.projectCatalog.map((project) => [`${project.branch_id}|${project.name}`, project])).values()] : []);
             if (projects.length === 1) {
                 this.addForm.project_name = projects[0].name;
+                if (projects[0].branch_id) this.addForm.branch_id = String(projects[0].branch_id);
             }
+        },
+
+        // WP-2.35: proyek dikelompokkan per cabang untuk optgroup.
+        groupedProjects() {
+            const groups = new Map();
+            for (const project of this.projectCatalog) {
+                const key = String(project.branch_id ?? '');
+                if (!groups.has(key)) {
+                    groups.set(key, { branch_id: project.branch_id, branch_name: project.branch_name || ('Cabang ' + (project.branch_id ?? '-')), projects: [] });
+                }
+                const group = groups.get(key);
+                if (!group.projects.some((item) => item.name === project.name)) group.projects.push(project);
+            }
+            return [...groups.values()];
+        },
+
+        branchIdForProject(projectName, currentBranchId = '') {
+            const candidates = this.projectCatalog.filter((project) => project.name === projectName);
+            const match = candidates.find((project) => String(project.branch_id) === String(currentBranchId)) || candidates[0];
+            return match?.branch_id ? String(match.branch_id) : '';
+        },
+
+        branchNameForProject(projectName) {
+            const candidate = this.projectCatalog.find((project) => project.name === projectName && String(project.branch_id) === String(this.addForm.branch_id))
+                || this.projectCatalog.find((project) => project.name === projectName);
+            return candidate?.branch_name || '';
+        },
+
+        marketingSuggestionsFor(mode) {
+            const form = mode === 'edit' ? this.editingRecord : this.addForm;
+            if (!form) return [];
+            const project = this.projectCatalog.find((item) => item.name === form.project_name && String(item.branch_id) === String(form.branch_id))
+                || this.projectCatalog.find((item) => item.name === form.project_name);
+            return (project && this.marketingSuggestionsByProject[project.id]) || [];
+        },
+
+        formatRupiah(value) {
+            const digits = String(value ?? '').replace(/[^\d]/g, '').replace(/^0+(?=\d)/, '');
+            return digits === '' ? '' : Number(digits).toLocaleString('id-ID');
+        },
+
+        onNominalInput(event, mode) {
+            const digits = String(event.target.value || '').replace(/[^\d]/g, '');
+            event.target.value = this.formatRupiah(digits);
+            if (mode === 'edit') {
+                if (this.editingRecord) this.editingRecord.nominal = digits;
+            } else {
+                this.addForm.nominal = digits;
+            }
+        },
+
+        idPreviewText() {
+            const project = this.projectCatalog.find((item) => item.name === this.addForm.project_name && String(item.branch_id) === String(this.addForm.branch_id))
+                || this.projectCatalog.find((item) => item.name === this.addForm.project_name);
+            if (!project) return 'ID transaksi dibuat otomatis setelah proyek dipilih.';
+            const branchId = project.branch_id;
+            const code = this.branchCodes[branchId] || project.branch_code || ('CAB' + branchId);
+            const tanggal = String(this.addForm.tanggal || '');
+            const yymm = /^\d{4}-\d{2}/.test(tanggal) ? tanggal.slice(2, 4) + tanggal.slice(5, 7) : new Date().toISOString().slice(2, 7).replace('-', '');
+            const next = (this.idTransaksiCounts[branchId + '|' + yymm] || 0) + 1;
+            return 'ID transaksi dibuat otomatis: DT-' + code + '-' + yymm + '-' + String(next).padStart(4, '0') + ' (perkiraan).';
         },
 
         // WP-2.33.1: opsi x-for dirender setelah x-model diterapkan sehingga
@@ -174,6 +248,8 @@ export default function registerDanaTalangan(Alpine) {
         },
 
         changeAddProject() {
+            const branchId = this.branchIdForProject(this.addForm.project_name, this.addForm.branch_id);
+            if (branchId) this.addForm.branch_id = branchId;
             this.addForm.kav = '';
             this.loadAddKavlings();
         },
@@ -277,6 +353,8 @@ export default function registerDanaTalangan(Alpine) {
         },
 
         changeEditProject() {
+            const branchId = this.branchIdForProject(this.editingRecord.project_name, this.editingRecord.branch_id);
+            if (branchId) this.editingRecord.branch_id = branchId;
             this.editingRecord.kav = '';
             this.loadEditKavlings();
         },

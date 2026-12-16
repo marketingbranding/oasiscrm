@@ -159,4 +159,34 @@ class DanaTalanganKavWp233Test extends TestCase
 
         $this->assertSame([], $service->kavlings($this->branch, 'Proyek Tidak Ada'));
     }
+
+    public function test_wp2331_update_without_changing_project_keeps_the_record_project(): void
+    {
+        $secondProject = LeadMaster::create(['branch_id' => $this->branch->id, 'project_name' => 'Proyek Kedua', 'is_active' => true]);
+        $record = DanaTalangan::create([
+            'tanggal' => '2026-07-07',
+            'nama_konsumen' => 'Konsumen Tetap Proyek',
+            'project_name' => $secondProject->project_name,
+            'branch_id' => $this->branch->id,
+            'project_id' => $secondProject->id,
+            'kav' => 'A12',
+            'status' => 'sanggup',
+            'created_by' => $this->user->id,
+        ]);
+
+        $this->actingAs($this->user)->put(route('dana-talangan.update', $record), [
+            'tanggal' => '2026-07-07',
+            'nama_konsumen' => 'Konsumen Tetap Proyek',
+            'project_name' => $secondProject->project_name,
+            'kav' => 'A12',
+            'status' => 'sanggup',
+            'pinjam_nama' => '0',
+            'konfirmasi_keuangan' => '0',
+            'expected_updated_at' => $record->updated_at->copy()->utc()->format('Y-m-d H:i:s'),
+        ])->assertRedirect(route('dana-talangan.index'));
+
+        $record->refresh();
+        $this->assertSame($secondProject->id, $record->project_id);
+        $this->assertSame($secondProject->project_name, $record->project_name);
+    }
 }

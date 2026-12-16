@@ -61,7 +61,7 @@
             'branch_id' => $project->branch_id,
         ])->values(),
         'addForm' => [
-            'branch_id' => (string) old('branch_id', $selectedBranchId),
+            'branch_id' => (string) old('branch_id', $selectedBranchId ?? ($branches->count() === 1 ? $branches->first()->id : '')),
             'project_name' => old('project_name', ''),
             'kav' => old('kav', ''),
             'consumer_application_id' => old('consumer_application_id', ''),
@@ -414,6 +414,9 @@
                         </select>
                     </div>
                     @endif
+                    @if($branches->count() === 1)
+                    <input type="hidden" name="branch_id" :value="addForm.branch_id">
+                    @endif
                     <div>
                         <label class="font-[Helvetica] font-bold text-xs uppercase block mb-1">Proyek</label>
                         <select name="project_name" x-model="addForm.project_name" @change="changeAddProject()" :disabled="!addForm.branch_id" required class="w-full border-2 border-black px-3 py-2 text-sm font-['Times_New_Roman'] bg-white disabled:bg-gray-100">
@@ -513,6 +516,9 @@
                     <div><label class="font-[Helvetica] font-bold text-xs uppercase block mb-1">Nama Konsumen</label><input name="nama_konsumen" x-model="editingRecord.nama_konsumen" required class="w-full border-2 border-black px-3 py-2 text-sm font-['Times_New_Roman']"></div>
                     @if($branches->count() > 1)
                     <div><label class="font-[Helvetica] font-bold text-xs uppercase block mb-1">Cabang</label><select name="branch_id" x-model="editingRecord.branch_id" @change="changeEditBranch()" required class="w-full border-2 border-black px-3 py-2 text-sm font-['Times_New_Roman'] bg-white">@foreach($branches as $branch)<option value="{{ $branch->id }}" :selected="{{ $branch->id }} == editingRecord.branch_id" @if(str_contains(mb_strtolower($branch->name), 'pusat')) style="color:#b8860b;font-weight:700;background:#fff3b0" @endif>{{ $branch->name }}</option>@endforeach</select></div>
+                    @endif
+                    @if($branches->count() === 1)
+                    <input type="hidden" name="branch_id" :value="editingRecord.branch_id">
                     @endif
                     <div><label class="font-[Helvetica] font-bold text-xs uppercase block mb-1">Proyek</label><select name="project_name" x-model="editingRecord.project_name" @change="changeEditProject()" required class="w-full border-2 border-black px-3 py-2 text-sm font-['Times_New_Roman'] bg-white"><template x-for="project in projectsFor(editingRecord.branch_id, editingRecord.project_name)" :key="project.id || project.name"><option :value="project.name" :selected="project.name === editingRecord.project_name" x-text="project.name"></option></template></select></div>
                     <div><label class="font-[Helvetica] font-bold text-xs uppercase block mb-1">ID Transaksi</label><input name="id_transaksi" x-model="editingRecord.id_transaksi" maxlength="80" class="w-full border-2 border-black px-3 py-2 text-sm font-['Times_New_Roman']"></div>

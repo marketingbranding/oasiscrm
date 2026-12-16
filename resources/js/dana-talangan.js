@@ -33,10 +33,20 @@ export default function registerDanaTalangan(Alpine) {
             Object.assign(this, JSON.parse(config?.textContent || '{}'));
             this.initModalState();
 
+            this.maybeAutoSelectSingleProject();
             if (this.addForm.project_name) {
                 this.loadAddKavlings(true);
             }
             this.syncAddSelects();
+        },
+
+        // WP-2.33.2: cabang dengan satu proyek memilih proyek itu otomatis.
+        maybeAutoSelectSingleProject() {
+            if (this.addForm.project_name) return;
+            const projects = this.projectsFor(this.addForm.branch_id, '');
+            if (projects.length === 1) {
+                this.addForm.project_name = projects[0].name;
+            }
         },
 
         // WP-2.33.1: opsi x-for dirender setelah x-model diterapkan sehingga
@@ -157,6 +167,10 @@ export default function registerDanaTalangan(Alpine) {
             this.addForm.project_name = '';
             this.addForm.kav = '';
             this.addKavlings = [];
+            this.maybeAutoSelectSingleProject();
+            if (this.addForm.project_name) {
+                this.loadAddKavlings();
+            }
         },
 
         changeAddProject() {

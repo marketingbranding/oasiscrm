@@ -160,6 +160,38 @@ class DanaTalanganKavWp233Test extends TestCase
         $this->assertSame([], $service->kavlings($this->branch, 'Proyek Tidak Ada'));
     }
 
+    public function test_wp2332_index_defaults_add_form_branch_for_single_branch_user(): void
+    {
+        $this->user->branches()->syncWithoutDetaching([$this->branch->id => ['can_view' => true, 'can_edit' => true, 'can_sync' => false]]);
+
+        $response = $this->actingAs($this->user)->get(route('dana-talangan.index'))->assertOk();
+
+        $content = $response->getContent();
+        $start = strpos($content, 'data-dana-talangan-config>');
+        $this->assertNotFalse($start);
+        $start += strlen('data-dana-talangan-config>');
+        $config = json_decode(substr($content, $start, strpos($content, '</script>', $start) - $start), true);
+        $this->assertSame((string) $this->branch->id, (string) ($config['addForm']['branch_id'] ?? ''));
+    }
+
+    public function test_wp2332_index_leaves_branch_empty_for_multi_branch_user(): void
+    {
+        $otherBranch = Branch::create(['name' => 'Cabang Lain', 'code' => 'LAIN', 'is_active' => true]);
+        $this->user->branches()->syncWithoutDetaching([
+            $this->branch->id => ['can_view' => true, 'can_edit' => true, 'can_sync' => false],
+            $otherBranch->id => ['can_view' => true, 'can_edit' => true, 'can_sync' => false],
+        ]);
+
+        $response = $this->actingAs($this->user)->get(route('dana-talangan.index'))->assertOk();
+
+        $content = $response->getContent();
+        $start = strpos($content, 'data-dana-talangan-config>');
+        $this->assertNotFalse($start);
+        $start += strlen('data-dana-talangan-config>');
+        $config = json_decode(substr($content, $start, strpos($content, '</script>', $start) - $start), true);
+        $this->assertSame('', (string) ($config['addForm']['branch_id'] ?? ''));
+    }
+
     public function test_wp2331_update_without_changing_project_keeps_the_record_project(): void
     {
         $secondProject = LeadMaster::create(['branch_id' => $this->branch->id, 'project_name' => 'Proyek Kedua', 'is_active' => true]);

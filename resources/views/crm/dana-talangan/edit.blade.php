@@ -442,11 +442,19 @@ document.addEventListener('DOMContentLoaded', function() {
     var nominalHidden = document.getElementById('nominal-hidden');
     if (nominalDisplay) {
         var formatNominalValue = function (value) {
-            var digits = String(value || '').replace(/[^\d]/g, '').replace(/^0+(?=\d)/, '');
+            var raw = String(value || '').trim().replace(/\s/g, '');
+            if (raw === '') return '';
+            var decimal = raw.match(/^(\d+)\.(\d{2})$/);
+            if (decimal) {
+                var grouped = Number(decimal[1].replace(/^0+(?=\d)/, '')).toLocaleString('id-ID');
+                return decimal[2] === '00' ? grouped : grouped + ',' + decimal[2];
+            }
+            var digits = raw.replace(/[^\d]/g, '').replace(/^0+(?=\d)/, '');
             return digits === '' ? '' : Number(digits).toLocaleString('id-ID');
         };
-        nominalDisplay.value = formatNominalValue(nominalDisplay.value);
-        if (nominalHidden) nominalHidden.value = nominalDisplay.value.replace(/[^\d]/g, '');
+        var originalNominal = nominalDisplay.value;
+        nominalDisplay.value = formatNominalValue(originalNominal);
+        if (nominalHidden) nominalHidden.value = /^\d+\.\d{2}$/.test(String(originalNominal || '').trim()) ? String(originalNominal).trim() : nominalDisplay.value.replace(/[^\d]/g, '');
         nominalDisplay.addEventListener('input', function () {
             var digits = nominalDisplay.value.replace(/[^\d]/g, '');
             nominalDisplay.value = formatNominalValue(digits);

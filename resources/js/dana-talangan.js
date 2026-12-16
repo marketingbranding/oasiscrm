@@ -97,7 +97,14 @@ export default function registerDanaTalangan(Alpine) {
         },
 
         formatRupiah(value) {
-            const digits = String(value ?? '').replace(/[^\d]/g, '').replace(/^0+(?=\d)/, '');
+            const raw = String(value ?? '').trim().replace(/\s/g, '');
+            if (raw === '') return '';
+            const decimal = raw.match(/^(\d+)\.(\d{2})$/);
+            if (decimal) {
+                const grouped = Number(decimal[1].replace(/^0+(?=\d)/, '')).toLocaleString('id-ID');
+                return decimal[2] === '00' ? grouped : grouped + ',' + decimal[2];
+            }
+            const digits = raw.replace(/[^\d]/g, '').replace(/^0+(?=\d)/, '');
             return digits === '' ? '' : Number(digits).toLocaleString('id-ID');
         },
 
@@ -149,7 +156,10 @@ export default function registerDanaTalangan(Alpine) {
                     branch_id: this.editingRecord.branch_id,
                     project_name: this.editingRecord.project_name,
                     status: this.editingRecord.status,
+                    status_perkawinan: this.editingRecord.status_perkawinan_pilihan,
                 });
+                const keterangan = this.$refs.editModalPanel?.querySelector('input[name="keterangan_status_kawin"]');
+                if (keterangan) keterangan.value = this.editingRecord.keterangan_status_kawin || '';
             });
         },
 

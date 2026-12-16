@@ -10,6 +10,7 @@ function makeSelects() {
         project_name: { value: '' },
         branch_id: { value: '' },
         status: { value: '' },
+        status_perkawinan: { value: '' },
     };
 }
 
@@ -61,12 +62,15 @@ test('wp2331 edit modal selects the record project instead of the first option',
         project_name: 'Marison Tegal',
         branch_id: 11,
         status: 'sanggup',
+        status_perkawinan_pilihan: 'Kawin',
+        keterangan_status_kawin: 'nikah siri',
         kav: 'A12',
     }, null);
 
     assert.equal(selects.project_name.value, 'Marison Tegal');
     assert.equal(selects.branch_id.value, '11');
     assert.equal(selects.status.value, 'sanggup');
+    assert.equal(selects.status_perkawinan.value, 'Kawin');
 });
 
 test('wp2331 add modal reselects branch and project restored from old input', () => {
@@ -184,6 +188,7 @@ test('wp235 nominal input formats thousands and stores plain digits', () => {
     assert.equal(event.target.value, '15.000.000');
     assert.equal(component.addForm.nominal, '15000000');
     assert.equal(component.formatRupiah('1500000'), '1.500.000');
+    assert.equal(component.formatRupiah('15000000.00'), '15.000.000');
 });
 
 test('wp235 id preview uses branch code, tanggal month, and next sequence', () => {

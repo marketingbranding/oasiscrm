@@ -2,9 +2,11 @@
 
 namespace App\Services;
 
+use App\Models\Branch;
 use App\Models\DanaTalangan;
 use App\Models\LeadMaster;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
@@ -29,6 +31,9 @@ class DanaTalanganService
     public function create(array $data, User $actor): DanaTalangan
     {
         $record = DB::transaction(function () use ($data, $actor): DanaTalangan {
+            if (blank($data['id_transaksi'] ?? null)) {
+                $data['id_transaksi'] = $this->generateIdTransaksi($data);
+            }
             $record = DanaTalangan::query()->create($data + [
                 'created_by' => $actor->id,
                 'sync_status' => $this->modes->isPushEnabled() ? 'pending_create' : 'local',
@@ -39,6 +44,50 @@ class DanaTalanganService
         });
 
         return $record->fresh();
+    }
+
+    /**
+     * WP-2.35: DT-{kode cabang}-{yymm}-{urut 4 digit} dari kolom tanggal.
+     * Baris cabang dikunci agar nomor tidak bertabrakan antar-create serentak.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function generateIdTransaksi(array $data): ?string
+    {
+        $branchId = $data['branch_id'] ?? null;
+        if (blank($branchId) && filled($data['project_id'] ?? null)) {
+            $branchId = LeadMaster::query()->whereKey($data['project_id'])->value('branch_id');
+        }
+        if (blank($branchId)) {
+            return null;
+        }
+
+        $branch = Branch::query()->whereKey($branchId)->lockForUpdate()->first();
+        if ($branch === null) {
+            return null;
+        }
+
+        $code = strtoupper(trim((string) $branch->code)) ?: 'CAB'.$branch->id;
+        $yymm = CarbonImmutable::parse($data['tanggal'] ?? now())->format('ym');
+        $prefix = "DT-{$code}-{$yymm}-";
+
+        $maxSeq = 0;
+        DanaTalangan::withTrashed()
+            ->where('branch_id', $branch->id)
+            ->where('id_transaksi', 'like', $prefix.'%')
+            ->pluck('id_transaksi')
+            ->each(function (?string $existing) use (&$maxSeq): void {
+                $seq = (int) substr((string) $existing, -4);
+                $maxSeq = max($maxSeq, $seq);
+            });
+
+        $seq = $maxSeq + 1;
+        do {
+            $candidate = $prefix.str_pad((string) $seq, 4, '0', STR_PAD_LEFT);
+            $seq++;
+        } while (DanaTalangan::withTrashed()->where('id_transaksi', $candidate)->exists());
+
+        return $candidate;
     }
 
     public function updated(DanaTalangan $record, User $actor): void

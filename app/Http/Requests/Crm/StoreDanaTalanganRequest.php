@@ -13,6 +13,14 @@ class StoreDanaTalanganRequest extends FormRequest
         return true;
     }
 
+    protected function prepareForValidation(): void
+    {
+        $nominal = $this->input('nominal');
+        if (is_string($nominal) && preg_match('/^\d{1,3}(\.\d{3})+(,\d+)?$/', trim($nominal))) {
+            $this->merge(['nominal' => str_replace(',', '.', str_replace('.', '', trim($nominal)))]);
+        }
+    }
+
     public function rules(): array
     {
         if ($this->input('form_mode') === 'payment') {
@@ -34,6 +42,7 @@ class StoreDanaTalanganRequest extends FormRequest
             'pinjam_nama' => 'nullable|boolean',
             'pekerjaan' => 'nullable|string|max:255',
             'status_perkawinan' => 'nullable|string|max:100',
+            'keterangan_status_kawin' => 'nullable|string|max:60',
             'umur' => 'nullable|integer|min:0|max:150',
             'nama_marketing' => 'nullable|string|max:255',
             'tgl_komitmen' => 'nullable|date',

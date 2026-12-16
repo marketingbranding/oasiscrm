@@ -36,6 +36,37 @@ export default function registerDanaTalangan(Alpine) {
             if (this.addForm.project_name) {
                 this.loadAddKavlings(true);
             }
+            this.syncAddSelects();
+        },
+
+        // WP-2.33.1: opsi x-for dirender setelah x-model diterapkan sehingga
+        // select bisa jatuh ke opsi pertama; setel ulang dari data model.
+        syncSelectValues(panel, values) {
+            if (!panel) return;
+            Object.entries(values).forEach(([name, value]) => {
+                const el = panel.querySelector(`select[name="${name}"]`);
+                if (el && value !== undefined && value !== null && value !== '') {
+                    el.value = String(value);
+                }
+            });
+        },
+
+        syncAddSelects() {
+            this.$nextTick(() => this.syncSelectValues(this.$refs.addModalPanel, {
+                branch_id: this.addForm.branch_id,
+                project_name: this.addForm.project_name,
+            }));
+        },
+
+        syncEditSelects() {
+            this.$nextTick(() => {
+                if (!this.editingRecord) return;
+                this.syncSelectValues(this.$refs.editModalPanel, {
+                    branch_id: this.editingRecord.branch_id,
+                    project_name: this.editingRecord.project_name,
+                    status: this.editingRecord.status,
+                });
+            });
         },
 
         openPayment(record) {
@@ -109,7 +140,6 @@ export default function registerDanaTalangan(Alpine) {
 
         async loadAddKavlings(preserve = false) {
             const projectName = this.addForm.project_name;
-            const current = preserve ? this.addForm.kav : '';
             this.addKavLoading = true;
             this.addKavlings = await this.fetchKavlings(this.addForm.branch_id, projectName);
 
@@ -119,9 +149,6 @@ export default function registerDanaTalangan(Alpine) {
                 return;
             }
 
-            if (current && !this.addKavlings.some(code => this.normalizeKav(code) === this.normalizeKav(current))) {
-                this.addKavlings.push(current);
-            }
             if (!preserve) this.addForm.kav = '';
             this.addKavLoading = false;
         },
@@ -207,6 +234,7 @@ export default function registerDanaTalangan(Alpine) {
             this.lockModalScroll();
             this.$nextTick(() => {
                 this.loadEditKavlings(true);
+                this.syncEditSelects();
                 this.firstFocusable(this.$refs.editModalPanel)?.focus();
             });
         },
@@ -215,7 +243,6 @@ export default function registerDanaTalangan(Alpine) {
             if (!this.editingRecord) return;
 
             const projectName = this.editingRecord.project_name;
-            const current = preserve ? this.editingRecord.kav : '';
             this.editKavLoading = true;
             this.editKavlings = await this.fetchKavlings(this.editingRecord.branch_id, projectName);
 
@@ -225,9 +252,6 @@ export default function registerDanaTalangan(Alpine) {
                 return;
             }
 
-            if (current && !this.editKavlings.some(code => this.normalizeKav(code) === this.normalizeKav(current))) {
-                this.editKavlings.push(current);
-            }
             if (!preserve) this.editingRecord.kav = '';
             this.editKavLoading = false;
         },

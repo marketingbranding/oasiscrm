@@ -334,7 +334,8 @@ document.addEventListener('DOMContentLoaded', function() {
         kavInput.disabled = false;
         kavInput.placeholder = 'Ketik kode kavling, mis. A12';
         try {
-            var params = new URLSearchParams({ branch_id: branchEl ? branchEl.value : '', project_name: projectName });
+            var selectedProject = projectData.find(function (item) { return item.name === projectName; });
+            var params = new URLSearchParams({ branch_id: branchEl && branchEl.value ? branchEl.value : String(selectedProject ? selectedProject.branch : ''), project_name: projectName });
             var response = await fetch(kavEndpoint + '?' + params.toString(), { headers: { Accept: 'application/json' } });
             if (!response.ok) return;
             var data = await response.json();

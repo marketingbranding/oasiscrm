@@ -109,7 +109,6 @@ export default function registerDanaTalangan(Alpine) {
 
         async loadAddKavlings(preserve = false) {
             const projectName = this.addForm.project_name;
-            const current = preserve ? this.addForm.kav : '';
             this.addKavLoading = true;
             this.addKavlings = await this.fetchKavlings(this.addForm.branch_id, projectName);
 
@@ -119,9 +118,6 @@ export default function registerDanaTalangan(Alpine) {
                 return;
             }
 
-            if (current && !this.addKavlings.some(code => this.normalizeKav(code) === this.normalizeKav(current))) {
-                this.addKavlings.push(current);
-            }
             if (!preserve) this.addForm.kav = '';
             this.addKavLoading = false;
         },
@@ -215,7 +211,6 @@ export default function registerDanaTalangan(Alpine) {
             if (!this.editingRecord) return;
 
             const projectName = this.editingRecord.project_name;
-            const current = preserve ? this.editingRecord.kav : '';
             this.editKavLoading = true;
             this.editKavlings = await this.fetchKavlings(this.editingRecord.branch_id, projectName);
 
@@ -225,9 +220,6 @@ export default function registerDanaTalangan(Alpine) {
                 return;
             }
 
-            if (current && !this.editKavlings.some(code => this.normalizeKav(code) === this.normalizeKav(current))) {
-                this.editKavlings.push(current);
-            }
             if (!preserve) this.editingRecord.kav = '';
             this.editKavLoading = false;
         },

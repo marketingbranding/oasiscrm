@@ -85,3 +85,71 @@ test('wp2331 blade marks x-for project options as selected from the model', () =
     assert.match(blade, /:selected="project\.name === editingRecord\.project_name"/);
     assert.match(blade, /:selected="project\.name === addForm\.project_name"/);
 });
+
+test('wp2332 single-branch user with many projects can pick a project', () => {
+    const selects = makeSelects();
+    const component = makeComponent(selects, {
+        addForm: { branch_id: '11', project_name: '', kav: '', consumer_application_id: '' },
+    });
+    component.projectCatalog = [
+        { id: 1, name: 'Marison Kandeman', branch_id: 11 },
+        { id: 2, name: 'Marison Tegal', branch_id: 11 },
+    ];
+
+    component.init();
+
+    assert.equal(component.addForm.branch_id, '11');
+    assert.equal(component.addForm.project_name, '');
+    assert.equal(selects.branch_id.value, '11');
+});
+
+test('wp2332 single-project branch auto-selects the project and loads kav suggestions', async () => {
+    const selects = makeSelects();
+    const fetched = [];
+    const component = makeComponent(selects, {
+        addForm: { branch_id: '11', project_name: '', kav: '', consumer_application_id: '' },
+    });
+    component.projectCatalog = [
+        { id: 2, name: 'Marison Tegal', branch_id: 11 },
+    ];
+    globalThis.fetch = async (url) => {
+        fetched.push(String(url));
+        return { ok: true, json: async () => ({ options: ['A12'] }) };
+    };
+
+    component.init();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    assert.equal(component.addForm.project_name, 'Marison Tegal');
+    assert.equal(selects.project_name.value, 'Marison Tegal');
+    assert.ok(fetched.some((url) => url.includes('project_name=Marison+Tegal')));
+});
+
+test('wp2332 changing branch to a single-project branch auto-selects it', () => {
+    const selects = makeSelects();
+    const component = makeComponent(selects);
+    component.projectCatalog = [
+        { id: 1, name: 'Marison Kandeman', branch_id: 11 },
+        { id: 9, name: 'Proyek Kecil', branch_id: 12 },
+    ];
+    component.addForm = { branch_id: '12', project_name: 'Marison Kandeman', kav: 'A1', consumer_application_id: '' };
+
+    component.changeAddBranch();
+
+    assert.equal(component.addForm.project_name, 'Proyek Kecil');
+});
+
+test('wp2332 multi-branch user without a chosen branch stays unselected', () => {
+    const selects = makeSelects();
+    const component = makeComponent(selects, {
+        addForm: { branch_id: '', project_name: '', kav: '', consumer_application_id: '' },
+    });
+    component.projectCatalog = [
+        { id: 2, name: 'Marison Tegal', branch_id: 11 },
+    ];
+
+    component.init();
+
+    assert.equal(component.addForm.branch_id, '');
+    assert.equal(component.addForm.project_name, '');
+});

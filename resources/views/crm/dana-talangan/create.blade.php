@@ -88,6 +88,9 @@
                     @error('branch_id') <p class="text-[#e91d2a] text-xs mt-1 font-[Helvetica] font-bold">{{ $message }}</p> @enderror
                 </div>
                 @endif
+                @if(isset($branches) && $branches->count() === 1)
+                <input type="hidden" name="branch_id" value="{{ old('branch_id', $branches->first()->id) }}">
+                @endif
 
                 <div>
                     <label class="font-[Helvetica] font-bold text-xs uppercase block mb-1">Proyek</label>
@@ -353,6 +356,15 @@ document.addEventListener('DOMContentLoaded', function() {
     if (kavInput) kavInput.addEventListener('input', refreshKavWarning);
     if (proyekSelect) proyekSelect.addEventListener('change', function () { loadKavSuggestions(true); });
     if (branchSelect) branchSelect.addEventListener('change', function () { loadKavSuggestions(true); });
+    if (proyekSelect && !proyekSelect.value) {
+        var availableProjects = Array.from(proyekSelect.options).filter(function (option) { return option.value !== ''; });
+        if (availableProjects.length === 1) {
+            proyekSelect.value = availableProjects[0].value;
+            var projectWrapper = proyekSelect.closest('.select-wrapper');
+            var projectText = projectWrapper ? projectWrapper.querySelector('.select-text') : null;
+            if (projectText) projectText.textContent = availableProjects[0].value;
+        }
+    }
     loadKavSuggestions(false);
 });
 </script>

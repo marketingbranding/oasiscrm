@@ -10,7 +10,7 @@ class SalesWorkCalendarService
     public function __construct(private readonly AppSettingResolver $settings) {}
 
     /**
-     * @return array{is_weekend: bool, is_free_day: bool, start_time: ?string, end_time: ?string, break_start: ?string, break_end: ?string, target_minutes: int, requires_target: bool}
+     * @return array{is_weekend: bool, is_free_day: bool, start_time: ?string, end_time: ?string, break_start: ?string, break_end: ?string, target_minutes: int, requires_target: bool, break_excluded_from: ?string, break_excluded: bool}
      */
     public function schedule(CarbonImmutable $date, ?int $branchId = null): array
     {
@@ -23,6 +23,7 @@ class SalesWorkCalendarService
         }
 
         $isFriday = $date->dayOfWeekIso === 5;
+        $breakExcludedFrom = $this->breakExcludedFrom();
 
         return [
             'is_weekend' => false,
@@ -33,7 +34,27 @@ class SalesWorkCalendarService
             'break_end' => $this->settings->string($isFriday ? 'sales_agenda.friday_break_end' : 'sales_agenda.weekday_break_end'),
             'target_minutes' => $this->settings->int('sales_agenda.target_minutes'),
             'requires_target' => true,
+            'break_excluded_from' => $breakExcludedFrom,
+            'break_excluded' => $breakExcludedFrom !== null && $date->toDateString() >= $breakExcludedFrom,
         ];
+    }
+
+    public function breakExcludedFrom(): ?string
+    {
+        $value = $this->settings->value('sales_agenda.break_excluded_from');
+
+        return is_string($value) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $value) === 1 ? $value : null;
+    }
+
+    public function isBreakExcluded(CarbonImmutable $date, ?int $branchId = null): bool
+    {
+        if ($this->isFreeDay($date, $branchId)) {
+            return false;
+        }
+
+        $from = $this->breakExcludedFrom();
+
+        return $from !== null && $date->toDateString() >= $from;
     }
 
     public function isFreeDay(CarbonImmutable $date, ?int $branchId = null): bool
@@ -54,7 +75,19 @@ class SalesWorkCalendarService
             return $duration;
         }
 
-        return $duration;
+        // WP-2.36: mulai sales_agenda.break_excluded_from, menit yang
+        // beririsan dengan jam istirahat hari itu tidak dihitung. Tanggal
+        // sebelum batas tetap dihitung penuh seperti aturan lama.
+        if (! $this->isBreakExcluded($date, $branchId)) {
+            return $duration;
+        }
+
+        $isFriday = $date->dayOfWeekIso === 5;
+        $breakStart = $this->timeToMinutes($this->settings->string($isFriday ? 'sales_agenda.friday_break_start' : 'sales_agenda.weekday_break_start'));
+        $breakEnd = $this->timeToMinutes($this->settings->string($isFriday ? 'sales_agenda.friday_break_end' : 'sales_agenda.weekday_break_end'));
+        $overlap = max(0, min($end, $breakEnd) - max($start, $breakStart));
+
+        return max(0, $duration - $overlap);
     }
 
     public function forgetSettings(): void
@@ -69,6 +102,7 @@ class SalesWorkCalendarService
             'sales_agenda.friday_end_time',
             'sales_agenda.friday_break_start',
             'sales_agenda.friday_break_end',
+            'sales_agenda.break_excluded_from',
         ] as $key) {
             $this->settings->forget($key);
         }
@@ -80,7 +114,7 @@ class SalesWorkCalendarService
     }
 
     /**
-     * @return array{is_weekend: bool, is_free_day: bool, start_time: null, end_time: null, break_start: null, break_end: null, target_minutes: int, requires_target: bool}
+     * @return array{is_weekend: bool, is_free_day: bool, start_time: null, end_time: null, break_start: null, break_end: null, target_minutes: int, requires_target: bool, break_excluded_from: ?string, break_excluded: bool}
      */
     private function freeSchedule(bool $isWeekend): array
     {
@@ -93,6 +127,8 @@ class SalesWorkCalendarService
             'break_end' => null,
             'target_minutes' => 0,
             'requires_target' => false,
+            'break_excluded_from' => $this->breakExcludedFrom(),
+            'break_excluded' => false,
         ];
     }
 

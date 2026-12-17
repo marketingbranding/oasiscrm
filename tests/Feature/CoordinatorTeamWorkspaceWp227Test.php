@@ -333,7 +333,9 @@ class CoordinatorTeamWorkspaceWp227Test extends TestCase
             ->assertOk()
             ->assertSee('Sales Tim')
             ->assertDontSee('<!DOCTYPE html>', false);
-        $this->assertStringContainsString('team-change-request', $partial->getContent());
+        // WP-2.36: minta ubah kini di menu ⋯ per kegiatan, bukan blok lama.
+        $this->assertStringContainsString('coordinator-agenda-menu', $partial->getContent());
+        $this->assertStringContainsString('Pindah tanggal', $partial->getContent());
 
         $this->actingAs($this->coordinator)
             ->withoutHeader('X-Spv-Panel')

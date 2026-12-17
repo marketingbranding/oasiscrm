@@ -6,8 +6,10 @@
     $freeDayLabel = $isWeekendDay ? 'akhir pekan' : 'hari libur';
     $freeDayTitle = $isWeekendDay ? 'Akhir pekan' : 'Hari libur';
     $isAllAgendas = ($agendaView ?? 'day') === 'all';
+    $visibleAgendas = $agendas->reject(fn ($agenda): bool => $agenda->status === 'cancelled');
+    $cancelledAgendas = $agendas->filter(fn ($agenda): bool => $agenda->status === 'cancelled');
     $hasDraftAgendas = ! $isAllAgendas && ! $daySubmission && ! $isFreeDay && $agendas->contains(fn ($agenda): bool => $agenda->status === 'planned');
-    $hasCompletedAgendas = ! $isAllAgendas && ! $daySubmission && ! $isFreeDay && $agendas->isNotEmpty() && $agendas->every(fn ($agenda): bool => $agenda->status === 'done');
+    $hasCompletedAgendas = ! $isAllAgendas && ! $daySubmission && ! $isFreeDay && $visibleAgendas->isNotEmpty() && $visibleAgendas->every(fn ($agenda): bool => $agenda->status === 'done');
     $agendaService = app(\App\Services\SalesAgendaReceiptService::class);
     $isToday = $agendaDate->isSameDay($today);
     $tomorrow = $today->addDay();
@@ -69,7 +71,7 @@
         }
 
         $duration = max(0, $endMinute - $startMinute);
-        if ($duration === 0 || $isFreeDay) {
+        if ($duration === 0 || $isFreeDay || ! ($schedule['break_excluded'] ?? false)) {
             return $duration;
         }
 
@@ -106,6 +108,9 @@
     $defaultRemaining = ! $isFreeDay && $defaultEndMinutes !== null
         ? max(0, $receiptSummary['target_minutes'] - $receiptSummary['normal_minutes'] - $effectiveIntervalMinutes($defaultStartMinutes, $defaultEndMinutes))
         : null;
+    $breakExcludedNote = ($schedule['break_excluded'] ?? false)
+        ? ' · Jam istirahat '.str_replace(':', '.', substr((string) $schedule['break_start'], 0, 5)).'–'.str_replace(':', '.', substr((string) $schedule['break_end'], 0, 5)).' tidak dihitung'
+        : '';
 @endphp
 
 <section id="agenda-list" class="sales-receipt-workspace {{ $daySubmission ? 'is-submitted-mode' : '' }}" aria-labelledby="{{ $agendaSectionLabelId }}">
@@ -151,7 +156,7 @@
                 <div class="sales-agenda-rows-box sales-submitted-activities">
                     <div class="sales-submitted-activities-heading"><h4>Kegiatan hari ini</h4><span>Ketuk Ubah untuk lapor hasil</span></div>
                     <ol class="sales-submitted-list">
-                        @foreach($buildTimelineRows($agendas) as $timelineRow)
+                        @foreach($buildTimelineRows($visibleAgendas) as $timelineRow)
                             @if($timelineRow['type'] === 'break')
                                 <li class="sales-agenda-break-row">Istirahat {{ sprintf('%02d.%02d–%02d.%02d', intdiv($timelineRow['start'], 60), $timelineRow['start'] % 60, intdiv($timelineRow['end'], 60), $timelineRow['end'] % 60) }}</li>
                             @elseif($timelineRow['type'] === 'gap')
@@ -196,6 +201,7 @@
                     </ol>
                 </div>
                 @if($isFreeDay)<div class="sales-receipt-weekend-total"><span>TOTAL {{ $receiptSummary['normal_minutes'] }} menit</span><span>TANPA TARGET</span></div>@endif
+                @include('crm.sales-pocketbook.partials.cancelled-agenda-summary', ['cancelledAgendas' => $cancelledAgendas])
             </div>
             @if($project)
                 <div id="agenda-input" class="sales-receipt-add-panel sales-reference-bottom-action sales-receipt-bottom-bar" data-tour-target="add-plan-action"><button type="button" class="sales-receipt-add-trigger" @click="openAgendaSheet($event)" aria-haspopup="dialog" aria-controls="sales-agenda-create-sheet"><span>+ Tambah agenda tambahan</span></button></div>
@@ -205,7 +211,7 @@
                 @if($isFreeDay)
                     <div class="sales-reference-summary-heading"><span>{{ $freeDayTitle }} · bebas</span><strong>Tanpa target</strong><small>Jam dan durasi bebas · buat rencana bila ada usaha ekstra</small><b class="sales-weekend-inline-stamp">{{ strtoupper($freeDayTitle) }}</b></div>
                 @else
-                     <div class="sales-reference-summary-heading"><span>Target {{ $agendaDate->locale('id')->translatedFormat('l') }}: minimal {{ $formatHours($receiptSummary['target_minutes']) }}</span><strong>Minimal {{ $receiptSummary['target_minutes'] }} menit</strong><small>Agenda boleh di jam berapa saja</small></div>
+                     <div class="sales-reference-summary-heading"><span>Target {{ $agendaDate->locale('id')->translatedFormat('l') }}: minimal {{ $formatHours($receiptSummary['target_minutes']) }}</span><strong>Minimal {{ $receiptSummary['target_minutes'] }} menit</strong><small>Agenda boleh di jam berapa saja{{ $breakExcludedNote }}</small></div>
                     <div class="sales-reference-progress"><div><span>{{ $formatHours($receiptSummary['normal_minutes']) }} / {{ $formatHours($receiptSummary['target_minutes']) }}</span><strong>target hari ini</strong></div><div class="sales-reference-progress-track" role="progressbar" aria-label="Progress rencana hari ini" aria-valuemin="0" aria-valuemax="{{ $receiptSummary['target_minutes'] }}" aria-valuenow="{{ $receiptSummary['normal_minutes'] }}"><span style="width: {{ min(100, ($receiptSummary['normal_minutes'] / max(1, $receiptSummary['target_minutes'])) * 100) }}%"></span></div></div>
                 @endif
             </section>
@@ -213,7 +219,7 @@
                   <div class="sales-reference-empty sales-reference-complete-list sales-agenda-rows-box" data-tour-target="agenda-row" role="status">
                       <div class="sales-agenda-rows-box-heading"><strong>Rencana hari ini</strong><span>Semua kegiatan sudah selesai. Kirim ke koordinator bila target tercapai.</span></div>
                       <ol>
-                          @foreach($buildTimelineRows($agendas) as $timelineRow)
+                          @foreach($buildTimelineRows($visibleAgendas) as $timelineRow)
                               @if($timelineRow['type'] === 'agenda')
                                   @include('crm.sales-pocketbook.partials.agenda-row', [
                                       'agenda' => $timelineRow['agenda'],
@@ -263,6 +269,7 @@
              @else
                  <div class="sales-reference-empty" data-tour-target="agenda-row" role="status"><div class="sales-reference-empty-mark" aria-hidden="true">＋</div><strong>{{ $isFreeDay ? 'Belum ada rencana '.$freeDayLabel : 'Belum ada rencana hari ini' }}</strong><span>{{ $isFreeDay ? 'Tambahkan aktivitas bila ada rencana usaha ekstra.' : 'Atur jam kegiatan dan kirim rencana ke Koordinator.' }}</span><span class="sr-only">Belum ada agenda</span></div>
              @endif
+            @include('crm.sales-pocketbook.partials.cancelled-agenda-summary', ['cancelledAgendas' => $cancelledAgendas])
             @if(! $isFreeDay && $incompletePreviousAgendas->isNotEmpty() && $isToday)
                 <a class="sales-receipt-warning" role="status" href="{{ route('sales-agendas.index', ['tab' => 'agenda', 'view' => 'all', 'work_date' => $agendaDate->subDay()->toDateString()]) }}"><strong>{{ $incompletePreviousAgendas->count() }} rencana kemarin belum lengkap</strong><span>{{ $incompletePreviousAgendas->count() }} kegiatan belum ada bukti foto. Lengkapi sekarang</span></a>
             @endif

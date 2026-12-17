@@ -7600,6 +7600,26 @@ body.sales-personal-page #agenda-input.sales-receipt-bottom-bar .sales-receipt-a
 .team-change-request-form label { font-size: 12px; font-weight: 700; }
 .team-change-request-form textarea { padding: 8px 10px; border: 2px solid #111; font: inherit; resize: vertical; }
 .team-change-request-form button { justify-self: start; min-height: 40px; padding: 0 14px; border: 2px solid #111; background: #fcc20f; font-weight: 800; cursor: pointer; }
+.spv-detail-agendas li:has(.coordinator-agenda-menu) { grid-template-columns: 96px minmax(0, 1fr) auto auto; position: relative; }
+.coordinator-agenda-menu { position: relative; }
+.coordinator-agenda-menu-trigger { display: grid; place-items: center; width: 36px; height: 36px; border: 2px solid #111; background: #fff; font-size: 18px; font-weight: 900; cursor: pointer; list-style: none; }
+.coordinator-agenda-menu-trigger::-webkit-details-marker { display: none; }
+.coordinator-agenda-menu-panel { position: absolute; right: 0; top: calc(100% + 6px); z-index: 40; width: min(320px, 86vw); display: grid; gap: 14px; padding: 14px; border: 2px solid #111; background: #fff; box-shadow: 4px 4px 0 #111; }
+.coordinator-agenda-action-form { display: grid; gap: 6px; border-top: 2px solid #111; padding-top: 10px; }
+.coordinator-agenda-action-form:first-child { border-top: 0; padding-top: 0; }
+.coordinator-agenda-action-form h4 { margin: 0; font-size: 13px; font-weight: 900; text-transform: uppercase; }
+.coordinator-agenda-action-form label { font-size: 12px; font-weight: 700; }
+.coordinator-agenda-action-form textarea, .coordinator-agenda-action-form input, .coordinator-agenda-action-form select { padding: 8px 10px; border: 2px solid #111; font: inherit; width: 100%; }
+.coordinator-agenda-action-form button { justify-self: start; min-height: 40px; padding: 0 14px; border: 2px solid #111; background: #fcc20f; font-weight: 800; cursor: pointer; }
+.coordinator-agenda-action-form button:disabled { opacity: .45; cursor: not-allowed; }
+.coordinator-agenda-delete-button { background: #b42318; color: #fff; }
+.coordinator-agenda-cancel-warning { margin: 0; font-size: 12px; font-weight: 700; color: #8a1f16; }
+.cancelled-agenda-summary { margin-top: 8px; font-size: 12px; color: #59564c; }
+.cancelled-agenda-summary summary { cursor: pointer; font-weight: 800; }
+.cancelled-agenda-summary ul { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 2px; }
+@media (max-width: 768px) {
+    .coordinator-agenda-menu-panel { position: fixed; left: 0; right: 0; bottom: 0; top: auto; width: auto; max-height: 78vh; overflow-y: auto; border-width: 2px 0 0; box-shadow: 0 -4px 0 #111; }
+}
 .coordinator-bottom-nav { display: none; }
 .coordinator-band { display: grid; gap: 8px; padding: 12px 14px; border: 2px solid #d97706; border-left-width: 8px; background: #fff3b0; }
 .coordinator-band strong { font-size: 14px; font-weight: 900; }

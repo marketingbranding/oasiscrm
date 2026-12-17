@@ -6,7 +6,7 @@ export function isWeekendDate(date) {
     return day === 0 || day === 6;
 }
 
-export function scheduleForDate(date) {
+export function scheduleForDate(date, breakExcludedFrom = null) {
     if (isWeekendDate(date)) {
         return {
             isWeekend: true,
@@ -15,6 +15,8 @@ export function scheduleForDate(date) {
             breakStart: null,
             breakEnd: null,
             targetMinutes: 0,
+            breakExcludedFrom: breakExcludedFrom || null,
+            excludeBreak: false,
         };
     }
 
@@ -27,6 +29,10 @@ export function scheduleForDate(date) {
         breakStart: isFriday ? '11:30' : '12:00',
         breakEnd: '13:00',
         targetMinutes: WEEKDAY_TARGET_MINUTES,
+        breakExcludedFrom: breakExcludedFrom || null,
+        // WP-2.36: istirahat hanya dikurangi untuk tanggal >= batas.
+        // Tanpa batas dari server, perilaku lama (dikurangi) dipertahankan.
+        excludeBreak: !breakExcludedFrom || date >= breakExcludedFrom,
     };
 }
 
@@ -93,7 +99,7 @@ export function calculateAgendaSlot({
         .filter((agenda) => agenda.start !== null && agenda.end !== null);
 
     const normalMinutes = existingAgendas
-        .reduce((total, agenda) => total + effectiveMinutes(agenda.start, agenda.end, schedule), 0);
+        .reduce((total, agenda) => total + effectiveMinutes(agenda.start, agenda.end, schedule, date), 0);
 
     let start = timeToMinutes(requestedStart);
     const automaticStart = start === null;
@@ -131,7 +137,7 @@ export function calculateAgendaSlot({
     }
 
     const end = start + duration;
-    const effectiveDuration = effectiveMinutes(start, end, schedule);
+    const effectiveDuration = effectiveMinutes(start, end, schedule, date);
     const overlaps = !allowOutsideSchedule && existingAgendas.some((agenda) => start < agenda.end && end > agenda.start);
     if (overlaps) {
         return invalidResult('Jam ini bentrok dengan agenda lain. Pilih jam lain.');
@@ -162,9 +168,17 @@ function timeToMinutes(value) {
     return (hours * 60) + minutes;
 }
 
-function effectiveMinutes(start, end, schedule) {
+function effectiveMinutes(start, end, schedule, date = null) {
     const duration = Math.max(0, end - start);
     if (duration === 0 || schedule.isFreeDay || schedule.isWeekend) {
+        return duration;
+    }
+
+    if (schedule.excludeBreak === false) {
+        return duration;
+    }
+
+    if (schedule.breakExcludedFrom && date && date < schedule.breakExcludedFrom) {
         return duration;
     }
 

@@ -151,8 +151,8 @@ test('wp227 coordinator activity sheet: times, duration bumps, ruler slots', () 
 });
 
 test('wp227 panel and band: remind/activity actions, change request, dismiss one hour', () => {
-    assert.match(coordinatorPanel, /Minta ubah kegiatan/);
-    assert.match(coordinatorPanel, /Catatan untuk Sales \(10–200 karakter\)/);
+    // WP-2.36: formulir minta ubah pindah ke menu ⋯ per kegiatan (partial aksi).
+    assert.match(coordinatorPanel, /coordinator-agenda-actions/);
     assert.match(coordinatorPanel, /team-remind/);
     assert.match(coordinatorPanel, /team-activity/);
     assert.match(reminderBand, /Date\.now\(\) \+ 3600000/);

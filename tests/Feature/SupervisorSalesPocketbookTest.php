@@ -836,6 +836,33 @@ class SupervisorSalesPocketbookTest extends TestCase
         $this->assertSame(1, $row['new_leads']);
     }
 
+    public function test_wp2361_break_note_shows_in_spv_panel_from_limit_date_only(): void
+    {
+        DB::table('app_settings')->updateOrInsert(
+            ['key' => 'sales_agenda.break_excluded_from'],
+            ['value' => json_encode('2026-08-10'), 'group' => 'sales_agenda', 'updated_at' => now()],
+        );
+        app(AppSettingResolver::class)->forget('sales_agenda.break_excluded_from');
+
+        $this->actingAs($this->supervisor)->get(route('sales-pocketbook.index', [
+            'detail_sales_id' => $this->sales1->id, 'detail_tab' => 'ringkasan', 'monitor_date' => '2026-08-10',
+        ]), ['X-Spv-Panel' => '1'])
+            ->assertOk()
+            ->assertSee('Jam istirahat 12.00–13.00 tidak dihitung.');
+
+        DB::table('app_settings')->updateOrInsert(
+            ['key' => 'sales_agenda.break_excluded_from'],
+            ['value' => json_encode('2026-08-11'), 'group' => 'sales_agenda', 'updated_at' => now()],
+        );
+        app(AppSettingResolver::class)->forget('sales_agenda.break_excluded_from');
+
+        $this->actingAs($this->supervisor)->get(route('sales-pocketbook.index', [
+            'detail_sales_id' => $this->sales1->id, 'detail_tab' => 'ringkasan', 'monitor_date' => '2026-08-10',
+        ]), ['X-Spv-Panel' => '1'])
+            ->assertOk()
+            ->assertDontSee('Jam istirahat 12.00–13.00 tidak dihitung.');
+    }
+
     public function test_wp226_detail_lead_tab_filters_and_spv_can_open_team_lead_detail(): void
     {
         $tatapLead = $this->lead($this->sales1, 'Lead Tatap Panel WP226', '2026-08-01', 'synced');

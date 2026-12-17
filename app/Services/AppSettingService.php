@@ -31,6 +31,13 @@ class AppSettingService
     public function update(User $actor, array $values): void
     {
         $this->assertCanManage($actor);
+        // Pengaturan read-only (mis. sales_agenda.break_excluded_from) tidak
+        // boleh diubah dari layar; nilai kiriman apa pun diabaikan.
+        foreach (AppSettingCatalog::definitions() as $key => $definition) {
+            if (($definition['readonly'] ?? false) === true) {
+                unset($values[$key]);
+            }
+        }
         $normalized = $this->normalizeValues($values);
         $current = collect(array_keys(AppSettingCatalog::definitions()))
             ->mapWithKeys(fn (string $key): array => [$key => $normalized[$key] ?? $this->resolver->value($key)])

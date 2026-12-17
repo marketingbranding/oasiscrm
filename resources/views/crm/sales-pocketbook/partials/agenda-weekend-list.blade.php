@@ -1,17 +1,19 @@
 @php
     $freeDayLabel = $freeDayLabel ?? 'akhir pekan';
     $freeDayTitle = ucfirst($freeDayLabel);
+    $visibleAgendas = $agendas->reject(fn ($agenda): bool => $agenda->status === 'cancelled');
+    $cancelledAgendas = $agendas->filter(fn ($agenda): bool => $agenda->status === 'cancelled');
 @endphp
 <div class="sales-weekend-plan sales-submitted-plan is-weekend" data-tour-target="work-summary">
     <div class="sales-submitted-meter">
-        <strong>{{ $agendas->count() }} rencana {{ $freeDayLabel }}</strong>
+        <strong>{{ $visibleAgendas->count() }} rencana {{ $freeDayLabel }}</strong>
         <span>Tersimpan</span>
         <b class="sales-weekend-inline-stamp">{{ strtoupper($freeDayTitle) }}</b>
     </div>
     <p class="sales-submitted-note">{{ $freeDayTitle }} bebas jam dan menit. Rencana langsung tersimpan tanpa proses kirim.</p>
     <div class="sales-submitted-count">{{ $receiptSummary['completed_count'] }} dari {{ $receiptSummary['agenda_count'] }} agenda selesai</div>
     <ol class="sales-submitted-list">
-        @foreach($agendas as $agenda)
+        @foreach($visibleAgendas as $agenda)
             @php
                 $isRunning = false;
                 if ($agenda->start_time && $agenda->end_time && $agenda->scheduled_date) {
@@ -27,6 +29,7 @@
             </li>
         @endforeach
     </ol>
+    @include('crm.sales-pocketbook.partials.cancelled-agenda-summary', ['cancelledAgendas' => $cancelledAgendas])
     <div class="sales-receipt-weekend-total"><span>TOTAL {{ $receiptSummary['normal_minutes'] }} menit</span><span>TERSIMPAN</span></div>
 </div>
 

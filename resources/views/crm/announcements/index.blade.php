@@ -86,9 +86,9 @@
 
                         <div class="mt-4">
                             <div class="mb-1 flex flex-wrap gap-1" aria-label="Format teks">
-                                <button type="button" class="crm-button crm-button--secondary crm-button--sm" @click="insert('bold')">Bold</button>
-                                <button type="button" class="crm-button crm-button--secondary crm-button--sm" @click="insert('bullet')">List</button>
-                                <button type="button" class="crm-button crm-button--secondary crm-button--sm" @click="insert('number')">Number</button>
+                                <button type="button" class="crm-button crm-button--secondary crm-button--sm" aria-label="Tebal" title="Tebal" @click="insert('bold')">Tebal</button>
+                                <button type="button" class="crm-button crm-button--secondary crm-button--sm" aria-label="Daftar" title="Daftar" @click="insert('bullet')">Daftar</button>
+                                <button type="button" class="crm-button crm-button--secondary crm-button--sm" aria-label="Nomor" title="Nomor" @click="insert('number')">Nomor</button>
                             </div>
                             <x-crm.field label="Isi pengumuman" for="announcement-body" :error="$errors->first('body')" required>
                                 <textarea id="announcement-body" name="body" rows="10" x-ref="body" x-model="body"
@@ -104,8 +104,7 @@
                                     <label class="flex cursor-pointer items-center gap-2 border-2 border-black bg-white px-2 py-1 text-xs"
                                            :class="selectedRoles.includes(@js($slug)) ? 'bg-[var(--oasis-yellow)]' : ''">
                                         <input type="checkbox" name="target_roles[]" value="{{ $slug }}" x-model="selectedRoles">
-                                        <span>{{ $label }}</span>
-                                        <span class="font-bold">({{ $roleCounts[$slug] ?? 0 }})</span>
+                                        <span>{{ $label }} ({{ $roleCounts[$slug] ?? 0 }})</span>
                                     </label>
                                 @endforeach
                             </div>

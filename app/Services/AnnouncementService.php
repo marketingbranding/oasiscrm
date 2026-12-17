@@ -29,10 +29,20 @@ class AnnouncementService
     /** @return Builder<User> */
     public function recipientQuery(array $roleSlugs): Builder
     {
+        $wantsAdminCabang = in_array('admin', $roleSlugs, true);
+
         return User::query()
             ->where('is_active', true)
             ->where('account_status', AccountStatus::Active->value)
-            ->whereHas('role', fn (Builder $query) => $query->whereIn('slug', $roleSlugs));
+            ->where(function (Builder $query) use ($roleSlugs, $wantsAdminCabang): void {
+                $query->whereHas('role', fn (Builder $roleQuery) => $roleQuery->whereIn('slug', $roleSlugs));
+
+                if ($wantsAdminCabang) {
+                    $query->orWhere(fn (Builder $staffQuery) => $staffQuery
+                        ->where('staff_type', 'admin_cabang')
+                        ->whereHas('role', fn (Builder $roleQuery) => $roleQuery->where('slug', 'staff')));
+                }
+            });
     }
 
     /** @return Collection<int, User> */
@@ -44,7 +54,7 @@ class AnnouncementService
     /** @return array<string, int> */
     public function activeUserCountByRole(): array
     {
-        return User::query()
+        $counts = User::query()
             ->where('users.is_active', true)
             ->where('users.account_status', AccountStatus::Active->value)
             ->join('roles', 'roles.id', '=', 'users.role_id')
@@ -53,6 +63,17 @@ class AnnouncementService
             ->pluck('total', 'slug')
             ->map(fn ($total) => (int) $total)
             ->all();
+
+        $staffAdminCabang = User::query()
+            ->where('is_active', true)
+            ->where('account_status', AccountStatus::Active->value)
+            ->where('staff_type', 'admin_cabang')
+            ->whereHas('role', fn (Builder $query) => $query->where('slug', 'staff'))
+            ->count();
+
+        $counts['admin'] = ($counts['admin'] ?? 0) + $staffAdminCabang;
+
+        return $counts;
     }
 
     /** @return Collection<int, Announcement> */
@@ -69,7 +90,7 @@ class AnnouncementService
             ->orderBy('sent_at')
             ->orderBy('id')
             ->get()
-            ->filter(fn (Announcement $announcement) => in_array($roleSlug, $announcement->target_roles ?? [], true))
+            ->filter(fn (Announcement $announcement) => $this->userMatchesTargets($user, $announcement->target_roles ?? []))
             ->values();
 
         if ($announcements->isEmpty()) {
@@ -102,7 +123,16 @@ class AnnouncementService
     public function canReceive(Announcement $announcement, User $user): bool
     {
         return $announcement->isSent()
-            && in_array($user->role?->slug, $announcement->target_roles ?? [], true);
+            && $this->userMatchesTargets($user, $announcement->target_roles ?? []);
+    }
+
+    public function userMatchesTargets(User $user, array $roleSlugs): bool
+    {
+        if (in_array($user->role?->slug, $roleSlugs, true)) {
+            return true;
+        }
+
+        return in_array('admin', $roleSlugs, true) && $user->isAdminCabang();
     }
 
     public function send(Announcement $announcement, User $actor): void

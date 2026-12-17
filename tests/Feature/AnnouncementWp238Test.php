@@ -331,6 +331,59 @@ class AnnouncementWp238Test extends TestCase
             ->assertDontSee($announcement->title);
     }
 
+    public function test_staff_admin_cabang_receives_admin_target_with_counts_and_stats(): void
+    {
+        $staff = $this->user('staff', 'Admin Staff', staffType: 'admin_cabang');
+        $announcement = $this->sent(['target_roles' => ['admin']]);
+        $superadmin = $this->user('superadmin', 'Super Admin', branch: null);
+
+        $this->actingAs($staff)->get($this->page($staff))
+            ->assertOk()
+            ->assertSee($announcement->title)
+            ->assertSee('Saya mengerti');
+
+        $this->assertSame(1, app(AnnouncementService::class)->activeUserCountByRole()['admin']);
+        $this->assertSame(1, app(AnnouncementService::class)->readStats($announcement)['recipients']->count());
+
+        $this->actingAs($superadmin)->get(route('admin.announcements.index', ['pilih' => $announcement->id]))
+            ->assertOk()
+            ->assertSee('Admin cabang (1)')
+            ->assertSee('Terkirim / 0/1 sudah membaca');
+
+        $this->actingAs($staff)->postJson(route('announcements.read', $announcement))->assertOk();
+        $this->assertSame(1, app(AnnouncementService::class)->readStats($announcement)['read_count']);
+    }
+
+    public function test_staff_with_other_staff_type_does_not_receive_admin_target(): void
+    {
+        $staffSales = $this->user('staff', 'Staff Sales', staffType: 'sales');
+        $staffMarketing = $this->user('staff', 'Staff Marketing', staffType: 'marketing');
+        $staffUmum = $this->user('staff', 'Staff Umum', staffType: 'umum');
+        $announcement = $this->sent(['target_roles' => ['admin']]);
+
+        foreach ([$staffSales, $staffMarketing, $staffUmum] as $staff) {
+            $this->actingAs($staff)->get($this->page($staff))
+                ->assertOk()
+                ->assertDontSee($announcement->title);
+        }
+
+        $this->assertSame(0, app(AnnouncementService::class)->activeUserCountByRole()['admin'] ?? 0);
+    }
+
+    public function test_format_toolbar_uses_indonesian_labels(): void
+    {
+        $superadmin = $this->user('superadmin', 'Super Admin', branch: null);
+
+        $this->actingAs($superadmin)->get(route('admin.announcements.index'))
+            ->assertOk()
+            ->assertSee('aria-label="Tebal"', false)
+            ->assertSee('aria-label="Daftar"', false)
+            ->assertSee('aria-label="Nomor"', false)
+            ->assertSee('title="Tebal"', false)
+            ->assertSee('title="Daftar"', false)
+            ->assertSee('title="Nomor"', false);
+    }
+
     private function page(User $user): string
     {
         return $user->isSales() ? route('sales-pocketbook.index') : route('dashboard');
@@ -355,12 +408,13 @@ class AnnouncementWp238Test extends TestCase
         ]);
     }
 
-    private function user(string $role, string $name, ?Branch $branch = null, bool $active = true): User
+    private function user(string $role, string $name, ?Branch $branch = null, bool $active = true, ?string $staffType = null): User
     {
         return User::factory()->create([
             'name' => $name,
             'role_id' => Role::query()->where('slug', $role)->value('id'),
             'branch_id' => ($branch ?? $this->branch)?->id,
+            'staff_type' => $staffType,
             'is_active' => $active,
             'account_status' => $active ? 'active' : 'inactive',
             'password_changed_at' => now(),

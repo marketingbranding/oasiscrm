@@ -10,6 +10,7 @@ use App\Models\SalesCoordinatorSales;
 use App\Models\SalesLead;
 use App\Models\SalesLeadTarget;
 use App\Models\User;
+use App\Services\AppSettingResolver;
 use App\Services\LeadAttentionService;
 use App\Services\SalesFeeReportService;
 use App\Services\SalesPocketbookOnboardingService;
@@ -170,6 +171,33 @@ class BranchManagerPocketbookWp228Test extends TestCase
         $panel = $this->actingAs($this->branchManager)
             ->get(route('sales-pocketbook.index', ['tab' => 'today', 'detail_sales_id' => $this->sales->id]), ['X-Spv-Panel' => '1']);
         $panel->assertOk()->assertDontSee('id="crm-sidebar"', false);
+    }
+
+    public function test_wp2361_break_note_shows_in_branch_manager_panel_from_limit_date_only(): void
+    {
+        DB::table('app_settings')->updateOrInsert(
+            ['key' => 'sales_agenda.break_excluded_from'],
+            ['value' => json_encode('2026-12-14'), 'group' => 'sales_agenda', 'updated_at' => now()],
+        );
+        app(AppSettingResolver::class)->forget('sales_agenda.break_excluded_from');
+
+        $this->actingAs($this->branchManager)->get(route('sales-pocketbook.index', [
+            'tab' => 'today', 'detail_sales_id' => $this->sales->id, 'monitor_date' => '2026-12-14',
+        ]), ['X-Spv-Panel' => '1'])
+            ->assertOk()
+            ->assertSee('Jam istirahat 12.00–13.00 tidak dihitung.');
+
+        DB::table('app_settings')->updateOrInsert(
+            ['key' => 'sales_agenda.break_excluded_from'],
+            ['value' => json_encode('2026-12-15'), 'group' => 'sales_agenda', 'updated_at' => now()],
+        );
+        app(AppSettingResolver::class)->forget('sales_agenda.break_excluded_from');
+
+        $this->actingAs($this->branchManager)->get(route('sales-pocketbook.index', [
+            'tab' => 'today', 'detail_sales_id' => $this->sales->id, 'monitor_date' => '2026-12-14',
+        ]), ['X-Spv-Panel' => '1'])
+            ->assertOk()
+            ->assertDontSee('Jam istirahat 12.00–13.00 tidak dihitung.');
     }
 
     public function test_wp228_report_groups_by_project_without_changing_other_team_tables(): void

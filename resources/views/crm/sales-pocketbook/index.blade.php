@@ -248,6 +248,11 @@
                         @endunless
                     </div>
                 @endif
+                @if($monitoring && $agenda instanceof \App\Models\ContentItem)
+                    <footer class="sales-agenda-footer">
+                        @include('crm.sales-pocketbook.partials.coordinator-agenda-actions', ['agenda' => $agenda])
+                    </footer>
+                @endif
                 @if(auth()->user()->hasPermission('comments.view'))<footer class="sales-agenda-footer"><x-crm.button variant="text" :href="route('comments.thread', ['alias' => 'sales-agenda', 'id' => $agenda->id])">Komentar ({{ $agenda->comments_count }})</x-crm.button></footer>@endif
             </article>
             @empty

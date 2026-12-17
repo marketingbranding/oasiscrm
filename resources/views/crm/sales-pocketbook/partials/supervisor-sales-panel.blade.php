@@ -15,6 +15,10 @@
     $selectedWaPhone = str_starts_with($selectedPhone, '0') ? '62'.substr($selectedPhone, 1) : $selectedPhone;
     $periodRangeLabel = \Carbon\CarbonImmutable::parse($period['from'])->locale('id')->translatedFormat('l d').' – '.\Carbon\CarbonImmutable::parse($period['to'])->locale('id')->translatedFormat('l d M Y');
     $detailLeadTotal = (int) array_sum($selectedSalesStageCounts ?? []);
+    $breakSchedule = app(\App\Services\SalesWorkCalendarService::class)->schedule($monitorDate, $selectedSalesUser->branch_id ?? null);
+    $breakNote = $breakSchedule['requires_target'] && $breakSchedule['break_excluded']
+        ? 'Jam istirahat '.str_replace(':', '.', substr((string) $breakSchedule['break_start'], 0, 5)).'–'.str_replace(':', '.', substr((string) $breakSchedule['break_end'], 0, 5)).' tidak dihitung.'
+        : null;
 @endphp
 
 @if($detailSalesId && $selectedSalesRow)
@@ -43,7 +47,7 @@
         @endif
 
         <div class="spv-detail-summary-box">
-            Kirim rencana {{ $submittedLastFive }} dari {{ $lastFiveWorkDays->count() }} hari kerja terakhir. Hari ini {{ $fmtHours($todayWeekMinutes) }} jam. {{ $detailPeriodLabel }} {{ $movementWeek['tatap_muka'] ?? 0 }} lead naik ke Tatap muka, {{ $movementWeek['utj'] ?? 0 }} UTJ.
+            Kirim rencana {{ $submittedLastFive }} dari {{ $lastFiveWorkDays->count() }} hari kerja terakhir. Hari ini {{ $fmtHours($todayWeekMinutes) }} jam.@if($breakNote) {{ $breakNote }}@endif {{ $detailPeriodLabel }} {{ $movementWeek['tatap_muka'] ?? 0 }} lead naik ke Tatap muka, {{ $movementWeek['utj'] ?? 0 }} UTJ.
         </div>
 
         <nav class="spv-detail-tabs" aria-label="Tab detail sales">

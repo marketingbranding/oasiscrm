@@ -7849,3 +7849,12 @@ body.coordinator-workspace-page { --oasis-font-data: Archivo, Arial, sans-serif;
 .bm-perf-subtotal th small.is-missing { color: #f6c545; }
 .spv-perf-table tbody tr.is-indented td:first-child { padding-left: 26px; }
 .spv-perf-table tbody tr.is-indented td small { color: #6b6659; }
+
+.announcement-body { font-family: 'Times New Roman', Times, serif; font-size: 14px; line-height: 1.6; color: #141210; }
+.announcement-body p { margin: 0 0 10px; }
+.announcement-body p:last-child { margin-bottom: 0; }
+.announcement-body ul, .announcement-body ol { margin: 0 0 10px; padding-left: 22px; }
+.announcement-body ul { list-style: disc; }
+.announcement-body ol { list-style: decimal; }
+.announcement-body li { margin-bottom: 4px; }
+.announcement-body strong { font-weight: 700; }

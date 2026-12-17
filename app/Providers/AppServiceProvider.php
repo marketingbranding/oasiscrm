@@ -22,6 +22,7 @@ use App\Policies\SalesDailyPlanPolicy;
 use App\Policies\SalesLeadPolicy;
 use App\Policies\SalesLeadTargetPolicy;
 use App\Policies\UserPolicy;
+use App\Services\AnnouncementService;
 use App\Services\CrmAuthorizationService;
 use App\Services\ImpersonationService;
 use App\Services\ModuleMaintenanceService;
@@ -97,7 +98,8 @@ class AppServiceProvider extends ServiceProvider
             $view->with('impersonationBanner', $impersonationBanner);
             $view->with('moduleMaintenanceContext', request()->attributes->get('module_maintenance_context'));
             if (! $user) {
-                $view->with('navigation', [])->with('overdueItems', collect())->with('todayItems', collect())->with('tomorrowItems', collect())->with('needsConfirmation', collect())->with('totalCount', 0);
+                $view->with('navigation', [])->with('overdueItems', collect())->with('todayItems', collect())->with('tomorrowItems', collect())->with('needsConfirmation', collect())->with('totalCount', 0)
+                    ->with('announcementPopups', collect());
 
                 return;
             }
@@ -111,7 +113,8 @@ class AppServiceProvider extends ServiceProvider
             if (request()->routeIs('admin.design-system')) {
                 $view->with('navigation', app(NavigationService::class)->forUser($user, moduleMaintenance: $moduleMaintenance))
                     ->with('overdueItems', collect())->with('todayItems', collect())->with('tomorrowItems', collect())
-                    ->with('needsConfirmation', collect())->with('totalCount', 0);
+                    ->with('needsConfirmation', collect())->with('totalCount', 0)
+                    ->with('announcementPopups', collect());
 
                 return;
             }
@@ -136,7 +139,11 @@ class AppServiceProvider extends ServiceProvider
             $totalCount = $overdueItems->count() + $todayItems->count() + $tomorrowItems->count() + $needsConfirmation->count();
             $navigation = app(NavigationService::class)->forUser($user, moduleMaintenance: $moduleMaintenance);
 
-            $view->with(compact('navigation', 'overdueItems', 'todayItems', 'tomorrowItems', 'needsConfirmation', 'totalCount'));
+            $announcementPopups = $impersonation->isActive(request())
+                ? collect()
+                : app(AnnouncementService::class)->pendingFor($user);
+
+            $view->with(compact('navigation', 'overdueItems', 'todayItems', 'tomorrowItems', 'needsConfirmation', 'totalCount', 'announcementPopups'));
         });
     }
 }

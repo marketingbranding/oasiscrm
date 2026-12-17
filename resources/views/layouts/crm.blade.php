@@ -203,6 +203,7 @@
 
     <x-conflict-dialog :initial="session('conflict_data')" />
     <x-crm.feedback-bubble />
+    <x-crm.announcement-popup :announcements="$announcementPopups ?? collect()" />
     <script>
         document.addEventListener('alpine:init', function () {
             Alpine.data('crmDetailModal', function (fetchBase, editBase, statusColors) {

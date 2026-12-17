@@ -16,6 +16,7 @@ class RestrictSalesModuleAccess
         'sales-reminders.*',
         'presence.*',
         'notifications.*',
+        'announcements.*',
         'comments.*',
         'feedback-reports.store',
         'feedback-reports.history',

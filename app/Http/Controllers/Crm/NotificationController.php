@@ -93,6 +93,7 @@ class NotificationController extends Controller
         return UserNotification::query()->where('user_id', $user->id)
             ->when($user->isSales(), fn (Builder $query) => $query->where(function (Builder $query) {
                 $query->where('type', 'feedback_status_changed')
+                    ->orWhere('type', 'announcement')
                     ->orWhereIn('type', [
                         CoordinatorAgendaReminderService::TYPE_PLAN,
                         CoordinatorAgendaReminderService::TYPE_RESULT,
@@ -105,6 +106,10 @@ class NotificationController extends Controller
     private function actionUrlFor(User $user, UserNotification $notification): ?string
     {
         if (! $user->isSales() || $this->isCommentNotification($notification)) {
+            return $notification->action_url;
+        }
+
+        if ($notification->type === 'announcement') {
             return $notification->action_url;
         }
 

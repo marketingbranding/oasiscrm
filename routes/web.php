@@ -5,6 +5,7 @@ use App\Http\Controllers\Crm\AccessGrantController;
 use App\Http\Controllers\Crm\AdminUserController;
 use App\Http\Controllers\Crm\AdminUserImportController;
 use App\Http\Controllers\Crm\AiChatController;
+use App\Http\Controllers\Crm\AnnouncementController;
 use App\Http\Controllers\Crm\AppSettingController;
 use App\Http\Controllers\Crm\BranchController;
 use App\Http\Controllers\Crm\BranchMigrationStateController;
@@ -123,6 +124,13 @@ Route::middleware(['auth', 'active', 'verified', 'password.changed', 'operationa
         Route::get('/', [HolidayController::class, 'index'])->name('index');
         Route::post('/', [HolidayController::class, 'store'])->middleware('not.impersonating')->name('store');
         Route::delete('/{holiday}', [HolidayController::class, 'destroy'])->middleware('not.impersonating')->name('destroy');
+    });
+
+    Route::prefix('admin/pengumuman')->name('admin.announcements.')->middleware(['permission:announcements.manage', 'system.admin:settings'])->group(function (): void {
+        Route::get('/', [AnnouncementController::class, 'index'])->name('index');
+        Route::post('/', [AnnouncementController::class, 'store'])->middleware('not.impersonating')->name('store');
+        Route::put('/{announcement}', [AnnouncementController::class, 'update'])->middleware('not.impersonating')->name('update');
+        Route::delete('/{announcement}', [AnnouncementController::class, 'destroy'])->middleware('not.impersonating')->name('destroy');
     });
 
     Route::prefix('admin/roles')->name('roles.')->middleware(['permission:roles.view', 'system.admin:roles'])->group(function () {
@@ -274,6 +282,9 @@ Route::middleware(['auth', 'active', 'verified', 'password.changed', 'operationa
     Route::get('/notifications/{notification}/open', [NotificationController::class, 'open'])->name('notifications.open');
     Route::patch('/notifications/{notification}/read', [NotificationController::class, 'read'])->name('notifications.read');
     Route::post('/notifications/read-all', [NotificationController::class, 'readAll'])->name('notifications.read-all');
+
+    Route::get('/pengumuman/{announcement}', [AnnouncementController::class, 'show'])->name('announcements.show');
+    Route::post('/pengumuman/{announcement}/dibaca', [AnnouncementController::class, 'read'])->middleware('not.impersonating')->name('announcements.read');
 
     Route::get('/ai-chat', [AiChatController::class, 'index'])->name('ai-chat.index');
     Route::get('/ai-chat/{conversation}', [AiChatController::class, 'show'])->name('ai-chat.show');

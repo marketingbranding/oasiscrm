@@ -12,11 +12,13 @@ use App\Models\SalesLeadUnownedQueue;
 use App\Models\User;
 use App\Models\UserNotification;
 use App\Services\AppSettingResolver;
+use App\Services\CoordinatorAgendaActionService;
 use App\Services\CoordinatorAgendaReminderService;
 use App\Services\CoordinatorLeadPushService;
 use App\Services\CoordinatorLeadTeamService;
 use App\Services\CoordinatorSalesMonitoringService;
 use App\Services\FallbackCoordinatorService;
+use App\Services\OptimisticLockService;
 use App\Services\PromoOptionService;
 use App\Services\SalesAgendaReceiptService;
 use App\Services\SalesLeadTargetService;
@@ -407,5 +409,42 @@ class CoordinatorSalesLeadWorkspaceController extends Controller
         ]);
 
         return back()->with('success', 'Permintaan ubah terkirim ke Sales.');
+    }
+
+    public function moveAgenda(Request $request, ContentItem $agenda, CoordinatorAgendaActionService $actions, OptimisticLockService $lock): RedirectResponse|JsonResponse
+    {
+        $user = $request->user();
+        abort_unless($actions->canAct($user, $agenda), 403);
+        $data = $request->validate([
+            'tanggal_tujuan' => ['required', 'date_format:Y-m-d'],
+            'expected_updated_at' => ['required', 'string'],
+        ]);
+
+        $result = $lock->execute($request, $agenda, $data['expected_updated_at'], fn (ContentItem $current): ContentItem => $actions->move($user, $current, $data['tanggal_tujuan']));
+
+        if ($result instanceof RedirectResponse || $result instanceof JsonResponse) {
+            return $result;
+        }
+
+        return back()->with('success', 'Kegiatan dipindahkan ke '.$data['tanggal_tujuan'].'.');
+    }
+
+    public function deleteAgenda(Request $request, ContentItem $agenda, CoordinatorAgendaActionService $actions, OptimisticLockService $lock): RedirectResponse|JsonResponse
+    {
+        $user = $request->user();
+        abort_unless($actions->canAct($user, $agenda), 403);
+        $data = $request->validate([
+            'alasan' => ['required', 'string', 'in:'.implode(',', CoordinatorAgendaActionService::CANCEL_REASONS)],
+            'keterangan' => ['nullable', 'string', 'max:120'],
+            'expected_updated_at' => ['required', 'string'],
+        ]);
+
+        $result = $lock->execute($request, $agenda, $data['expected_updated_at'], fn (ContentItem $current): array => $actions->remove($user, $current, $data['alasan'], $data['keterangan'] ?? null));
+
+        if ($result instanceof RedirectResponse || $result instanceof JsonResponse) {
+            return $result;
+        }
+
+        return back()->with('success', ($result['cancelled'] ?? false) ? 'Kegiatan dibatalkan.' : 'Kegiatan dihapus.');
     }
 }

@@ -45,6 +45,15 @@ class AppSettingCatalog
             'sales_agenda.friday_end_time' => self::timeString('Jam pulang Jumat', '17:00'),
             'sales_agenda.friday_break_start' => self::timeString('Mulai istirahat Jumat', '11:30'),
             'sales_agenda.friday_break_end' => self::timeString('Selesai istirahat Jumat', '13:00'),
+            'sales_agenda.break_excluded_from' => [
+                'group' => 'sales_agenda',
+                'type' => 'string',
+                'default' => null,
+                'label' => 'Jam istirahat tidak dihitung mulai',
+                'description' => 'Mulai tanggal ini menit yang beririsan dengan jam istirahat tidak dihitung ke target harian (WP-2.36). Tanggal hanya-baca: ditetapkan saat migrasi dijalankan dan tidak diubah dari layar Pengaturan.',
+                'rules' => ['nullable', 'string', 'date_format:Y-m-d'],
+                'readonly' => true,
+            ],
             'sales_monitoring.stale_lead_days' => [
                 'group' => 'sales_monitoring',
                 'type' => 'integer',

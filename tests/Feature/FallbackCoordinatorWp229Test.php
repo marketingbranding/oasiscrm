@@ -231,7 +231,9 @@ class FallbackCoordinatorWp229Test extends TestCase
             ]))
             ->assertOk()
             ->assertSee('Aksi untuk sales')
-            ->assertSee('Minta ubah kegiatan');
+            // WP-2.36: minta ubah kini di menu ⋯ per baris kegiatan.
+            ->assertSee('⋯')
+            ->assertDontSee('<h3>Minta ubah kegiatan</h3>', false);
 
         $this->actingAs($this->supervisor)
             ->get(route('sales-pocketbook.index', [
@@ -292,7 +294,8 @@ class FallbackCoordinatorWp229Test extends TestCase
             ->assertOk()
             ->assertSee('Aksi untuk sales')
             ->assertSee('langsung ke BM')
-            ->assertSee('Minta ubah kegiatan');
+            // WP-2.36: minta ubah kini di menu ⋯ per baris kegiatan.
+            ->assertSee('⋯');
 
         foreach ([$underSpv, $coordinated] as $sales) {
             $this->actingAs($this->branchManager)

@@ -234,15 +234,19 @@ class CoordinatorLeadWorkspaceTest extends TestCase
     {
         // WP-2.27: markup panel detail pindah ke partial bersama, dengan tombol
         // Ingatkan/+ Kegiatan dan formulir Minta ubah untuk kegiatan buatan Sales.
+        // WP-2.36: formulir minta ubah kini di menu ⋯ per kegiatan, agenda
+        // cancelled disembunyikan ke ringkasan.
         $view = file_get_contents(resource_path('views/crm/sales-pocketbook/partials/coordinator-sales-panel.blade.php'));
 
         $this->assertStringContainsString("@if(\$salesDetail['backlog']->isNotEmpty())", $view);
-        $this->assertStringContainsString("@if(\$salesDetail['agendas']->isEmpty())", $view);
+        $this->assertStringContainsString('@if($visibleAgendas->isEmpty())', $view);
         $this->assertStringContainsString('Belum ada rencana pada tanggal ini.', $view);
         $this->assertStringContainsString('Belum ada hasil', $view);
         $this->assertStringContainsString('team-remind', $view);
         $this->assertStringContainsString('team-activity', $view);
-        $this->assertStringContainsString('Minta ubah kegiatan', $view);
+        $this->assertStringContainsString('coordinator-agenda-actions', $view);
+        $this->assertStringContainsString('cancelled-agenda-summary', $view);
+        $this->assertStringNotContainsString('<h3>Minta ubah kegiatan</h3>', $view);
     }
 
     public function test_task_first_workspace_changelog_is_idempotent_and_visible(): void

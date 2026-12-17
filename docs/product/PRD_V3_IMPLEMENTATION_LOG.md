@@ -76,6 +76,7 @@ PRD sumber kebenaran: `docs/product/PRD_OASIS_CRM_V3.md` versi 3.3 (D30–D33)
 | WP-2.1 | 2 | Alih Lead dan antrean lead tanpa pemilik | Berjalan | BR-54–BR-55 |
 | WP-2.2 | 2 | Izin Akses Khusus | Selesai; grant Lead Sales/agenda dengan expiry, turunan, workspace, edit, revoke, export, dan AI scope; commit `32a4c37`, coverage `5713bd2`, `6a8f034`, `e557619`; menunggu merge | BR-53 |
 | WP-2.3 | 2 | Penanda perhatian | Selesai; commit `8956ebf` sudah di-merge ke `prd-v3/fase-2-pemantauan-data` | §7.4, BR-08, BR-09 |
+| WP-2.36 | 2 | Jam istirahat tidak dihitung + aksi kegiatan koordinator | Keputusan pemilik 17 Des 2026 (mengubah WP-2.18 dan G.7 WP-2.27): `sales_agenda.break_excluded_from` read-only dari migrasi; `effectiveMinutes` mengurangi irisan istirahat untuk tanggal >= batas di semua tampilan; menu ⋯ per kegiatan (minta ubah/pindah tanggal/hapus) untuk koordinator, fallback SPV/BM, superadmin/pusat `work_planner.manage_all` non-cabang; agenda `cancelled` diringkas di jadwal harian. Branch `prd-v3/wp-2.36-aksi-kegiatan-koor`, menunggu merge | BR-01–BR-04 (diubah) |
 
 ### Desain singkat WP-2.3
 

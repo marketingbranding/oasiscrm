@@ -34,7 +34,15 @@
                             :hint="$definition['description'].' Bawaan: '.(is_bool($definition['default']) ? ($definition['default'] ? 'Aktif' : 'Mati') : ($definition['type'] === 'scoped_feature_flag' ? 'Mati' : (is_array($definition['default']) ? implode(', ', $definition['default']) : $definition['default'])))"
                             :error="$errors->first($oldKey)"
                         >
-                            @if($definition['type'] === 'scoped_feature_flag')
+                            @if(($definition['readonly'] ?? false) === true)
+                                <input
+                                    id="{{ $inputId }}"
+                                    type="text"
+                                    value="{{ old($oldKey, $definition['value']) }}"
+                                    readonly
+                                    class="crm-control"
+                                >
+                            @elseif($definition['type'] === 'scoped_feature_flag')
                                 <select id="{{ $inputId }}-mode" name="settings[{{ $inputKey }}__mode]" class="crm-control">
                                     @foreach(['off' => 'Mati', 'branches' => 'Cabang tertentu', 'all' => 'Semua cabang'] as $mode => $label)
                                         <option value="{{ $mode }}" @selected(($definition['value']['mode'] ?? 'off') === $mode)>{{ $label }}</option>

@@ -130,6 +130,9 @@ class NavigationService
                 ! $isSales
                     ? $this->item('Changelog', 'changelogs.index', 'changelog', 'administration', ['changelogs.*'], $routeName, null, $moduleMaintenance)
                     : null,
+                ! $isSales && $user->hasPermission('announcements.manage')
+                    ? $this->item('Pengumuman', 'admin.announcements.index', 'administration', 'administration', ['admin.announcements.*'], $routeName, null, $moduleMaintenance)
+                    : null,
             ]),
         ])->filter()->values()->all();
     }

@@ -15,10 +15,13 @@ use App\Http\Middleware\PermissionMiddleware;
 use App\Http\Middleware\RejectImpersonatedRequest;
 use App\Http\Middleware\RestrictSalesModuleAccess;
 use App\Http\Middleware\SystemAdministrationMiddleware;
+use App\Services\HttpErrorLogger;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
+use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -50,4 +53,31 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
+
+        // 405/419 masuk daftar internalDontReport Laravel, jadi reportable tidak
+        // akan terpanggil. Pencatatan dilakukan dari renderable (selalu dijalankan
+        // saat exception dirender), sebelum respons JSON/view/redirect ditentukan.
+        $exceptions->renderable(function (MethodNotAllowedHttpException $exception, Request $request) {
+            app(HttpErrorLogger::class)->report($exception, $request, 405);
+
+            if (! $request->isMethodSafe() || $request->expectsJson() || $request->is('api/*')) {
+                return null;
+            }
+
+            $user = $request->user();
+            if ($user === null) {
+                return redirect()->route('login');
+            }
+
+            return redirect()->route($user->landingRouteName())
+                ->with('warning', 'Halaman tadi tidak bisa dibuka langsung. Data yang sudah tersimpan aman.');
+        });
+
+        $exceptions->renderable(function (HttpExceptionInterface $exception, Request $request) {
+            if ($exception->getStatusCode() === 419) {
+                app(HttpErrorLogger::class)->report($exception, $request, 419);
+            }
+
+            return null;
+        });
     })->create();

@@ -36,13 +36,13 @@ class ProjectLeadPushService
      * Kirim lead satu arah OASIS -> tab Lead file proyek. Tidak pernah membaca
      * baris sheet untuk menulis balik ke OASIS (tidak ada pull).
      *
-     * @return array{status:string,appended:int,updated:int,skipped:int,tombstoned:int,fallback:int,sales_pic_fallback:int,error:?string}
+     * @return array{status:string,appended:int,updated:int,skipped:int,tombstoned:int,pindah_proyek:int,fallback:int,sales_pic_fallback:int,error:?string}
      */
     public function pushProject(LeadMaster $project, bool $backfill = false, bool $dryRun = false): array
     {
         $summary = [
             'status' => 'skipped', 'appended' => 0, 'updated' => 0, 'skipped' => 0,
-            'tombstoned' => 0, 'fallback' => 0, 'sales_pic_fallback' => 0, 'error' => null,
+            'tombstoned' => 0, 'pindah_proyek' => 0, 'fallback' => 0, 'sales_pic_fallback' => 0, 'error' => null,
         ];
 
         $spreadsheet = $project->spreadsheet;
@@ -141,6 +141,53 @@ class ProjectLeadPushService
             ->where('project_spreadsheet_id', $spreadsheet->id)
             ->get()
             ->keyBy('sales_lead_id');
+
+        $movedMarkers = ProjectLeadPush::query()
+            ->where('sales_lead_id', '>', 0)
+            ->where('project_spreadsheet_id', '!=', $spreadsheet->id)
+            ->with(['projectSpreadsheet', 'salesLead'])
+            ->get()
+            ->filter(fn (ProjectLeadPush $marker): bool => (int) $marker->salesLead?->project_id === (int) $project->id)
+            ->values();
+
+        if ($movedMarkers !== [] && ! $dryRun) {
+            foreach ($movedMarkers as $movedMarker) {
+                $oldSpreadsheet = $movedMarker->projectSpreadsheet;
+                if ($oldSpreadsheet === null || blank($oldSpreadsheet->spreadsheet_id)) {
+                    continue;
+                }
+                $oldContract = $this->contracts->resolveForSpreadsheetId((string) $oldSpreadsheet->spreadsheet_id, 'lead', false, false);
+                $oldRemote = $this->readTable((string) $oldSpreadsheet->spreadsheet_id, self::SHEET);
+                $oldHeaders = $oldRemote['headers'];
+                $oldSyncIndex = array_search('oasis_sync_id', $oldHeaders, true);
+                $oldDeletedAtIndex = array_search('oasis_deleted_at', $oldHeaders, true);
+                $oldDeletedByIndex = array_search('oasis_deleted_by', $oldHeaders, true);
+                $oldRow = null;
+                foreach ($oldRemote['rows'] as $rowNumber => $cells) {
+                    if (($oldSyncIndex !== false && trim((string) ($cells[$oldSyncIndex] ?? '')) === $movedMarker->sync_id)
+                        || trim((string) ($cells[$oldContract->headerMap['id_lead']] ?? '')) === $movedMarker->salesLead?->external_lead_id) {
+                        $oldRow = $rowNumber;
+                        break;
+                    }
+                }
+                if ($oldRow !== null) {
+                    $ranges = [];
+                    if ($oldDeletedAtIndex !== false) {
+                        $ranges[] = ['range' => self::SHEET.'!'.$this->columnLetter($oldDeletedAtIndex + 1).$oldRow, 'values' => [[now()->toIso8601String()]]];
+                    }
+                    if ($oldDeletedByIndex !== false) {
+                        $ranges[] = ['range' => self::SHEET.'!'.$this->columnLetter($oldDeletedByIndex + 1).$oldRow, 'values' => [['system']]];
+                    }
+                    if ($ranges !== []) {
+                        $this->callWithBackoff(fn () => $this->googleSheets->batchUpdateRanges((string) $oldSpreadsheet->spreadsheet_id, $ranges));
+                    }
+                    $summary['pindah_proyek']++;
+                }
+                $movedMarker->delete();
+            }
+        } elseif ($movedMarkers !== []) {
+            $summary['pindah_proyek'] = $movedMarkers->count();
+        }
 
         $query = SalesLead::withTrashed()
             ->where('project_id', $project->id)
@@ -345,11 +392,26 @@ class ProjectLeadPushService
         ];
 
         return array_map(
-            fn (string $field): mixed => $contract instanceof ResolvedSalesLeadSpreadsheetContract
-                ? $this->contracts->valueForWrite($contract, $field, $raw[$field] ?? '')
-                : ($raw[$field] ?? ''),
+            fn (string $field): mixed => $this->normalizeValueForEnteredWrite(
+                $field,
+                $contract instanceof ResolvedSalesLeadSpreadsheetContract
+                    ? $this->contracts->valueForWrite($contract, $field, $raw[$field] ?? '')
+                    : ($raw[$field] ?? ''),
+            ),
             self::FIELDS,
         );
+    }
+
+    private function normalizeValueForEnteredWrite(string $field, mixed $value): string
+    {
+        $value = (string) $value;
+        if ($field === 'tanggal_lead' || $value === '' || str_starts_with($value, "'")) {
+            return $value;
+        }
+
+        return $field === 'id_lead' || $field === 'no_hp' || ctype_digit($value)
+            ? "'".$value
+            : $value;
     }
 
     private function promoName(SalesLead $lead, array $promoNames): string

@@ -41,13 +41,14 @@ class PushProjectLeadsToSheet extends Command
         foreach ($projects as $project) {
             $summary = $push->pushProject($project, $backfill, $dryRun);
             $this->line(sprintf(
-                '%s: status=%s append=%d update=%d lewati=%d tombstone=%d fallback=%d%s',
+                '%s: status=%s append=%d update=%d lewati=%d tombstone=%d pindah_proyek=%d fallback=%d%s',
                 $project->project_name,
                 $summary['status'],
                 $summary['appended'],
                 $summary['updated'],
                 $summary['skipped'],
                 $summary['tombstoned'],
+                $summary['pindah_proyek'],
                 $summary['fallback'],
                 $summary['error'] ? ' galat: '.$summary['error'] : '',
             ));

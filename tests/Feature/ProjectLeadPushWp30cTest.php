@@ -86,6 +86,21 @@ class ProjectLeadPushWp30cTest extends TestCase
         $this->app->instance(GoogleSheetsApiService::class, $this->fake);
     }
 
+    public function test_wp30c_numeric_identifiers_and_phone_are_written_as_text_but_date_stays_user_entered(): void
+    {
+        $lead = $this->lead([
+            'external_lead_id' => '123456789012345',
+            'phone' => '081234567890',
+        ]);
+
+        $this->push();
+
+        $row = $this->fake->tables['Lead'][1];
+        $this->assertSame("'123456789012345", $row[0]);
+        $this->assertSame("'081234567890", $row[7]);
+        $this->assertSame('2026-12-18', $row[2]);
+    }
+
     public function test_wp30c_new_lead_is_appended_with_dropdown_and_sales_pic_mapping(): void
     {
         $lead = $this->lead();
@@ -97,14 +112,14 @@ class ProjectLeadPushWp30cTest extends TestCase
         $this->assertCount(1, $this->fake->appends);
 
         $row = $this->fake->tables['Lead'][1];
-        $this->assertSame('LEAD-001', $row[0]);
+        $this->assertSame("'LEAD-001", $row[0]);
         $this->assertSame('Promo Merdeka', $row[1]);
         $this->assertSame('2026-12-18', $row[2]);
         $this->assertSame('Referral', $row[3]);
         $this->assertSame('WhatsApp', $row[4]);
         $this->assertSame('Follow Up', $row[5]);
         $this->assertSame('Budi Uji', $row[6]);
-        $this->assertSame('08123456789', $row[7]);
+        $this->assertSame("'08123456789", $row[7]);
         $this->assertSame('Marison Regency Kuwasen', $row[8]);
         $this->assertSame('3275, Windi Nuraini', $row[9]);
         $this->assertSame('Baru', $row[10]);
@@ -114,6 +129,49 @@ class ProjectLeadPushWp30cTest extends TestCase
             'project_spreadsheet_id' => $this->spreadsheet->id,
             'sales_lead_id' => $lead->id,
             'sync_id' => $lead->external_sync_id,
+        ]);
+    }
+
+    public function test_wp30c_moved_lead_is_tombstoned_in_old_project_and_appended_to_new_project(): void
+    {
+        $lead = $this->lead();
+        $this->push();
+
+        $oldSpreadsheet = $this->spreadsheet;
+        $newProject = LeadMaster::create([
+            'branch_id' => $this->branch->id,
+            'project_name' => 'Project Baru',
+            'sheet_project_name' => 'Project Baru',
+            'is_active' => true,
+        ]);
+        $newSpreadsheet = ProjectSpreadsheet::create([
+            'lead_master_id' => $newProject->id,
+            'spreadsheet_id' => 'PROJECT-FILE-2',
+            'is_active' => true,
+            'lead_push_enabled' => true,
+        ]);
+        $lead->forceFill(['project_id' => $newProject->id])->save();
+
+        $oldRow = $this->fake->tables['Lead'][1];
+        $this->fake->tables['Lead'] = [self::LEAD_HEADERS];
+        $this->fake->tables['Lead'][1] = $oldRow;
+        $this->fake->tables['Lead'][1][16] = '';
+        $this->project = $newProject;
+        $this->spreadsheet = $newSpreadsheet;
+
+        $summary = $this->push();
+
+        $this->assertSame(1, $summary['pindah_proyek']);
+        $this->assertNotSame('', $this->fake->tables['Lead'][1][16]);
+        $this->assertCount(1, $this->fake->appends);
+        $this->assertSame($newProject->id, $lead->fresh()->project_id);
+        $this->assertDatabaseMissing('project_lead_pushes', [
+            'project_spreadsheet_id' => $oldSpreadsheet->id,
+            'sales_lead_id' => $lead->id,
+        ]);
+        $this->assertDatabaseHas('project_lead_pushes', [
+            'project_spreadsheet_id' => $newSpreadsheet->id,
+            'sales_lead_id' => $lead->id,
         ]);
     }
 
@@ -160,7 +218,7 @@ class ProjectLeadPushWp30cTest extends TestCase
         $this->assertSame(0, $summary['appended']);
         $row = $this->fake->tables['Lead'][1];
         $this->assertSame('Budi Uji', $row[6]);
-        $this->assertSame('08123456789', $row[7]);
+        $this->assertSame("'08123456789", $row[7]);
 
         // Satu arah: perubahan keterangan di sheet tidak pernah menulis balik OASIS.
         $this->assertSame('', (string) $lead->fresh()->notes);
@@ -180,7 +238,7 @@ class ProjectLeadPushWp30cTest extends TestCase
         $lead->forceFill(['phone' => '08999999999'])->save();
         $third = $this->push();
         $this->assertSame(1, $third['updated']);
-        $this->assertSame('08999999999', $this->fake->tables['Lead'][1][7]);
+        $this->assertSame("'08999999999", $this->fake->tables['Lead'][1][7]);
     }
 
     public function test_wp30c_deleted_lead_becomes_tombstone_without_deleting_row(): void

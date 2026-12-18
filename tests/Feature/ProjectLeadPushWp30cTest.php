@@ -122,7 +122,7 @@ class ProjectLeadPushWp30cTest extends TestCase
         $this->assertSame('Budi Uji', $row[6]);
         $this->assertSame("'08123456789", $row[7]);
         $this->assertSame('Marison Regency Kuwasen', $row[8]);
-        $this->assertSame('3275, Windi Nuraini', $row[9]);
+        $this->assertSame('Windi Nuraini', $row[9]);
         $this->assertSame('Baru', $row[10]);
         $this->assertSame($lead->external_sync_id, $row[15]);
 
@@ -209,6 +209,17 @@ class ProjectLeadPushWp30cTest extends TestCase
         $this->assertSame(1, $summary['fallback_details']['sumber']['Sumber Aneh']);
         $this->assertSame(1, $summary['fallback_details']['kanal']['Radio']);
         $this->assertSame(1, $summary['fallback_details']['aktivitas']['Aktivitas Aneh']);
+    }
+
+    public function test_wp30c_dry_run_command_prints_mapped_rows(): void
+    {
+        $this->lead();
+
+        $this->artisan('oasis:project-leads:push', ['--project' => $this->project->id, '--dry-run' => true])
+            ->expectsOutputToContain('dipetakan_status=')
+            ->expectsOutputToContain('dipetakan_proyek=')
+            ->expectsOutputToContain('dipetakan_sales=')
+            ->assertSuccessful();
     }
 
     public function test_wp30c_status_map_from_config_maps_dihubungi_survey_and_baru(): void

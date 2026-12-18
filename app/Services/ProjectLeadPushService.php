@@ -43,7 +43,7 @@ class ProjectLeadPushService
         $summary = [
             'status' => 'skipped', 'appended' => 0, 'updated' => 0, 'skipped' => 0,
             'tombstoned' => 0, 'pindah_proyek' => 0, 'fallback' => 0, 'sales_pic_fallback' => 0,
-            'fallback_details' => [], 'validation_options' => [], 'error' => null,
+            'fallback_details' => [], 'mapped_details' => [], 'validation_options' => [], 'error' => null,
         ];
 
         $spreadsheet = $project->spreadsheet;
@@ -133,11 +133,18 @@ class ProjectLeadPushService
                 'aktivitas_lead' => $this->options($contract, 'aktivitas_lead', $dropdownLists),
                 'proyek' => $contract->validationOptions['proyek'] ?? [],
                 'status_lead' => $contract->validationOptions['status_lead'] ?? [],
+                'sales_pic' => $contract->validationOptions['sales_pic'] ?? [],
             ],
             'promoNames' => $this->promoNames($spreadsheetId),
             'salesPics' => $this->salesPics($spreadsheetId),
         ];
         $context['statusMap'] = config('oasis_sheets.lead_push.status_map', []);
+        $context['salesOptions'] = $context['dropdown']['sales_pic'] !== []
+            ? $context['dropdown']['sales_pic']
+            : array_map(
+                fn (string $value): string => trim((string) preg_replace('/^[^,]+,\\s*/', '', $value)),
+                array_values($context['salesPics']),
+            );
         $summary['validation_options'] = array_filter([
             'status_lead' => $context['dropdown']['status_lead'],
             'proyek' => $context['dropdown']['proyek'],
@@ -385,8 +392,9 @@ class ProjectLeadPushService
             $this->recordFallback($summary, 'proyek', $projectName);
         }
         $proyek ??= $projectName;
+        $this->recordMapping($summary, 'proyek', $projectName, $proyek);
 
-        $salesPic = $this->salesPicValue($lead, $context['salesPics'], $summary);
+        $salesPic = $this->salesPicValue($lead, $context['salesOptions'], $summary);
 
         $statusLabel = $this->statusLabel($lead);
         $statusMapped = $this->mapConfiguredStatus($statusLabel, $context['statusMap']);
@@ -396,6 +404,7 @@ class ProjectLeadPushService
             Log::info('project_lead_push_fallback', ['lead_id' => $lead->id, 'field' => 'status_lead']);
             $status = $statusMapped;
         }
+        $this->recordMapping($summary, 'status', $statusLabel, $status);
 
         $raw = [
             'id_lead' => $this->idLead($lead),
@@ -460,6 +469,8 @@ class ProjectLeadPushService
 
             return $name;
         }
+
+        $this->recordMapping($summary, 'sales', $name, $mapped);
 
         return $mapped;
     }
@@ -743,6 +754,15 @@ class ProjectLeadPushService
     {
         $summary['fallback']++;
         $summary['fallback_details'][$field][(string) $value] = ($summary['fallback_details'][$field][(string) $value] ?? 0) + 1;
+    }
+
+    private function recordMapping(array &$summary, string $field, string $from, ?string $to): void
+    {
+        if ($from === '' || $to === null || $from === $to) {
+            return;
+        }
+        $key = $from.' → '.$to;
+        $summary['mapped_details'][$field][$key] = ($summary['mapped_details'][$field][$key] ?? 0) + 1;
     }
 
     private function normalize(string $value): string

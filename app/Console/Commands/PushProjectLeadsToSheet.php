@@ -56,6 +56,9 @@ class PushProjectLeadsToSheet extends Command
                 foreach ($summary['fallback_details'] as $field => $values) {
                     $this->line('fallback_'.$field.'='.array_sum($values).' '.json_encode($values, JSON_UNESCAPED_UNICODE));
                 }
+                foreach (['status', 'proyek', 'sales'] as $field) {
+                    $this->line('dipetakan_'.$field.'='.json_encode($summary['mapped_details'][$field] ?? [], JSON_UNESCAPED_UNICODE));
+                }
                 foreach ($summary['validation_options'] as $field => $options) {
                     $this->line('validasi_'.$field.'='.json_encode($options, JSON_UNESCAPED_UNICODE));
                 }

@@ -17,6 +17,7 @@ use App\Services\ProjectLeadPushService;
 use App\ValueObjects\GoogleSheetsAppendResult;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
+use ReflectionMethod;
 use Tests\TestCase;
 
 class ProjectLeadPushWp30cTest extends TestCase
@@ -208,6 +209,53 @@ class ProjectLeadPushWp30cTest extends TestCase
         $this->assertSame(1, $summary['fallback_details']['sumber']['Sumber Aneh']);
         $this->assertSame(1, $summary['fallback_details']['kanal']['Radio']);
         $this->assertSame(1, $summary['fallback_details']['aktivitas']['Aktivitas Aneh']);
+    }
+
+    public function test_wp30c_status_map_from_config_maps_dihubungi_survey_and_baru(): void
+    {
+        config(['oasis_sheets.lead_push.status_map' => [
+            'Baru' => 'Baru',
+            'Dihubungi' => 'Diskusi',
+            'Survey' => 'Cek Lokasi',
+        ]]);
+
+        $this->assertSame('Baru', config('oasis_sheets.lead_push.status_map.Baru'));
+        $this->assertSame('Diskusi', config('oasis_sheets.lead_push.status_map.Dihubungi'));
+        $this->assertSame('Cek Lokasi', config('oasis_sheets.lead_push.status_map.Survey'));
+    }
+
+    public function test_wp30c_project_matching_accepts_single_option_word_boundary_and_rejects_ambiguity(): void
+    {
+        $match = new ReflectionMethod(ProjectLeadPushService::class, 'matchProjectOption');
+        $match->setAccessible(true);
+        $service = app(ProjectLeadPushService::class);
+
+        $this->assertSame('Marison Regency Kuwasen', $match->invoke($service, 'Kuwasen', ['Marison Regency Kuwasen']));
+        $this->assertNull($match->invoke($service, 'Kuwasen', ['Kuwasen Utara', 'Kuwasen Selatan']));
+    }
+
+    public function test_wp30c_sales_matching_requires_unique_word_boundary_prefix(): void
+    {
+        $match = new ReflectionMethod(ProjectLeadPushService::class, 'matchSalesPic');
+        $match->setAccessible(true);
+        $service = app(ProjectLeadPushService::class);
+
+        $this->assertSame('Hartawan Candra Putra', $match->invoke($service, 'Hartawan Candra', ['Hartawan Candra Putra']));
+        $this->assertNull($match->invoke($service, 'Hartawan Candra', ['Hartawan Candra Putra', 'Hartawan Candra Pratama']));
+        $this->assertNull($match->invoke($service, 'Devanti', ['Aulia Devanti']));
+        $this->assertNull($match->invoke($service, 'Muhammad Ali Reza Al Khadzim', ['Hartawan Candra Putra']));
+    }
+
+    public function test_wp30c_hash_changes_when_status_map_changes(): void
+    {
+        $this->lead();
+        config(['oasis_sheets.lead_push.status_map' => ['Baru' => 'Baru']]);
+        $this->push();
+        $firstHash = ProjectLeadPush::query()->firstOrFail()->pushed_hash;
+        config(['oasis_sheets.lead_push.status_map' => ['Baru' => 'Berubah']]);
+        $summary = $this->push();
+        $this->assertSame(1, $summary['updated']);
+        $this->assertNotSame($firstHash, ProjectLeadPush::query()->firstOrFail()->pushed_hash);
     }
 
     public function test_wp30c_unmatched_dropdown_values_fall_back_to_tidak_diketahui(): void

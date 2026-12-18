@@ -56,6 +56,65 @@
                 </div>
             </form>
 
+            <div class="border-t-2 border-black mt-6 pt-4">
+                <h3 class="font-[Helvetica] font-bold text-xs uppercase mb-1">File spreadsheet proyek</h3>
+                <p class="text-xs font-[Helvetica] mb-3">Satu file per proyek, terpisah dari file sinkron lama per cabang. Tempel URL penuh atau ID file; yang disimpan hanya ID-nya. Kosongkan untuk melepas file.</p>
+                <p class="text-xs font-[Helvetica] mb-3">Bagikan file ke <strong>{{ $serviceAccountEmail ?? 'email service account (tidak terbaca dari kredensial server)' }}</strong> sebagai Viewer agar bisa diperiksa.</p>
+                @if(session('sheet_inspect'))
+                    @php($inspect = session('sheet_inspect'))
+                    <div class="border border-black bg-[#fff3b0] px-3 py-2 text-xs font-[Helvetica] mb-3">
+                        @if(($inspect['status'] ?? null) === 'ok')
+                            <strong>Ringkasan pemeriksaan:</strong> {{ $inspect['tab_count'] }} tab.
+                            Tab wajib ditemukan: {{ collect($inspect['required_found'] ?? [])->implode(', ') ?: 'tidak ada' }}.
+                            Tab wajib hilang: {{ collect($inspect['required_missing'] ?? [])->implode(', ') ?: 'tidak ada' }}.
+                        @else
+                            <strong>Pemeriksaan gagal.</strong> {{ $inspect['error'] ?? 'Akses file ditolak.' }}
+                            @if($inspect['share_hint'] ?? null)<br>{{ $inspect['share_hint'] }}.@endif
+                        @endif
+                    </div>
+                @endif
+                <form method="POST" action="{{ route('projects.spreadsheet.update', ['project' => $project->id]) }}" class="space-y-3">
+                    @csrf
+                    @method('PUT')
+                    <div>
+                        <label for="spreadsheet-input" class="font-[Helvetica] font-bold text-xs uppercase block mb-1">ID spreadsheet proyek</label>
+                        <input id="spreadsheet-input" type="text" name="spreadsheet_input" value="{{ old('spreadsheet_input', $projectSpreadsheet?->spreadsheet_id) }}" placeholder="URL atau ID spreadsheet Google" class="w-full border-2 border-black px-3 py-2 text-sm font-['Times_New_Roman'] bg-white rounded-none @error('spreadsheet_input') border-[#e91d2a] @enderror">
+                        @error('spreadsheet_input') <p class="text-[#e91d2a] text-xs mt-1 font-[Helvetica] font-bold">{{ $message }}</p> @enderror
+                    </div>
+                    @if($projectSpreadsheet?->spreadsheet_id)
+                        <label class="flex items-center gap-2 text-xs font-[Helvetica] mt-3">
+                            <input type="checkbox" name="lead_push_enabled" value="1" @checked(old('lead_push_enabled', $projectSpreadsheet->lead_push_enabled))>
+                            Kirim lead ke file (tab Lead, satu arah tiap 30 menit)
+                        </label>
+                        <p class="text-xs font-[Helvetica]">Status terakhir: {{ $projectSpreadsheet->last_status ?? 'belum diperiksa' }}@if($projectSpreadsheet->last_checked_at) &middot; {{ $projectSpreadsheet->last_checked_at->format('d/m/Y H.i') }} @endif</p>
+                        @if($projectSpreadsheet->last_status === 'gagal' && $projectSpreadsheet->last_error)
+                            <p class="text-xs font-[Helvetica] text-[#b00020]">Alasan: {{ $projectSpreadsheet->last_error }}</p>
+                        @endif
+                        <p class="text-xs font-[Helvetica]">
+                            Kirim lead terakhir:
+                            @if($projectSpreadsheet->lead_push_last_at)
+                                {{ $projectSpreadsheet->lead_push_last_at->format('d/m/Y H.i') }} &middot;
+                                tambah {{ $projectSpreadsheet->lead_push_appended_count }},
+                                ubah {{ $projectSpreadsheet->lead_push_updated_count }},
+                                lewati {{ $projectSpreadsheet->lead_push_skipped_count }}
+                            @else
+                                belum pernah
+                            @endif
+                            @if($projectSpreadsheet->lead_push_last_error)
+                                <br><span class="text-[#b00020]">Galat terakhir: {{ $projectSpreadsheet->lead_push_last_error }}</span>
+                            @endif
+                        </p>
+                    @endif
+                    <button type="submit" class="bg-black text-white px-6 py-2 text-sm font-[Helvetica] font-bold border-2 border-black rounded-none hover:bg-gray-800">Simpan ID spreadsheet</button>
+                </form>
+                @if($projectSpreadsheet?->spreadsheet_id)
+                    <form method="POST" action="{{ route('projects.spreadsheet.inspect', ['project' => $project->id]) }}" class="mt-3">
+                        @csrf
+                        <button type="submit" class="bg-white text-black px-6 py-2 text-sm font-[Helvetica] font-bold border-2 border-black rounded-none hover:bg-[#fff3b0]">Periksa file</button>
+                    </form>
+                @endif
+            </div>
+
             @if($project->is_active)
             <div class="border-t-2 border-black mt-6 pt-4">
                 <form method="POST" action="{{ route('projects.destroy', ['project' => $project->id]) }}"

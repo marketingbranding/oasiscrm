@@ -108,20 +108,37 @@ class SalesLeadSpreadsheetContract
             throw SalesLeadSpreadsheetContractException::spreadsheetMissing();
         }
 
+        return $this->resolveForSpreadsheetId($spreadsheetId, $sheetName, $allowRemoteMutation, true);
+    }
+
+    public function resolveForSpreadsheetId(string $spreadsheetId, string $sheetName, bool $allowRemoteMutation = true, bool $strictValidation = true): ResolvedSalesLeadSpreadsheetContract
+    {
+        $definition = $this->definitions()[$sheetName] ?? throw SalesLeadSpreadsheetContractException::unknownSheet($sheetName);
+
+        if (trim($spreadsheetId) === '') {
+            throw SalesLeadSpreadsheetContractException::spreadsheetMissing();
+        }
+
         try {
             $titles = $this->googleSheets->sheetTitles($spreadsheetId);
-            if (! in_array($sheetName, $titles, true)) {
+            // Tab file proyek bernama "Lead" sedangkan kontrak memakai "lead";
+            // judul tab dicocokkan tanpa peka kapital huruf.
+            $actualTitle = collect($titles)->first(
+                fn (string $title): bool => mb_strtolower(trim($title)) === mb_strtolower($sheetName),
+            );
+            if ($actualTitle === null) {
                 throw SalesLeadSpreadsheetContractException::sheetMissing($sheetName);
             }
 
             $sheetIds = $this->googleSheets->sheetIds($spreadsheetId);
-            if (! isset($sheetIds[$sheetName])) {
+            $actualSheetId = $sheetIds[$actualTitle] ?? $sheetIds[$sheetName] ?? null;
+            if ($actualSheetId === null) {
                 throw SalesLeadSpreadsheetContractException::sheetMissing($sheetName);
             }
 
-            $range = $this->googleSheets->quoteSheetName($sheetName).'!1:2';
-            $raw = $this->googleSheets->batchGetRaw($spreadsheetId, [$range], 'FORMATTED_VALUE')[$sheetName] ?? [];
-            $formulas = $this->googleSheets->batchGetRaw($spreadsheetId, [$range], 'FORMULA')[$sheetName] ?? [];
+            $range = $this->googleSheets->quoteSheetName($actualTitle).'!1:2';
+            $raw = $this->googleSheets->batchGetRaw($spreadsheetId, [$range], 'FORMATTED_VALUE')[$actualTitle] ?? [];
+            $formulas = $this->googleSheets->batchGetRaw($spreadsheetId, [$range], 'FORMULA')[$actualTitle] ?? [];
             $headers = array_map(fn ($header) => trim((string) $header), $raw[0] ?? []);
             [$headerMap, $resolvedHeaders] = $this->resolveHeaders($definition, $headers);
             $formulaOwnedHeaders = [];
@@ -131,22 +148,26 @@ class SalesLeadSpreadsheetContract
                     $formulaOwnedHeaders[] = $canonicalHeader;
                 }
             }
-            foreach ($definition->formulaOwnedHeaders as $header) {
-                if (! isset($headerMap[$header])) {
-                    continue;
-                }
-                if (! str_starts_with(trim((string) ($formulas[1][$headerMap[$header]] ?? '')), '=')) {
-                    throw SalesLeadSpreadsheetContractException::formulaMissing($sheetName, $header);
+            if ($strictValidation) {
+                foreach ($definition->formulaOwnedHeaders as $header) {
+                    if (! isset($headerMap[$header])) {
+                        continue;
+                    }
+                    if (! str_starts_with(trim((string) ($formulas[1][$headerMap[$header]] ?? '')), '=')) {
+                        throw SalesLeadSpreadsheetContractException::formulaMissing($sheetName, $header);
+                    }
                 }
             }
 
-            $metadata = $this->googleSheets->columnMetadata($spreadsheetId, [$sheetName]);
-            $sheetMetadata = $metadata[$sheetName] ?? [];
-            if ($sheetName === 'lead' && ($sheetMetadata[$headerMap['sales_pic']]['strict'] ?? false) && $allowRemoteMutation) {
-                $this->googleSheets->makeColumnValidationWarningOnly($spreadsheetId, $sheetName, (int) $sheetIds[$sheetName], $headerMap['sales_pic']);
+            $metadata = $this->googleSheets->columnMetadata($spreadsheetId, [$actualTitle]);
+            $sheetMetadata = $metadata[$actualTitle] ?? $metadata[$sheetName] ?? [];
+            if ($strictValidation && $sheetName === 'lead' && ($sheetMetadata[$headerMap['sales_pic']]['strict'] ?? false) && $allowRemoteMutation) {
+                $this->googleSheets->makeColumnValidationWarningOnly($spreadsheetId, $actualTitle, (int) $actualSheetId, $headerMap['sales_pic']);
                 $sheetMetadata[$headerMap['sales_pic']]['strict'] = false;
             }
-            $this->validateColumnMetadata($definition, $headerMap, $sheetMetadata);
+            if ($strictValidation) {
+                $this->validateColumnMetadata($definition, $headerMap, $sheetMetadata);
+            }
             $validationOptions = [];
             foreach ($definition->validations as $header => $expected) {
                 $validationOptions[$header] = array_values($sheetMetadata[$headerMap[$header]]['options'] ?? []);
@@ -158,7 +179,7 @@ class SalesLeadSpreadsheetContract
             return new ResolvedSalesLeadSpreadsheetContract(
                 $spreadsheetId,
                 $definition,
-                (int) $sheetIds[$sheetName],
+                (int) $actualSheetId,
                 $headers,
                 $headerMap,
                 $formulaOwnedHeaders,

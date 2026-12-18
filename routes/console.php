@@ -11,6 +11,7 @@ Artisan::command('inspire', function () {
 Schedule::command('konsumen-progress:sync')->everyTenMinutes()->withoutOverlapping(30)->name('konsumen-progress-sync');
 Schedule::command('dana-talangan:sync')->everyTenMinutes()->withoutOverlapping(30)->name('dana-talangan-sync');
 Schedule::command('sales-lead-lifecycle:sync')->everyTenMinutes()->withoutOverlapping(30)->name('sales-lead-lifecycle-sync');
+Schedule::command('oasis:project-leads:push')->everyThirtyMinutes()->withoutOverlapping(30)->onOneServer()->name('project-leads-push');
 Schedule::command('oasis:sales-agenda-reminders')->everyMinute()->withoutOverlapping(2)->name('sales-agenda-reminders');
 Schedule::command('oasis:attention-summaries')->everyMinute()->withoutOverlapping(2)->name('attention-summaries');
 Schedule::command('agenda-evidence:archive-weekly')->weeklyOn(0, '02:00')->withoutOverlapping(120)->name('agenda-evidence-archive-weekly');

@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class LeadMaster extends Model
 {
@@ -34,6 +35,11 @@ class LeadMaster extends Model
     public function branch(): BelongsTo
     {
         return $this->belongsTo(Branch::class);
+    }
+
+    public function spreadsheet(): HasOne
+    {
+        return $this->hasOne(ProjectSpreadsheet::class, 'lead_master_id');
     }
 
     public function kavlings(): HasMany

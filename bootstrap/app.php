@@ -64,13 +64,10 @@ return Application::configure(basePath: dirname(__DIR__))
                 return null;
             }
 
-            $user = $request->user();
-            if ($user === null) {
-                return redirect()->route('login');
-            }
-
-            return redirect()->route($user->landingRouteName())
-                ->with('warning', 'Halaman tadi tidak bisa dibuka langsung. Data yang sudah tersimpan aman.');
+            // Routing terjadi sebelum StartSession/auth, jadi user dan flash
+            // belum tersedia di sini. Redirect ke route GET /kembali di grup
+            // web+auth; di sana sesi aktif dan flash dapat disimpan.
+            return redirect()->route('return-home', ['dari' => 405]);
         });
 
         $exceptions->renderable(function (HttpExceptionInterface $exception, Request $request) {

@@ -37,19 +37,10 @@
                     <h1>@yield('heading')</h1>
                     <p>@yield('message')</p>
                     <div class="actions">
-                        @auth
-                            @if(auth()->user()->hasPrimaryRole(['sales', 'sales_coordinator', 'supervisor']))
-                                <a class="btn btn-primary" href="{{ route('sales-pocketbook.index') }}">Kembali ke Buku Saku</a>
-                            @else
-                                <a class="btn btn-primary" href="{{ route('dashboard') }}">Ke Beranda</a>
-                            @endif
-                        @endauth
-
+                        {{-- Tombol netral: error bisa terjadi sebelum sesi/auth terbaca
+                             (saat routing), jadi jangan bergantung pada user yang login. --}}
+                        <a class="btn btn-primary" href="{{ route('return-home') }}">Kembali ke OASIS</a>
                         @yield('actions')
-
-                        @guest
-                            <a class="btn btn-secondary" href="{{ route('login') }}">Masuk</a>
-                        @endguest
                     </div>
                 </div>
             </div>

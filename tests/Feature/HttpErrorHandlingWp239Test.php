@@ -44,26 +44,67 @@ class HttpErrorHandlingWp239Test extends TestCase
         ]);
     }
 
-    public function test_get_to_post_evidence_endpoint_redirects_to_sales_home_with_safe_flash(): void
+    public function test_get_to_post_evidence_endpoint_redirects_to_return_home(): void
     {
         $this->actingAs($this->sales)
             ->get(route('sales-agendas.evidence.store', $this->agenda))
-            ->assertRedirect(route('sales-pocketbook.index'))
-            ->assertSessionHas('warning', 'Halaman tadi tidak bisa dibuka langsung. Data yang sudah tersimpan aman.');
+            ->assertRedirect(route('return-home', ['dari' => 405]));
     }
 
-    public function test_get_to_post_agenda_tasks_endpoint_redirects_instead_of_405(): void
+    public function test_get_to_post_agenda_tasks_endpoint_redirects_to_return_home(): void
     {
         $this->actingAs($this->sales)
             ->get(route('sales-agendas.tasks.store', $this->agenda))
+            ->assertRedirect(route('return-home', ['dari' => 405]));
+    }
+
+    public function test_get_to_post_endpoint_as_guest_redirects_to_return_home_then_login(): void
+    {
+        $this->get(route('sales-agendas.evidence.store', $this->agenda))
+            ->assertRedirect(route('return-home', ['dari' => 405]));
+
+        $this->followingRedirects()
+            ->get(route('sales-agendas.evidence.store', $this->agenda))
+            ->assertOk()
+            ->assertSee('Lupa password?');
+    }
+
+    public function test_real_login_flow_get_to_post_endpoint_ends_on_role_home_with_flash(): void
+    {
+        $this->post(route('login'), [
+            'email' => $this->sales->email,
+            'password' => 'password',
+        ])->assertRedirect();
+
+        $this->followingRedirects()
+            ->get(route('sales-agendas.evidence.store', $this->agenda))
+            ->assertOk()
+            ->assertSee('Halaman tadi tidak bisa dibuka langsung. Data yang sudah tersimpan aman.')
+            ->assertSee('Buku Saku Saya');
+    }
+
+    public function test_return_home_redirects_to_role_landing_with_flash(): void
+    {
+        $this->actingAs($this->sales)
+            ->get(route('return-home'))
             ->assertRedirect(route('sales-pocketbook.index'))
             ->assertSessionHas('warning', 'Halaman tadi tidak bisa dibuka langsung. Data yang sudah tersimpan aman.');
     }
 
-    public function test_get_to_post_endpoint_as_guest_redirects_to_login(): void
+    public function test_404_for_logged_in_user_via_real_login_shows_neutral_button(): void
     {
-        $this->get(route('sales-agendas.evidence.store', $this->agenda))
-            ->assertRedirect(route('login'));
+        config(['app.debug' => false]);
+
+        $this->post(route('login'), [
+            'email' => $this->sales->email,
+            'password' => 'password',
+        ])->assertRedirect();
+
+        $this->get('/halaman-yang-tidak-ada-wp2391')
+            ->assertStatus(404)
+            ->assertSee('Kembali ke OASIS')
+            ->assertDontSee('>Masuk<', false)
+            ->assertDontSee('Oops');
     }
 
     public function test_json_get_to_post_endpoint_stays_405_json(): void
@@ -133,6 +174,7 @@ class HttpErrorHandlingWp239Test extends TestCase
             ->assertSee('Sesi Anda habis')
             ->assertSee('Silakan login ulang; isian yang belum tersimpan perlu diisi lagi.')
             ->assertSee('Login ulang')
+            ->assertSee('Kembali ke OASIS')
             ->assertDontSee('Oops');
 
         $record = collect($capture->records)->firstWhere('message', 'http_error_419');
@@ -153,7 +195,8 @@ class HttpErrorHandlingWp239Test extends TestCase
             ->get('/halaman-yang-tidak-ada-wp239')
             ->assertStatus(404)
             ->assertSee('Halaman tidak ditemukan')
-            ->assertSee('Kembali ke Buku Saku')
+            ->assertSee('Kembali ke OASIS')
+            ->assertDontSee('>Masuk<', false)
             ->assertDontSee('Oops');
 
         $this->actingAs($this->sales)
@@ -201,6 +244,7 @@ class HttpErrorHandlingWp239Test extends TestCase
     {
         $user = User::factory()->create([
             'name' => $name,
+            'password' => 'password',
             'role_id' => Role::query()->where('slug', $role)->value('id'),
             'branch_id' => $this->branch->id,
             'is_active' => true,

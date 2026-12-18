@@ -23,6 +23,10 @@ class HttpErrorLogger
                 'method' => $request->method(),
                 'path' => '/'.$request->path(),
                 'user_id' => $user?->id,
+                // 405 terjadi saat routing, sebelum StartSession/auth berjalan,
+                // sehingga user sering tidak terbaca. Jangan memulai sesi penuh
+                // hanya untuk mencatat; tandai apa adanya.
+                'user_note' => $user === null ? 'user tidak terbaca (sebelum sesi)' : null,
                 'role' => $user?->role?->slug,
                 'branch_id' => $user?->branch_id,
                 'branch' => $user?->branch?->name,

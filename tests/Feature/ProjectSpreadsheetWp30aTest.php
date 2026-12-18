@@ -164,7 +164,7 @@ class ProjectSpreadsheetWp30aTest extends TestCase
 
         $summary = app(ProjectSpreadsheetInspector::class)->inspectProject($denied->fresh());
         $this->assertSame('gagal', $summary['status']);
-        $this->assertStringContainsString('Bagikan file ke kavling-bot@proj.iam.gserviceaccount.com sebagai Viewer', (string) $summary['share_hint']);
+        $this->assertStringContainsString('Bagikan file ke kavling-bot@proj.iam.gserviceaccount.com sebagai Editor', (string) $summary['share_hint']);
     }
 
     public function test_wp30a_projects_without_file_are_skipped(): void

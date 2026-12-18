@@ -137,6 +137,7 @@ class ProjectLeadPushService
             'promoNames' => $this->promoNames($spreadsheetId),
             'salesPics' => $this->salesPics($spreadsheetId),
         ];
+        $context['statusMap'] = config('oasis_sheets.lead_push.status_map', []);
         $summary['validation_options'] = array_filter([
             'status_lead' => $context['dropdown']['status_lead'],
             'proyek' => $context['dropdown']['proyek'],
@@ -378,7 +379,7 @@ class ProjectLeadPushService
         }
 
         $projectName = $project->sheet_project_name ?: $project->project_name;
-        $proyek = $this->matchOption($projectName, $context['dropdown']['proyek']);
+        $proyek = $this->matchProjectOption($projectName, $context['dropdown']['proyek']);
         if ($proyek === null && $context['dropdown']['proyek'] !== []) {
             $proyek = $projectName;
             $this->recordFallback($summary, 'proyek', $projectName);
@@ -388,11 +389,12 @@ class ProjectLeadPushService
         $salesPic = $this->salesPicValue($lead, $context['salesPics'], $summary);
 
         $statusLabel = $this->statusLabel($lead);
-        $status = $this->matchOption($statusLabel, $context['dropdown']['status_lead']);
+        $statusMapped = $this->mapConfiguredStatus($statusLabel, $context['statusMap']);
+        $status = $this->matchOption($statusMapped, $context['dropdown']['status_lead']);
         if ($status === null && $context['dropdown']['status_lead'] !== []) {
-            $this->recordFallback($summary, 'status', $statusLabel);
+            $this->recordFallback($summary, 'status', $statusMapped);
             Log::info('project_lead_push_fallback', ['lead_id' => $lead->id, 'field' => 'status_lead']);
-            $status = $statusLabel;
+            $status = $statusMapped;
         }
 
         $raw = [
@@ -406,7 +408,7 @@ class ProjectLeadPushService
             'no_hp' => (string) $lead->phone,
             'proyek' => $proyek,
             'sales_pic' => $salesPic,
-            'status_lead' => $status ?? $statusLabel,
+            'status_lead' => $status ?? $statusMapped,
             'keterangan' => (string) $lead->notes,
         ];
 
@@ -450,7 +452,7 @@ class ProjectLeadPushService
         if ($name === '') {
             return '';
         }
-        $mapped = $salesPics[$this->normalize($name)] ?? null;
+        $mapped = $this->matchSalesPic($name, $salesPics);
         if ($mapped === null) {
             $summary['sales_pic_fallback']++;
             $this->recordFallback($summary, 'sales_pic', $name);
@@ -460,6 +462,17 @@ class ProjectLeadPushService
         }
 
         return $mapped;
+    }
+
+    private function mapConfiguredStatus(string $status, array $map): string
+    {
+        foreach ($map as $from => $to) {
+            if ($this->normalize((string) $from) === $this->normalize($status)) {
+                return (string) $to;
+            }
+        }
+
+        return $status;
     }
 
     private function statusLabel(SalesLead $lead): string
@@ -492,6 +505,31 @@ class ProjectLeadPushService
         }
 
         return array_values($dropdownLists[$field] ?? []);
+    }
+
+    private function matchProjectOption(string $value, array $options): ?string
+    {
+        $exact = $this->matchOption($value, $options);
+        if ($exact !== null) {
+            return $exact;
+        }
+        if (count($options) === 1) {
+            return $options[0];
+        }
+        $candidates = array_filter($options, fn (string $option): bool => preg_match('/\\b'.preg_quote($value, '/').'\\b/iu', $option) === 1);
+
+        return count($candidates) === 1 ? array_values($candidates)[0] : null;
+    }
+
+    private function matchSalesPic(string $value, array $salesPics): ?string
+    {
+        $exact = $salesPics[$this->normalize($value)] ?? null;
+        if ($exact !== null) {
+            return $exact;
+        }
+        $matches = array_filter($salesPics, fn (string $option): bool => preg_match('/^'.preg_quote($value, '/').'\\b/iu', $option) === 1);
+
+        return count($matches) === 1 ? array_values($matches)[0] : null;
     }
 
     private function matchOption(?string $value, array $options): ?string
@@ -654,6 +692,9 @@ class ProjectLeadPushService
         $message = trim((string) preg_replace('/\s+/u', ' ', $exception->getMessage()));
         $lower = Str::lower($message);
 
+        if (str_contains($lower, '429') || str_contains($lower, 'rate limit') || str_contains($lower, 'too many requests')) {
+            return 'Google membatasi permintaan sementara. Coba lagi beberapa menit lagi.';
+        }
         if (str_contains($lower, '403') || str_contains($lower, 'permission')) {
             return 'Izin ditolak (403): aplikasi tidak punya akses ke file proyek.';
         }

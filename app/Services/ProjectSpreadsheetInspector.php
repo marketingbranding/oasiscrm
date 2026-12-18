@@ -139,7 +139,7 @@ class ProjectSpreadsheetInspector
     {
         $email = $this->serviceAccountEmail() ?? 'email service account';
 
-        return 'Bagikan file ke '.$email.' sebagai Viewer';
+        return 'Bagikan file ke '.$email.' sebagai Editor';
     }
 
     private function isAccessDenied(Throwable $exception): bool

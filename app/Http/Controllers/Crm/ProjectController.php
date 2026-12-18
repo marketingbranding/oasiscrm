@@ -115,10 +115,11 @@ class ProjectController extends Controller
 
         $data = $request->validate([
             'spreadsheet_input' => ['nullable', 'string', 'max:500'],
+            'lead_push_enabled' => ['nullable', 'boolean'],
         ]);
 
         try {
-            $spreadsheets->saveForProject($request->user(), $project, $data['spreadsheet_input'] ?? null);
+            $spreadsheets->saveForProject($request->user(), $project, $data['spreadsheet_input'] ?? null, $request->boolean('lead_push_enabled'));
         } catch (\InvalidArgumentException $exception) {
             return back()->withErrors(['spreadsheet_input' => $exception->getMessage()])->withInput();
         }

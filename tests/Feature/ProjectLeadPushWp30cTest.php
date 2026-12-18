@@ -1,0 +1,421 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Enums\SalesLeadStatus;
+use App\Models\AppSetting;
+use App\Models\Branch;
+use App\Models\LeadMaster;
+use App\Models\ProjectLeadPush;
+use App\Models\ProjectSpreadsheet;
+use App\Models\Role;
+use App\Models\SalesLead;
+use App\Models\User;
+use App\Services\AppSettingResolver;
+use App\Services\GoogleSheetsApiService;
+use App\Services\ProjectLeadPushService;
+use App\ValueObjects\GoogleSheetsAppendResult;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
+use Tests\TestCase;
+
+class ProjectLeadPushWp30cTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private const LEAD_HEADERS = [
+        'id_lead', 'nama_promo', 'tanggal_lead', 'sumber_lead', 'kanal_masuk', 'aktivitas_lead',
+        'nama_konsumen', 'no_hp', 'proyek', 'sales_pic', 'status_lead', 'keterangan',
+        'sumber_lead', 'kanal_masuk', 'aktivitas_lead',
+        'oasis_sync_id', 'oasis_deleted_at', 'oasis_deleted_by',
+    ];
+
+    private FakeProjectGoogle $fake;
+
+    private Branch $branch;
+
+    private LeadMaster $project;
+
+    private ProjectSpreadsheet $spreadsheet;
+
+    private User $sales;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->branch = Branch::create(['name' => 'Jepara', 'code' => 'JPR30'.random_int(10, 99), 'sheet_id' => 'BRANCH-FILE', 'is_active' => true]);
+        $this->project = LeadMaster::create([
+            'branch_id' => $this->branch->id,
+            'project_name' => 'Kuwasen (nama OASIS)',
+            'sheet_project_name' => 'Marison Regency Kuwasen',
+            'is_active' => true,
+        ]);
+        $this->sales = User::factory()->create([
+            'name' => 'Windi Nuraini',
+            'branch_id' => $this->branch->id,
+            'role_id' => Role::query()->where('slug', 'sales')->value('id'),
+            'password_changed_at' => now(),
+        ]);
+        $this->spreadsheet = ProjectSpreadsheet::create([
+            'lead_master_id' => $this->project->id,
+            'spreadsheet_id' => 'PROJECT-FILE-1',
+            'is_active' => true,
+            'lead_push_enabled' => true,
+        ]);
+
+        $this->setGlobalToggle(true);
+
+        $this->fake = new FakeProjectGoogle([
+            'Lead' => [self::LEAD_HEADERS],
+            'Promo' => [
+                ['ID Promo', 'Nama Promo'],
+                ['P1', 'Promo Merdeka'],
+            ],
+            'Data Sales' => [
+                ['NIK Sales', 'Nama Sales', 'NIK Koordinator', 'Nama Koordinator', 'NIK, Nama'],
+                ['3275', 'Windi Nuraini', '999', 'Koor Satu', '3275, Windi Nuraini'],
+            ],
+        ], [
+            3 => ['Referral', 'Online', 'Tidak Diketahui'],
+            4 => ['WhatsApp', 'TikTok', 'Tidak Diketahui'],
+            5 => ['Follow Up', 'Live', 'Tidak Diketahui'],
+            8 => ['Marison Regency Kuwasen'],
+            10 => ['Baru', 'Dihubungi', 'Tatap Muka', 'Survey', 'UTJ', 'Mundur', 'Selesai', 'Gugur'],
+        ]);
+        $this->app->instance(GoogleSheetsApiService::class, $this->fake);
+    }
+
+    public function test_wp30c_new_lead_is_appended_with_dropdown_and_sales_pic_mapping(): void
+    {
+        $lead = $this->lead();
+
+        $summary = $this->push();
+
+        $this->assertSame('success', $summary['status'], (string) ($summary['error'] ?? ''));
+        $this->assertSame(1, $summary['appended']);
+        $this->assertCount(1, $this->fake->appends);
+
+        $row = $this->fake->tables['Lead'][1];
+        $this->assertSame('LEAD-001', $row[0]);
+        $this->assertSame('Promo Merdeka', $row[1]);
+        $this->assertSame('2026-12-18', $row[2]);
+        $this->assertSame('Referral', $row[3]);
+        $this->assertSame('WhatsApp', $row[4]);
+        $this->assertSame('Follow Up', $row[5]);
+        $this->assertSame('Budi Uji', $row[6]);
+        $this->assertSame('08123456789', $row[7]);
+        $this->assertSame('Marison Regency Kuwasen', $row[8]);
+        $this->assertSame('3275, Windi Nuraini', $row[9]);
+        $this->assertSame('Baru', $row[10]);
+        $this->assertSame($lead->external_sync_id, $row[15]);
+
+        $this->assertDatabaseHas('project_lead_pushes', [
+            'project_spreadsheet_id' => $this->spreadsheet->id,
+            'sales_lead_id' => $lead->id,
+            'sync_id' => $lead->external_sync_id,
+        ]);
+    }
+
+    public function test_wp30c_unmatched_dropdown_values_fall_back_to_tidak_diketahui(): void
+    {
+        $this->lead(['source' => 'Sumber Aneh', 'source_name_snapshot' => 'Sumber Aneh', 'platform' => 'Radio']);
+
+        $summary = $this->push();
+
+        $this->assertGreaterThanOrEqual(2, $summary['fallback']);
+        $row = $this->fake->tables['Lead'][1];
+        $this->assertSame('Tidak Diketahui', $row[3]);
+        $this->assertSame('Tidak Diketahui', $row[4]);
+    }
+
+    public function test_wp30c_sales_pic_without_data_sales_match_uses_name_only(): void
+    {
+        $other = User::factory()->create([
+            'name' => 'Sales Baru',
+            'branch_id' => $this->branch->id,
+            'role_id' => Role::query()->where('slug', 'sales')->value('id'),
+            'password_changed_at' => now(),
+        ]);
+        $this->lead(['sales_user_id' => $other->id]);
+
+        $summary = $this->push();
+
+        $this->assertSame(1, $summary['sales_pic_fallback']);
+        $this->assertSame('Sales Baru', $this->fake->tables['Lead'][1][9]);
+    }
+
+    public function test_wp30c_existing_row_is_updated_by_sync_id_and_never_pulled(): void
+    {
+        $lead = $this->lead();
+        $this->fake->tables['Lead'][] = array_merge(
+            ['LEAD-001', 'X', '2026-01-01', 'Online', 'TikTok', 'Live', 'Nama Lama', '0800', 'Marison Regency Kuwasen', '3275, Windi Nuraini', 'Baru', 'CATATAN SHEET'],
+            ['', '', ''],
+            [$lead->external_sync_id, '', ''],
+        );
+
+        $summary = $this->push();
+
+        $this->assertSame(1, $summary['updated']);
+        $this->assertSame(0, $summary['appended']);
+        $row = $this->fake->tables['Lead'][1];
+        $this->assertSame('Budi Uji', $row[6]);
+        $this->assertSame('08123456789', $row[7]);
+
+        // Satu arah: perubahan keterangan di sheet tidak pernah menulis balik OASIS.
+        $this->assertSame('', (string) $lead->fresh()->notes);
+    }
+
+    public function test_wp30c_only_changed_leads_are_sent_again(): void
+    {
+        $lead = $this->lead();
+        $this->assertSame(1, $this->push()['appended']);
+
+        $second = $this->push();
+        $this->assertSame(0, $second['appended']);
+        $this->assertSame(0, $second['updated']);
+        $this->assertSame(1, $second['skipped']);
+        $this->assertCount(1, $this->fake->appends);
+
+        $lead->forceFill(['phone' => '08999999999'])->save();
+        $third = $this->push();
+        $this->assertSame(1, $third['updated']);
+        $this->assertSame('08999999999', $this->fake->tables['Lead'][1][7]);
+    }
+
+    public function test_wp30c_deleted_lead_becomes_tombstone_without_deleting_row(): void
+    {
+        $lead = $this->lead();
+        $this->assertSame(1, $this->push()['appended']);
+
+        $lead->delete();
+        $summary = $this->push();
+
+        $this->assertSame(1, $summary['tombstoned']);
+        $this->assertCount(2, $this->fake->tables['Lead']);
+        $row = $this->fake->tables['Lead'][1];
+        $this->assertNotSame('', $row[16]);
+        $this->assertSame($lead->external_sync_id, $row[15]);
+
+        $this->assertSame(0, $this->push()['tombstoned']);
+    }
+
+    public function test_wp30c_project_toggle_off_sends_nothing(): void
+    {
+        $this->lead();
+        $this->spreadsheet->forceFill(['lead_push_enabled' => false])->saveQuietly();
+
+        $summary = $this->push();
+
+        $this->assertSame('disabled', $summary['status']);
+        $this->assertSame([], $this->fake->appends);
+    }
+
+    public function test_wp30c_global_toggle_off_sends_nothing(): void
+    {
+        $this->lead();
+        $this->setGlobalToggle(false);
+
+        $summary = $this->push();
+
+        $this->assertSame('disabled', $summary['status']);
+        $this->assertSame([], $this->fake->appends);
+    }
+
+    public function test_wp30c_missing_lead_tab_is_reasoned_error(): void
+    {
+        $this->lead();
+        $this->fake->tables = ['Promo' => [['ID Promo', 'Nama Promo']]];
+
+        $summary = $this->push();
+
+        $this->assertSame('gagal', $summary['status']);
+        $this->assertStringContainsString('Tab Lead tidak ada', (string) $summary['error']);
+        $this->assertStringContainsString('Tab Lead tidak ada', (string) $this->spreadsheet->fresh()->lead_push_last_error);
+    }
+
+    public function test_wp30c_dry_run_counts_without_writing(): void
+    {
+        $this->lead();
+
+        $summary = $this->push(dryRun: true);
+
+        $this->assertSame(1, $summary['appended']);
+        $this->assertSame([], $this->fake->appends);
+        $this->assertSame([], $this->fake->batchUpdates);
+        $this->assertSame(0, ProjectLeadPush::query()->count());
+    }
+
+    public function test_wp30c_backfill_is_idempotent(): void
+    {
+        $this->lead();
+
+        $first = $this->push(backfill: true);
+        $second = $this->push(backfill: true);
+
+        $this->assertSame(1, $first['appended']);
+        $this->assertSame(0, $second['appended']);
+        $this->assertSame(0, $second['updated']);
+        $this->assertSame(1, $second['skipped']);
+        $this->assertCount(2, $this->fake->tables['Lead']);
+    }
+
+    public function test_wp30c_command_dry_run_reports_counts(): void
+    {
+        $this->lead();
+
+        $this->artisan('oasis:project-leads:push', ['--project' => $this->project->id, '--dry-run' => true])
+            ->expectsOutputToContain('append=1')
+            ->assertSuccessful();
+
+        $this->assertSame([], $this->fake->appends);
+    }
+
+    private function setGlobalToggle(bool $enabled): void
+    {
+        AppSetting::query()->updateOrCreate(
+            ['key' => 'project_lead_push.enabled'],
+            ['group' => 'spreadsheet', 'value' => $enabled],
+        );
+        app(AppSettingResolver::class)->forget('project_lead_push.enabled');
+    }
+
+    private function push(bool $backfill = false, bool $dryRun = false): array
+    {
+        return app(ProjectLeadPushService::class)->pushProject($this->project->fresh(), $backfill, $dryRun);
+    }
+
+    private function lead(array $overrides = []): SalesLead
+    {
+        return SalesLead::create(array_merge([
+            'branch_id' => $this->branch->id,
+            'project_id' => $this->project->id,
+            'sales_user_id' => $this->sales->id,
+            'lead_date' => '2026-12-18',
+            'customer_name' => 'Budi Uji',
+            'phone' => '08123456789',
+            'normalized_phone' => '08123456789',
+            'source' => 'Referral',
+            'source_name_snapshot' => 'Referral',
+            'platform' => 'WhatsApp',
+            'campaign_name' => 'Follow Up',
+            'id_promo' => 'Promo Merdeka',
+            'external_lead_id' => 'LEAD-001',
+            'external_sync_id' => (string) Str::uuid(),
+            'current_status' => SalesLeadStatus::NoResponse,
+            'sync_status' => 'pending_create',
+            'created_by' => $this->sales->id,
+            'updated_by' => $this->sales->id,
+        ], $overrides));
+    }
+}
+
+class FakeProjectGoogle extends GoogleSheetsApiService
+{
+    /** @var array<string, list<list<string>>> */
+    public array $tables;
+
+    /** @var list<array> */
+    public array $appends = [];
+
+    /** @var list<array> */
+    public array $batchUpdates = [];
+
+    public function __construct(array $tables, private readonly array $columnOptions = [])
+    {
+        $this->tables = $tables;
+    }
+
+    public function sheetTitles(string $spreadsheetId): array
+    {
+        return array_keys($this->tables);
+    }
+
+    public function sheetIds(string $spreadsheetId): array
+    {
+        $ids = [];
+        foreach (array_keys($this->tables) as $index => $title) {
+            $ids[$title] = $index + 1;
+        }
+
+        return $ids;
+    }
+
+    public function batchGetRaw(string $spreadsheetId, array $ranges, string $valueRenderOption = 'FORMATTED_VALUE'): array
+    {
+        $result = [];
+        foreach ($ranges as $range) {
+            $title = trim(explode('!', $range)[0], "'\"");
+            $table = $this->tables[$title] ?? [];
+            if (str_contains($range, '1:2')) {
+                $result[$title] = $valueRenderOption === 'FORMULA' ? [$table[0] ?? [], []] : [$table[0] ?? [], $table[1] ?? []];
+            } else {
+                $result[$title] = $table;
+            }
+        }
+
+        return $result;
+    }
+
+    public function columnMetadata(string $spreadsheetId, array $sheetNames): array
+    {
+        $result = [];
+        foreach ($sheetNames as $sheet) {
+            foreach ($this->columnOptions as $column => $options) {
+                $result[$sheet][$column] = ['type' => 'select', 'strict' => true, 'options' => $options];
+            }
+        }
+
+        return $result;
+    }
+
+    public function appendRows(string $spreadsheetId, string $range, array $values): GoogleSheetsAppendResult
+    {
+        $this->appends[] = ['range' => $range, 'values' => $values];
+        $rowNumber = count($this->tables['Lead']) + 1;
+        foreach ($values as $row) {
+            $width = count($this->tables['Lead'][0]);
+            $padded = array_pad(array_map(fn ($value): string => (string) ($value ?? ''), $row), $width, '');
+            $this->tables['Lead'][] = array_slice($padded, 0, $width);
+        }
+
+        return new GoogleSheetsAppendResult($range, $rowNumber);
+    }
+
+    public function batchUpdateRanges(string $spreadsheetId, array $ranges, string $valueInputOption = 'USER_ENTERED'): void
+    {
+        $this->batchUpdates[] = ['ranges' => $ranges, 'option' => $valueInputOption];
+        foreach ($ranges as $item) {
+            $range = $item['range'];
+            if (! preg_match('/([A-Z]+)(\d+)(?::([A-Z]+)(\d+))?/', $range, $m)) {
+                continue;
+            }
+            $startCol = $this->colToIndex($m[1]);
+            $startRow = (int) $m[2];
+            foreach ($item['values'][0] as $offset => $value) {
+                $this->tables['Lead'][$startRow - 1][$startCol + $offset] = (string) ($value ?? '');
+            }
+        }
+    }
+
+    public function ensureTrailingMetadataColumns(string $spreadsheetId, string $sheetName, int $sheetId, array $headers, array $metadataHeaders): array
+    {
+        $headers = array_merge($headers, $metadataHeaders);
+        $this->tables[$sheetName][0] = $headers;
+        foreach ($this->tables[$sheetName] as $index => $row) {
+            $this->tables[$sheetName][$index] = array_pad($row, count($headers), '');
+        }
+
+        return $headers;
+    }
+
+    private function colToIndex(string $letters): int
+    {
+        $index = 0;
+        foreach (str_split($letters) as $char) {
+            $index = $index * 26 + (ord($char) - 64);
+        }
+
+        return $index - 1;
+    }
+}

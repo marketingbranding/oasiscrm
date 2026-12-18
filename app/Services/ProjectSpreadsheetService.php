@@ -28,7 +28,7 @@ class ProjectSpreadsheetService
         throw new InvalidArgumentException('ID spreadsheet tidak valid. Gunakan ID file atau URL spreadsheet Google.');
     }
 
-    public function saveForProject(User $actor, LeadMaster $project, ?string $spreadsheetInput): ?ProjectSpreadsheet
+    public function saveForProject(User $actor, LeadMaster $project, ?string $spreadsheetInput, ?bool $leadPushEnabled = null): ?ProjectSpreadsheet
     {
         if (! $actor->isSuperadmin()) {
             abort(403, 'Hanya Superadmin yang dapat mengatur file spreadsheet proyek.');
@@ -36,7 +36,7 @@ class ProjectSpreadsheetService
 
         $spreadsheetId = $this->extractSpreadsheetId($spreadsheetInput);
 
-        return DB::transaction(function () use ($project, $spreadsheetId): ?ProjectSpreadsheet {
+        return DB::transaction(function () use ($project, $spreadsheetId, $leadPushEnabled): ?ProjectSpreadsheet {
             $row = ProjectSpreadsheet::query()->where('lead_master_id', $project->id)->first();
 
             if ($spreadsheetId === null) {
@@ -49,6 +49,7 @@ class ProjectSpreadsheetService
             $row->fill([
                 'spreadsheet_id' => $spreadsheetId,
                 'is_active' => true,
+                'lead_push_enabled' => $leadPushEnabled ?? $row->lead_push_enabled ?? false,
             ]);
 
             // Reset status check when the target file changes.

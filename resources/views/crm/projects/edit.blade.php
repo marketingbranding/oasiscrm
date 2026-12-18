@@ -82,10 +82,28 @@
                         @error('spreadsheet_input') <p class="text-[#e91d2a] text-xs mt-1 font-[Helvetica] font-bold">{{ $message }}</p> @enderror
                     </div>
                     @if($projectSpreadsheet?->spreadsheet_id)
+                        <label class="flex items-center gap-2 text-xs font-[Helvetica] mt-3">
+                            <input type="checkbox" name="lead_push_enabled" value="1" @checked(old('lead_push_enabled', $projectSpreadsheet->lead_push_enabled))>
+                            Kirim lead ke file (tab Lead, satu arah tiap 30 menit)
+                        </label>
                         <p class="text-xs font-[Helvetica]">Status terakhir: {{ $projectSpreadsheet->last_status ?? 'belum diperiksa' }}@if($projectSpreadsheet->last_checked_at) &middot; {{ $projectSpreadsheet->last_checked_at->format('d/m/Y H.i') }} @endif</p>
                         @if($projectSpreadsheet->last_status === 'gagal' && $projectSpreadsheet->last_error)
                             <p class="text-xs font-[Helvetica] text-[#b00020]">Alasan: {{ $projectSpreadsheet->last_error }}</p>
                         @endif
+                        <p class="text-xs font-[Helvetica]">
+                            Kirim lead terakhir:
+                            @if($projectSpreadsheet->lead_push_last_at)
+                                {{ $projectSpreadsheet->lead_push_last_at->format('d/m/Y H.i') }} &middot;
+                                tambah {{ $projectSpreadsheet->lead_push_appended_count }},
+                                ubah {{ $projectSpreadsheet->lead_push_updated_count }},
+                                lewati {{ $projectSpreadsheet->lead_push_skipped_count }}
+                            @else
+                                belum pernah
+                            @endif
+                            @if($projectSpreadsheet->lead_push_last_error)
+                                <br><span class="text-[#b00020]">Galat terakhir: {{ $projectSpreadsheet->lead_push_last_error }}</span>
+                            @endif
+                        </p>
                     @endif
                     <button type="submit" class="bg-black text-white px-6 py-2 text-sm font-[Helvetica] font-bold border-2 border-black rounded-none hover:bg-gray-800">Simpan ID spreadsheet</button>
                 </form>

@@ -33,6 +33,7 @@ class BranchManagerSalesPocketbookController extends Controller
 
         $filters = $request->validate([
             'tab' => ['nullable', 'in:summary,today,report'],
+            'view' => ['nullable', 'in:harian,kinerja'],
             'project_id' => ['nullable', 'integer', 'min:1'],
             'branch_id' => ['nullable', 'integer', 'min:1'],
             'period' => ['nullable', 'in:today,week,last_week,month,custom'],
@@ -46,7 +47,16 @@ class BranchManagerSalesPocketbookController extends Controller
             'picker' => ['nullable', 'boolean'],
         ]);
 
-        $tab = in_array($filters['tab'] ?? null, ['summary', 'today', 'report'], true) ? $filters['tab'] : 'summary';
+        $requestedTab = $filters['tab'] ?? match ($filters['view'] ?? null) {
+            'kinerja' => 'report',
+            'harian' => 'today',
+            default => null,
+        };
+        $tab = in_array($requestedTab, ['summary', 'today', 'report'], true) ? $requestedTab : 'summary';
+        $isPanelRequest = $request->header('X-Spv-Panel') === '1' && filled($filters['detail_sales_id'] ?? null);
+        if ($isPanelRequest && $tab === 'summary') {
+            $tab = 'today';
+        }
         $scope = $this->monitoring->scope($user);
         $selectedBranchId = filled($filters['branch_id'] ?? null) ? (int) $filters['branch_id'] : null;
         abort_if($selectedBranchId !== null && ! in_array($selectedBranchId, $scope['branch_ids'], true), 403);
@@ -101,6 +111,23 @@ class BranchManagerSalesPocketbookController extends Controller
         ];
         $data = array_merge($data, $this->monitoring->resolve($user, $monitoringFilters));
 
+        $data['dayBoard'] = $this->dayBoard($user, $data, $monitoringFilters);
+        $data['fallbackSalesIds'] = collect($data['salesUsers'])
+            ->filter(fn (User $sales): bool => $this->fallback->canActFor($user, $sales))
+            ->pluck('id')
+            ->map(fn ($id): int => (int) $id)
+            ->values()
+            ->all();
+        $data['actionSalesUsers'] = collect($data['salesUsers'])->whereIn('id', $data['fallbackSalesIds'])->values();
+        $data['monitorDateValue'] = $data['dayBoard']['date']->toDateString();
+        $data = array_merge($data, $this->actionContext->for($data['actionSalesUsers'], $data['dayBoard']['date']));
+        $data['calendar'] = app(TeamDayStatusCalendarService::class)->month(
+            $data['dayBoard']['date'],
+            $data['salesUsers'],
+            $data['dayBoard']['date'],
+        );
+        $data['calendarOpen'] = $request->boolean('picker');
+
         if ($view === 'harian') {
             $data['salesProjectNames'] = collect($data['salesUsers'])->mapWithKeys(
                 fn (User $user): array => [(int) $user->id => $user->resolved_project_name ?? 'Proyek belum ditentukan']
@@ -108,26 +135,10 @@ class BranchManagerSalesPocketbookController extends Controller
             $data['salesCoordinatorLabels'] = collect($data['salesUsers'])->mapWithKeys(
                 fn (User $user): array => [(int) $user->id => $data['coordinatorNamesBySalesId'][$user->id] ?? []]
             );
-            $data['dayBoard'] = $this->dayBoard($user, $data, $monitoringFilters);
-            $data['fallbackSalesIds'] = collect($data['salesUsers'])
-                ->filter(fn (User $sales): bool => $this->fallback->canActFor($user, $sales))
-                ->pluck('id')
-                ->map(fn ($id): int => (int) $id)
-                ->values()
-                ->all();
-            $data['actionSalesUsers'] = collect($data['salesUsers'])->whereIn('id', $data['fallbackSalesIds'])->values();
-            $data['monitorDateValue'] = $data['dayBoard']['date']->toDateString();
-            $data = array_merge($data, $this->actionContext->for($data['actionSalesUsers'], $data['dayBoard']['date']));
-            $data['calendar'] = app(TeamDayStatusCalendarService::class)->month(
-                $data['dayBoard']['date'],
-                $data['salesUsers'],
-                $data['dayBoard']['date'],
-            );
-            $data['calendarOpen'] = $request->boolean('picker');
+        }
 
-            if ($request->header('X-Spv-Panel') === '1') {
-                return response()->view('crm.sales-pocketbook.partials.supervisor-sales-panel', $data);
-            }
+        if ($isPanelRequest) {
+            return response()->view('crm.sales-pocketbook.partials.supervisor-sales-panel', $data);
         }
 
         return view('crm.sales-pocketbook.branch-manager-pocketbook', $data);

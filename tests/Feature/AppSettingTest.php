@@ -12,6 +12,7 @@ use App\Support\AppSettingCatalog;
 use App\Support\ThemeResolver;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
@@ -108,7 +109,8 @@ class AppSettingTest extends TestCase
         $superadmin = $this->user('superadmin');
         $branch = Branch::create(['code' => 'SET', 'name' => 'Settings', 'is_active' => true]);
 
-        $this->assertDatabaseCount('app_settings', 0);
+        // WP-2.36: migrasi menanam sales_agenda.break_excluded_from (read-only).
+        $this->assertSame(0, DB::table('app_settings')->where('key', '!=', 'sales_agenda.break_excluded_from')->count());
 
         $this->actingAs($superadmin)->put(route('admin.app-settings.update'), [
             'settings' => [
@@ -279,7 +281,8 @@ class AppSettingTest extends TestCase
 
         $response->assertRedirect(route('admin.app-settings.index'))
             ->assertSessionHasErrors($errorKeys);
-        $this->assertDatabaseCount('app_settings', 0);
+        // WP-2.36: migrasi menanam sales_agenda.break_excluded_from (read-only).
+        $this->assertSame(0, DB::table('app_settings')->where('key', '!=', 'sales_agenda.break_excluded_from')->count());
     }
 
     public static function calendarValidationCases(): array
@@ -353,7 +356,8 @@ class AppSettingTest extends TestCase
                 'settings.sales_agenda__weekday_break_end',
                 'settings.sales_agenda__weekday_end_time',
             ]);
-        $this->assertDatabaseCount('app_settings', 0);
+        // WP-2.36: migrasi menanam sales_agenda.break_excluded_from (read-only).
+        $this->assertSame(0, DB::table('app_settings')->where('key', '!=', 'sales_agenda.break_excluded_from')->count());
     }
 
     public function test_br01_to_br04_reject_invalid_friday_calendar_order_and_target(): void
@@ -379,7 +383,8 @@ class AppSettingTest extends TestCase
                 'settings.sales_agenda__friday_break_end',
                 'settings.sales_agenda__friday_end_time',
             ]);
-        $this->assertDatabaseCount('app_settings', 0);
+        // WP-2.36: migrasi menanam sales_agenda.break_excluded_from (read-only).
+        $this->assertSame(0, DB::table('app_settings')->where('key', '!=', 'sales_agenda.break_excluded_from')->count());
     }
 
     public function test_br01_to_br04_accept_changed_valid_calendar_and_target(): void

@@ -945,6 +945,12 @@ class SalesAgendaWorkspaceRenderTest extends TestCase
 
     public function test_open_slot_guidance_uses_effective_minutes_after_the_break(): void
     {
+        // WP-2.36: istirahat hanya dikurangi mulai break_excluded_from.
+        DB::table('app_settings')->updateOrInsert(
+            ['key' => 'sales_agenda.break_excluded_from'],
+            ['value' => json_encode('2026-10-30'), 'group' => 'sales_agenda', 'updated_at' => now()],
+        );
+        app(AppSettingResolver::class)->forget('sales_agenda.break_excluded_from');
         [$sales, $project] = $this->salesContext();
         $this->agendaAt($sales, $project, '2026-10-30', '09:00', '10:00', 'Agenda pagi');
 

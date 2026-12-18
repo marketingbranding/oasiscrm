@@ -136,6 +136,32 @@ test('counts a Friday schedule from 08:00 to 17:00 as 450 effective minutes', ()
     assert.equal(result.remainingMinutes, 30);
 });
 
+test('wp236 does not subtract break before break_excluded_from but does on/after it', () => {
+    const before = calculateAgendaSlot({
+        date: '2026-10-26',
+        agendas: [],
+        requestedStart: '08:00',
+        durationMinutes: 480,
+        schedule: scheduleForDate('2026-10-26', '2026-12-01'),
+    });
+    assert.equal(before.remainingMinutes, 0);
+
+    const after = calculateAgendaSlot({
+        date: '2026-12-07',
+        agendas: [],
+        requestedStart: '08:00',
+        durationMinutes: 480,
+        schedule: scheduleForDate('2026-12-07', '2026-12-01'),
+    });
+    assert.equal(after.remainingMinutes, 60);
+});
+
+test('wp236 schedule carries break_excluded_from and excludeBreak flag', () => {
+    assert.equal(scheduleForDate('2026-10-26', '2026-12-01').excludeBreak, false);
+    assert.equal(scheduleForDate('2026-12-07', '2026-12-01').excludeBreak, true);
+    assert.equal(scheduleForDate('2026-12-07', '2026-12-01').breakExcludedFrom, '2026-12-01');
+});
+
 test('defaults to the last agenda end time', () => {
     const result = calculateAgendaSlot({
         date: '2026-10-26',

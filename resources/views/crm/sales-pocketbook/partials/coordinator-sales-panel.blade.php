@@ -7,6 +7,9 @@
     $fmtMinutes = static fn (int $minutes): string => intdiv($minutes, 60).' jam '.($minutes % 60 > 0 ? ($minutes % 60).' mnt' : '');
     $panelReason = ($salesDetail['backlog']->isNotEmpty() || $receipt['remaining_minutes'] > 0) ? 'result' : 'plan';
     $activeAgendas = collect($salesDetail['agendas'])->filter(fn ($agenda) => ! is_array($agenda) && ! in_array($agenda->status, ['cancelled', 'rescheduled'], true));
+    $visibleAgendas = collect($salesDetail['agendas'])->reject(fn ($agenda) => ! is_array($agenda) && $agenda->status === 'cancelled');
+    $cancelledAgendas = collect($salesDetail['agendas'])->filter(fn ($agenda) => ! is_array($agenda) && $agenda->status === 'cancelled');
+    $breakExcluded = (bool) ($receipt['schedule']['break_excluded'] ?? false);
 @endphp
 <div class="spv-detail-backdrop" data-spv-detail-close aria-hidden="true"></div>
 <aside id="sales-detail" class="spv-sales-detail" role="dialog" aria-modal="true" aria-labelledby="spv-detail-name" tabindex="-1">
@@ -28,6 +31,7 @@
     <div class="spv-detail-summary-box">
         {{ $receipt['submitted'] ? 'Rencana terkirim' : 'Rencana belum terkirim' }} untuk {{ $detailDate->locale('id')->translatedFormat('l, j F') }}.
         {{ $receipt['normal_minutes'] }} dari {{ $receipt['target_minutes'] }} menit target.
+        @if($breakExcluded) Jam istirahat {{ str_replace(':', '.', substr((string) $receipt['schedule']['break_start'], 0, 5)) }}–{{ str_replace(':', '.', substr((string) $receipt['schedule']['break_end'], 0, 5)) }} tidak dihitung.@endif
         @if($salesDetail['backlog']->isNotEmpty()) {{ $salesDetail['backlog']->count() }} kegiatan sebelumnya belum lengkap. @endif
     </div>
 
@@ -59,11 +63,11 @@
 
     <section class="spv-detail-box">
         <h3>Kegiatan · {{ $detailDate->locale('id')->translatedFormat('l, j F') }}</h3>
-        @if($salesDetail['agendas']->isEmpty())
+        @if($visibleAgendas->isEmpty())
             <p class="spv-detail-box-empty">Belum ada rencana pada tanggal ini.</p>
         @else
             <ol class="spv-detail-agendas">
-                @foreach($salesDetail['agendas'] as $agenda)
+                @foreach($visibleAgendas as $agenda)
                     @if(is_array($agenda))
                         <li><span class="spv-detail-agenda-body"><strong>Ringkasan kegiatan</strong><span>{{ $agenda['activity_count'] ?? 0 }} kegiatan · {{ $agenda['total_minutes'] ?? 0 }} menit</span></span></li>
                     @else
@@ -77,30 +81,12 @@
                                 @endforeach
                             </span>
                             <em class="spv-detail-agenda-status is-{{ $agenda->status === 'done' ? 'done' : 'waiting' }}">{{ $agenda->status === 'done' ? 'Selesai' : 'Menunggu' }}</em>
+                            @include('crm.sales-pocketbook.partials.coordinator-agenda-actions', ['agenda' => $agenda])
                         </li>
                     @endif
                 @endforeach
             </ol>
         @endif
+        @include('crm.sales-pocketbook.partials.cancelled-agenda-summary', ['cancelledAgendas' => $cancelledAgendas])
     </section>
-
-    @if($activeAgendas->isNotEmpty())
-        <section class="spv-detail-box">
-            <h3>Minta ubah kegiatan</h3>
-            <p class="spv-detail-box-desc">Koordinator tidak mengubah kegiatan buatan Sales. Kirim catatan agar Sales memperbaikinya.</p>
-            @foreach($activeAgendas as $agenda)
-                @if((int) $agenda->created_by !== (int) auth()->id())
-                    <details class="team-change-request">
-                        <summary>Minta ubah "{{ $agenda->title }}"</summary>
-                        <form method="POST" action="{{ route('coordinator-agendas.change-request', $agenda) }}" class="team-change-request-form">
-                            @csrf
-                            <label for="change-note-{{ $agenda->id }}">Catatan untuk Sales (10–200 karakter)</label>
-                            <textarea id="change-note-{{ $agenda->id }}" name="catatan" minlength="10" maxlength="200" rows="2" required placeholder="Contoh: Jam selesai keliru, mohon sesuaikan."></textarea>
-                            <button type="submit">Kirim permintaan</button>
-                        </form>
-                    </details>
-                @endif
-            @endforeach
-        </section>
-    @endif
 </aside>

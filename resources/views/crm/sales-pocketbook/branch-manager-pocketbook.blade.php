@@ -83,7 +83,7 @@
             $funnelUtj = collect($summary['funnel'])->firstWhere('key', 'utj');
         @endphp
         <div class="bm-summary space-y-4">
-        <section class="bm-map" aria-label="Peta cabang">
+        <section class="bm-map {{ count($summary['projects']) === 1 ? 'is-single' : '' }}" aria-label="Peta cabang">
             <article class="bm-branch">
                 <p class="bm-branch-eyebrow">Cabang · {{ $monthYear }}</p>
                 <h2 class="bm-branch-name">{{ $branch['name'] ?? 'Cabang belum ditentukan' }}</h2>
@@ -110,9 +110,15 @@
                     </article>
                 @endforeach
             </div>
-            <div class="bm-map-link is-vertical" aria-hidden="true"></div>
+            @if(count($summary['projects']) >= 2)
+                <div class="bm-map-vertical-cell" aria-hidden="true"></div>
+            @else
+                <div class="bm-map-link" aria-hidden="true"></div>
+            @endif
             <div class="bm-project-column">
                 @forelse($summary['projects'] as $project)
+                    <div class="bm-project-row {{ $loop->first ? 'is-first' : '' }} {{ $loop->last ? 'is-last' : '' }}">
+                        @if(count($summary['projects']) >= 2)<span class="bm-tangkai-vertical" aria-hidden="true"></span>@endif
                     <a class="bm-project-card {{ $selectedProjectId === $project['id'] ? 'is-selected' : '' }}" href="{{ $url(['tab' => 'summary', 'project_id' => $project['id']]) }}">
                         <div class="bm-project-main">
                             <h3>{{ $project['name'] }}</h3>
@@ -145,14 +151,19 @@
                             <small>lead Tatap muka/Survey tanpa kabar</small>
                         </div>
                     </a>
+                    </div>
                 @empty
                     <p class="bm-project-empty">Belum ada proyek dengan sales aktif di cabang ini.</p>
                 @endforelse
-                @if($summary['projects_without_sales'] !== [])
+                @if($summary['projects_without_sales'] !== [] && count($summary['projects']) !== 1)
                     <p class="bm-projects-without-sales">Proyek tanpa sales aktif: {{ implode(', ', $summary['projects_without_sales']) }}</p>
                 @endif
             </div>
         </section>
+
+        @if($summary['projects_without_sales'] !== [] && count($summary['projects']) === 1)
+            <p class="bm-projects-without-sales">Proyek tanpa sales aktif: {{ implode(', ', $summary['projects_without_sales']) }}</p>
+        @endif
 
         <p class="bm-path-note">{{ $summary['path_note'] }}</p>
 
@@ -314,11 +325,21 @@
             'detailSalesId' => $detailSalesId,
             'groupByProject' => true,
             'subtextSource' => 'coordinator',
+            'rowLink' => fn (array $row): string => $url(['tab' => 'report', 'detail_sales_id' => $row['id'], 'detail_tab' => 'ringkasan']),
+            'cellLink' => fn (array $row, string $stage): ?string => $url(['tab' => 'report', 'detail_sales_id' => $row['id'], 'detail_tab' => 'lead', 'lead_stage' => $stage]),
         ])
 
         @isset($dayBoard)
             <div id="spv-detail-root">@include('crm.sales-pocketbook.partials.supervisor-sales-panel')</div>
         @endisset
+
+        @if(($actionSalesUsers ?? collect())->isNotEmpty())
+            @include('crm.sales-pocketbook.partials.team-action-sheets', [
+                'salesUsers' => $actionSalesUsers,
+                'canCreateActivity' => true,
+                'monitorDateValue' => $monitorDateValue ?? $dayBoard['date']->toDateString(),
+            ])
+        @endif
     @endif
 
     <nav class="coordinator-bottom-nav" aria-label="Navigasi Buku Saku Cabang">

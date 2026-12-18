@@ -252,13 +252,12 @@ class DanaTalanganGoogleSyncTest extends TestCase
         ]);
     }
 
-    public function test_store_rejects_kavling_outside_selected_project(): void
+    public function test_store_accepts_typed_kavling_outside_selected_project(): void
     {
+        // WP-2.33: kav menjadi isian ketik; kode yang tidak ada di sumber mana
+        // pun diterima (hanya dinormalisasi), tidak lagi ditolak.
         [$branch, $user] = $this->makeBranchAndUser();
         LeadMaster::create(['branch_id' => $branch->id, 'project_name' => 'Proyek Test', 'is_active' => true]);
-        $optionService = Mockery::mock(DanaTalanganOptionService::class);
-        $optionService->shouldReceive('isValidKavling')->once()->andReturnFalse();
-        $this->app->instance(DanaTalanganOptionService::class, $optionService);
 
         $response = $this->actingAs($user)->post(route('dana-talangan.store'), [
             'tanggal' => '2026-07-15',
@@ -268,8 +267,12 @@ class DanaTalanganGoogleSyncTest extends TestCase
             'status' => 'sanggup',
         ]);
 
-        $response->assertSessionHasErrors('kav');
-        $this->assertDatabaseMissing('dana_talangans', ['nama_konsumen' => 'Konsumen Invalid']);
+        $response->assertRedirect(route('dana-talangan.index'));
+        $this->assertDatabaseHas('dana_talangans', [
+            'nama_konsumen' => 'Konsumen Invalid',
+            'kav' => 'ZZ99',
+            'kavling_id' => null,
+        ]);
     }
 
     public function test_branch_user_can_update_and_delete_from_action_column(): void
@@ -385,10 +388,9 @@ class DanaTalanganGoogleSyncTest extends TestCase
         ]);
 
         LeadMaster::create(['branch_id' => $branch->id, 'project_name' => 'Kuwasen', 'sheet_project_name' => 'Marison Regency Kuwasen', 'is_active' => true]);
-        $service = new DanaTalanganOptionService(Mockery::mock(GoogleSheetsApiService::class), app(ProjectIdentityResolver::class));
+        $service = new DanaTalanganOptionService(app(ProjectIdentityResolver::class));
 
         $this->assertSame(['D05', 'D12'], $service->kavlings($branch, 'Kuwasen'));
-        $this->assertTrue($service->isValidKavling($branch, 'Kuwasen', 'D-12'));
     }
 
     public function test_admin_cannot_request_kavlings_from_another_branch_but_pusat_can(): void

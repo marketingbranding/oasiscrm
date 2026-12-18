@@ -3,92 +3,87 @@
 namespace App\Services;
 
 use App\Models\Branch;
+use App\Models\ConsumerApplication;
+use App\Models\DanaTalangan;
 use App\Models\DatabaseSheetRecord;
-use Illuminate\Support\Facades\Cache;
-use Throwable;
+use App\Models\Kavling;
+use App\Models\LeadMaster;
 
 class DanaTalanganOptionService
 {
     public function __construct(
-        private GoogleSheetsApiService $googleSheets,
         private readonly ProjectIdentityResolver $projects,
     ) {}
 
+    /**
+     * Saran kode kav dari data yang sudah ada di OASIS untuk proyek ini:
+     * tabel kavlings, aplikasi konsumen, dana talangan lama, dan salinan
+     * data_kav di database_sheet_records. Tidak membaca Google sama sekali.
+     *
+     * @return array<int, string>
+     */
     public function kavlings(Branch $branch, string $projectName): array
     {
-        $rows = $this->dataKavRows($branch);
-        if (empty($rows)) {
-            return [];
-        }
-
-        $groups = [];
-        foreach ($rows as $row) {
-            $dataProject = trim((string) ($row['proyek'] ?? ''));
-            $code = trim((string) ($row['kode_kavling'] ?? ''));
-            if ($dataProject !== '' && $code !== '') {
-                $groups[$dataProject][$code] = $code;
-            }
-        }
-
         $project = $this->projects->resolveExactOrNull($branch, $projectName);
         if ($project === null) {
             return [];
         }
-        $projectKeys = array_map(fn (string $label) => $this->normalizeProject($label), $this->projects->labels($project));
-        $matchedGroups = array_keys(array_filter($groups, fn ($codes, $dataProject) => in_array($this->normalizeProject($dataProject), $projectKeys, true), ARRAY_FILTER_USE_BOTH));
 
         $options = [];
-        foreach ($matchedGroups as $dataProject) {
-            foreach ($groups[$dataProject] ?? [] as $code) {
-                $options[$code] = $code;
+
+        $add = function (?string $code) use (&$options): void {
+            $display = trim((string) preg_replace('/\s+/u', ' ', trim((string) $code)));
+            $key = $this->normalizeCode($display);
+            if ($key !== '' && ! isset($options[$key])) {
+                $options[$key] = $display;
             }
+        };
+
+        foreach (Kavling::query()->where('project_id', $project->id)->orderBy('kavling_code')->pluck('kavling_code') as $code) {
+            $add((string) $code);
         }
-        uksort($options, 'strnatcasecmp');
+
+        foreach (ConsumerApplication::query()->with('kavling:id,kavling_code')->where('project_id', $project->id)->get(['id', 'kavling_id', 'id_kavling']) as $application) {
+            $add($application->kavling?->kavling_code ?? $application->id_kavling);
+        }
+
+        foreach (DanaTalangan::query()->where('project_id', $project->id)->whereNotNull('kav')->where('kav', '!=', '')->pluck('kav') as $code) {
+            $add((string) $code);
+        }
+
+        foreach ($this->dataKavCodes($branch, $project) as $code) {
+            $add($code);
+        }
+
+        uasort($options, 'strnatcasecmp');
 
         return array_values($options);
     }
 
-    public function isValidKavling(Branch $branch, string $projectName, ?string $kavling): bool
+    /**
+     * @return array<int, string>
+     */
+    private function dataKavCodes(Branch $branch, LeadMaster $project): array
     {
-        if ($kavling === null || trim($kavling) === '') {
-            return true;
-        }
+        $projectKeys = array_map(fn (string $label): string => $this->normalizeProject($label), $this->projects->labels($project));
 
-        $needle = $this->normalizeCode($kavling);
-
-        return collect($this->kavlings($branch, $projectName))
-            ->contains(fn ($code) => $this->normalizeCode($code) === $needle);
-    }
-
-    private function dataKavRows(Branch $branch): array
-    {
-        $cachedRows = DatabaseSheetRecord::where('branch_id', $branch->id)
+        $rows = DatabaseSheetRecord::query()
+            ->where('branch_id', $branch->id)
             ->where('sheet_name', 'data_kav')
             ->orderBy('row_number')
             ->pluck('row_data')
             ->all();
-        if (! empty($cachedRows)) {
-            return $cachedRows;
-        }
 
-        if (! $branch->sheet_id) {
-            return [];
-        }
-
-        return Cache::remember("dana-talangan:data-kav:{$branch->id}", now()->addMinutes(10), function () use ($branch) {
-            try {
-                $rows = $this->googleSheets->batchGetRaw($branch->sheet_id, ['data_kav!A:F'])['data_kav'] ?? [];
-                $headers = array_map(fn ($header) => mb_strtolower(trim((string) $header)), array_shift($rows) ?? []);
-
-                return array_map(function ($row) use ($headers) {
-                    $row = array_pad($row, count($headers), '');
-
-                    return array_combine($headers, array_slice($row, 0, count($headers))) ?: [];
-                }, $rows);
-            } catch (Throwable) {
-                return [];
+        $codes = [];
+        foreach ($rows as $row) {
+            $rowProject = trim((string) ($row['proyek'] ?? ''));
+            $code = trim((string) ($row['kode_kavling'] ?? ''));
+            if ($code !== '' && $rowProject !== '' && in_array($this->normalizeProject($rowProject), $projectKeys, true)) {
+                $codes[] = $code;
             }
-        });
+        }
+
+        return $codes;
     }
 
     private function normalizeProject(string $value): string

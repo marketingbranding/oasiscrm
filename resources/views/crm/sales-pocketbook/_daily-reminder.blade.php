@@ -5,6 +5,7 @@
      x-show="open" x-cloak
      @keydown.escape.window="if (open && !conflictOpen()) close()"
      @click.self="if (!conflictOpen()) close()"
+     @oasis:announcement-open.window="open = false; restoreBodyScroll()"
      class="sales-daily-reminder-backdrop fixed inset-0 z-[900] flex items-center justify-center bg-black/70 p-4">
     <div x-ref="dialog" @keydown.tab="trapFocus($event)" role="dialog" aria-modal="true" aria-labelledby="sales-daily-reminder-title"
          aria-describedby="sales-daily-reminder-description"

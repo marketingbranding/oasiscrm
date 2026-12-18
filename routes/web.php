@@ -5,6 +5,7 @@ use App\Http\Controllers\Crm\AccessGrantController;
 use App\Http\Controllers\Crm\AdminUserController;
 use App\Http\Controllers\Crm\AdminUserImportController;
 use App\Http\Controllers\Crm\AiChatController;
+use App\Http\Controllers\Crm\AnnouncementController;
 use App\Http\Controllers\Crm\AppSettingController;
 use App\Http\Controllers\Crm\BranchController;
 use App\Http\Controllers\Crm\BranchMigrationStateController;
@@ -74,6 +75,7 @@ use App\Models\Comment;
 use App\Models\ContentItem;
 use App\Models\DanaTalangan;
 use App\Models\LeadMaster;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -90,6 +92,10 @@ Route::middleware(['auth', 'active', 'verified'])->group(function () {
 
 Route::middleware(['auth', 'active', 'verified', 'password.changed', 'operational.maintenance', 'crm.read-only', 'sales.access'])->group(function () {
     Route::bind('comment', fn ($value) => Comment::withTrashed()->findOrFail($value));
+    Route::get('/kembali', function (Request $request) {
+        return redirect()->route($request->user()->landingRouteName())
+            ->with('warning', 'Halaman tadi tidak bisa dibuka langsung. Data yang sudah tersimpan aman.');
+    })->name('return-home');
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
     Route::get('/team-history', [TeamHistoryController::class, 'index'])->name('team-history.index');
 
@@ -123,6 +129,13 @@ Route::middleware(['auth', 'active', 'verified', 'password.changed', 'operationa
         Route::get('/', [HolidayController::class, 'index'])->name('index');
         Route::post('/', [HolidayController::class, 'store'])->middleware('not.impersonating')->name('store');
         Route::delete('/{holiday}', [HolidayController::class, 'destroy'])->middleware('not.impersonating')->name('destroy');
+    });
+
+    Route::prefix('admin/pengumuman')->name('admin.announcements.')->middleware(['permission:announcements.manage', 'system.admin:settings'])->group(function (): void {
+        Route::get('/', [AnnouncementController::class, 'index'])->name('index');
+        Route::post('/', [AnnouncementController::class, 'store'])->middleware('not.impersonating')->name('store');
+        Route::put('/{announcement}', [AnnouncementController::class, 'update'])->middleware('not.impersonating')->name('update');
+        Route::delete('/{announcement}', [AnnouncementController::class, 'destroy'])->middleware('not.impersonating')->name('destroy');
     });
 
     Route::prefix('admin/roles')->name('roles.')->middleware(['permission:roles.view', 'system.admin:roles'])->group(function () {
@@ -241,6 +254,8 @@ Route::middleware(['auth', 'active', 'verified', 'password.changed', 'operationa
         Route::get('/buku-saku-sales/leads/export', [CoordinatorSalesLeadWorkspaceController::class, 'export'])->middleware('permission:sales_pocketbook.export_team')->name('coordinator-leads.export');
         Route::post('/buku-saku-sales/coordinator/agenda-reminders', [CoordinatorSalesLeadWorkspaceController::class, 'remind'])->middleware('permissions.any:sales_pocketbook.manage_team,sales_pocketbook.view_branch')->name('coordinator-agenda-reminders.store');
         Route::post('/buku-saku-sales/coordinator/agendas/{agenda}/change-request', [CoordinatorSalesLeadWorkspaceController::class, 'changeRequest'])->middleware('permissions.any:sales_pocketbook.manage_team,sales_pocketbook.view_branch')->name('coordinator-agendas.change-request');
+        Route::post('/buku-saku-sales/coordinator/agendas/{agenda}/pindah-koordinator', [CoordinatorSalesLeadWorkspaceController::class, 'moveAgenda'])->middleware(['permissions.any:sales_pocketbook.manage_team,sales_pocketbook.view_branch', 'not.impersonating'])->name('coordinator-agendas.move');
+        Route::delete('/buku-saku-sales/coordinator/agendas/{agenda}/hapus-koordinator', [CoordinatorSalesLeadWorkspaceController::class, 'deleteAgenda'])->middleware(['permissions.any:sales_pocketbook.manage_team,sales_pocketbook.view_branch', 'not.impersonating'])->name('coordinator-agendas.delete');
         Route::get('/buku-saku-sales/projects/{project}/promo-options', [CoordinatorSalesLeadWorkspaceController::class, 'promoOptions'])->name('coordinator-leads.promo-options');
         Route::post('/buku-saku-sales/leads/sync', [CoordinatorSalesLeadWorkspaceController::class, 'push'])->middleware(['operational.module:spreadsheet_sync', 'permission:sales_pocketbook.sync'])->name('coordinator-leads.sync');
         Route::post('/buku-saku-sales/leads/transfers', [SalesLeadTransferController::class, 'store'])->middleware(['permission:sales_pocketbook.manage_team', 'not.impersonating'])->name('sales-leads.transfers.store');
@@ -272,6 +287,9 @@ Route::middleware(['auth', 'active', 'verified', 'password.changed', 'operationa
     Route::get('/notifications/{notification}/open', [NotificationController::class, 'open'])->name('notifications.open');
     Route::patch('/notifications/{notification}/read', [NotificationController::class, 'read'])->name('notifications.read');
     Route::post('/notifications/read-all', [NotificationController::class, 'readAll'])->name('notifications.read-all');
+
+    Route::get('/pengumuman/{announcement}', [AnnouncementController::class, 'show'])->name('announcements.show');
+    Route::post('/pengumuman/{announcement}/dibaca', [AnnouncementController::class, 'read'])->middleware('not.impersonating')->name('announcements.read');
 
     Route::get('/ai-chat', [AiChatController::class, 'index'])->name('ai-chat.index');
     Route::get('/ai-chat/{conversation}', [AiChatController::class, 'show'])->name('ai-chat.show');

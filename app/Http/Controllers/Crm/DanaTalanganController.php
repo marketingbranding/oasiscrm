@@ -223,7 +223,11 @@ class DanaTalanganController extends Controller
         $canExport = $user->hasPermission('bridge_fund.export');
         $openReconciliationCount = $canReview ? DanaTalanganReconciliationItem::where('status', 'open')->count() : 0;
 
-        return view('crm.dana-talangan.index', compact('records', 'branches', 'projects', 'formProjects', 'projectOptions', 'marketingOptions', 'selectedBranchId', 'selectedProject', 'selectedMarketing', 'selectedStatus', 'sortField', 'sortDir', 'perPage', 'syncStatus', 'bridgeSetting', 'search', 'trackingSummary', 'filterMode', 'dateFrom', 'dateTo', 'monthFrom', 'monthTo', 'canSync', 'canManage', 'canExport', 'canReview', 'openReconciliationCount', 'summary'));
+        $marketingSuggestionsByProject = $this->marketingSuggestionsByProject($formProjects);
+        $branchCodes = $this->branchCodes($branches);
+        $idTransaksiCounts = $this->idTransaksiCounts();
+
+        return view('crm.dana-talangan.index', compact('records', 'branches', 'projects', 'formProjects', 'projectOptions', 'marketingOptions', 'marketingSuggestionsByProject', 'branchCodes', 'idTransaksiCounts', 'selectedBranchId', 'selectedProject', 'selectedMarketing', 'selectedStatus', 'sortField', 'sortDir', 'perPage', 'syncStatus', 'bridgeSetting', 'search', 'trackingSummary', 'filterMode', 'dateFrom', 'dateTo', 'monthFrom', 'monthTo', 'canSync', 'canManage', 'canExport', 'canReview', 'openReconciliationCount', 'summary'));
     }
 
     public function create()
@@ -238,17 +242,14 @@ class DanaTalanganController extends Controller
             ->when($this->organizationScope->requiresProjectScope($user, 'bridge_fund', 'manage'), fn ($query) => $query->whereIn('id', $this->organizationScope->projectIds($user, 'bridge_fund', 'manage')))
             ->orderBy('project_name')->get();
 
-        $accessibleBranchIds = $allowedBranchIds;
-        $projectIds = $this->organizationScope->projectIds($user, 'bridge_fund', 'manage');
-        $kavlings = Kavling::with('project')
-            ->whereHas('project', fn ($query) => $query->whereIn('branch_id', $accessibleBranchIds)
-                ->when($this->organizationScope->requiresProjectScope($user, 'bridge_fund', 'manage'), fn ($query) => $query->whereIn('id', $projectIds)))
-            ->orderBy('kavling_code')->get();
+        $marketingSuggestionsByProject = $this->marketingSuggestionsByProject($projects);
+        $branchCodes = $this->branchCodes($branches);
+        $idTransaksiCounts = $this->idTransaksiCounts();
 
-        return view('crm.dana-talangan.create', compact('branches', 'projects', 'kavlings'));
+        return view('crm.dana-talangan.create', compact('branches', 'projects', 'marketingSuggestionsByProject', 'branchCodes', 'idTransaksiCounts'));
     }
 
-    public function store(StoreDanaTalanganRequest $request, DanaTalanganService $service, DanaTalanganOptionService $optionService)
+    public function store(StoreDanaTalanganRequest $request, DanaTalanganService $service)
     {
         $user = Auth::user();
         abort_unless($user->can('create', DanaTalangan::class), 403);
@@ -264,9 +265,12 @@ class DanaTalanganController extends Controller
         $branch = Branch::findOrFail($project->branch_id);
         abort_unless($this->organizationScope->allowsProjectRecord($user, 'bridge_fund', 'manage', (int) $branch->id, (int) $project->id), 403);
         abort_unless($this->workspaceAccess->canEditBranch($user, $branch), 403);
-        if (! $optionService->isValidKavling($branch, $data['project_name'], $data['kav'] ?? null)) {
-            return back()->withInput()->withErrors(['kav' => 'Kav tidak terdaftar pada Proyek yang dipilih.']);
+        $this->applyManualKav($data, (int) $project->id);
+        if (blank($data['consumer_application_id'] ?? null)) {
+            // WP-2.35: ID transaksi dibuat server; isian form tidak diterima.
+            unset($data['id_transaksi']);
         }
+        $this->applyStatusKawin($data);
 
         $data['pinjam_nama'] = $request->boolean('pinjam_nama');
         $data['konfirmasi_keuangan'] = $request->boolean('konfirmasi_keuangan');
@@ -291,17 +295,15 @@ class DanaTalanganController extends Controller
             ->orderBy('project_name')->get();
 
         $record = $danaTalangan;
-        $accessibleBranchIds = $allowedBranchIds;
-        $projectIds = $this->organizationScope->projectIds($user, 'bridge_fund', 'manage');
-        $kavlings = Kavling::with('project')
-            ->whereHas('project', fn ($query) => $query->whereIn('branch_id', $accessibleBranchIds)
-                ->when($this->organizationScope->requiresProjectScope($user, 'bridge_fund', 'manage'), fn ($query) => $query->whereIn('id', $projectIds)))
-            ->orderBy('kavling_code')->get();
 
-        return view('crm.dana-talangan.edit', compact('record', 'branches', 'projects', 'kavlings'));
+        $marketingSuggestionsByProject = $this->marketingSuggestionsByProject($projects);
+        $branchCodes = $this->branchCodes($branches);
+        $idTransaksiCounts = $this->idTransaksiCounts();
+
+        return view('crm.dana-talangan.edit', compact('record', 'branches', 'projects', 'marketingSuggestionsByProject', 'branchCodes', 'idTransaksiCounts'));
     }
 
-    public function update(UpdateDanaTalanganRequest $request, DanaTalangan $danaTalangan, DanaTalanganService $service, DanaTalanganOptionService $optionService)
+    public function update(UpdateDanaTalanganRequest $request, DanaTalangan $danaTalangan, DanaTalanganService $service)
     {
         $user = Auth::user();
         abort_unless($user->can('update', $danaTalangan), 403);
@@ -324,10 +326,10 @@ class DanaTalanganController extends Controller
         $branch = Branch::findOrFail($project->branch_id);
         abort_unless($this->organizationScope->allowsProjectRecord($user, 'bridge_fund', 'manage', (int) $branch->id, (int) $project->id), 403);
         abort_unless($this->workspaceAccess->canEditBranch($user, $branch), 403);
-        $kavChanged = $this->normalizeKav($data['kav'] ?? null) !== $this->normalizeKav($danaTalangan->kav);
-        if ($kavChanged && ! $optionService->isValidKavling($branch, $data['project_name'], $data['kav'] ?? null)) {
-            return back()->withInput()->withErrors(['kav' => 'Kav tidak terdaftar pada Proyek yang dipilih.']);
-        }
+        $this->applyManualKav($data, (int) $project->id);
+        // WP-2.35: ID transaksi tidak pernah berubah lewat edit.
+        $data['id_transaksi'] = $danaTalangan->id_transaksi;
+        $this->applyStatusKawin($data);
 
         $data['pinjam_nama'] = $request->boolean('pinjam_nama');
         $data['konfirmasi_keuangan'] = $request->boolean('konfirmasi_keuangan');
@@ -669,6 +671,109 @@ class DanaTalanganController extends Controller
         }
 
         return back()->with('success', 'Baris remote berhasil disetujui dan masuk ke OASIS.');
+    }
+
+    /**
+     * WP-2.35: nama marketing yang pernah dipakai pada proyek itu + sales aktif proyek.
+     *
+     * @return array<int, array<int, string>>
+     */
+    private function marketingSuggestionsByProject($projects): array
+    {
+        $map = [];
+        foreach ($projects as $project) {
+            $used = DanaTalangan::query()
+                ->where('project_id', $project->id)
+                ->whereNotNull('nama_marketing')
+                ->where('nama_marketing', '<>', '')
+                ->distinct()->pluck('nama_marketing');
+            $sales = $project->assignedUsers()
+                ->whereHas('role', fn ($query) => $query->where('slug', 'sales'))
+                ->where('users.is_active', true)
+                ->where('users.account_status', 'active')
+                ->pluck('users.name');
+            $names = $used->merge($sales)->map(fn ($name): string => trim((string) $name))->filter()->unique()->sort(fn ($a, $b): int => strnatcasecmp($a, $b))->values();
+            $map[$project->id] = $names->all();
+        }
+
+        return $map;
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private function branchCodes($branches): array
+    {
+        return $branches->mapWithKeys(fn ($branch): array => [$branch->id => strtoupper(trim((string) $branch->code)) ?: 'CAB'.$branch->id])->all();
+    }
+
+    /**
+     * @return array<string, int>
+     */
+    private function idTransaksiCounts(): array
+    {
+        $counts = [];
+        DanaTalangan::withTrashed()
+            ->whereNotNull('id_transaksi')
+            ->where('id_transaksi', 'like', 'DT-%')
+            ->get(['branch_id', 'id_transaksi'])
+            ->each(function (DanaTalangan $record) use (&$counts): void {
+                $parts = explode('-', (string) $record->id_transaksi);
+                if (count($parts) < 4) {
+                    return;
+                }
+                $key = $record->branch_id.'|'.$parts[count($parts) - 2];
+                $counts[$key] = max($counts[$key] ?? 0, (int) end($parts));
+            });
+
+        return $counts;
+    }
+
+    /**
+     * WP-2.33: kav yang diketik manual dibersihkan (trim, rapatkan spasi,
+     * huruf besar) dan ditautkan ke baris kavlings proyek bila kodenya cocok;
+     * tidak pernah membuat baris kavling baru.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function applyStatusKawin(array &$data): void
+    {
+        $status = trim((string) ($data['status_perkawinan'] ?? ''));
+        $keterangan = trim((string) ($data['keterangan_status_kawin'] ?? ''));
+        $canonical = ['Belum kawin', 'Kawin', 'Cerai hidup', 'Cerai mati'];
+
+        if (in_array($status, $canonical, true)) {
+            $merged = $keterangan !== '' ? "{$status} ({$keterangan})" : $status;
+        } elseif ($status !== '' && $keterangan !== '') {
+            $merged = "{$status} ({$keterangan})";
+        } else {
+            $merged = $status !== '' ? $status : $keterangan;
+        }
+
+        $data['status_perkawinan'] = $merged === '' ? null : $merged;
+        unset($data['keterangan_status_kawin']);
+    }
+
+    private function applyManualKav(array &$data, int $projectId): void
+    {
+        if (filled($data['consumer_application_id'] ?? null)) {
+            return;
+        }
+
+        $kav = trim((string) preg_replace('/\s+/u', ' ', trim((string) ($data['kav'] ?? ''))));
+        $data['kav'] = $kav === '' ? null : mb_strtoupper($kav);
+
+        if ($data['kav'] === null) {
+            $data['kavling_id'] = null;
+
+            return;
+        }
+
+        $needle = $this->normalizeKav($data['kav']);
+        $data['kavling_id'] = Kavling::query()
+            ->where('project_id', $projectId)
+            ->get(['id', 'kavling_code'])
+            ->first(fn (Kavling $kavling): bool => $this->normalizeKav($kavling->kavling_code) === $needle)?->id;
     }
 
     private function applyConsumerSelection(array &$data, User $user): void

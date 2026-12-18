@@ -432,6 +432,10 @@ export default function registerSalesAgendaWorkspace(Alpine) {
                     breakStart: schedule.break_start,
                     breakEnd: schedule.break_end,
                     targetMinutes: Number(schedule.target_minutes) || 0,
+                    breakExcludedFrom: schedule.break_excluded_from || null,
+                    excludeBreak: schedule.break_excluded === undefined || schedule.break_excluded === null
+                        ? undefined
+                        : Boolean(schedule.break_excluded),
                 };
             } catch {
                 return undefined;

@@ -35,7 +35,7 @@ class SalesAgendaReceiptService
      *     is_weekend: bool,
      *     is_free_day: bool,
      *     requires_target: bool,
-     *     schedule: array{is_weekend: bool, is_free_day: bool, start_time: ?string, end_time: ?string, break_start: ?string, break_end: ?string, target_minutes: int, requires_target: bool},
+     *     schedule: array{is_weekend: bool, is_free_day: bool, start_time: ?string, end_time: ?string, break_start: ?string, break_end: ?string, target_minutes: int, requires_target: bool, break_excluded_from: ?string, break_excluded: bool},
      * }
      */
     public function summarize(User $owner, CarbonImmutable $date): array
@@ -69,7 +69,7 @@ class SalesAgendaReceiptService
     }
 
     /**
-     * @return array{is_weekend: bool, is_free_day: bool, start_time: ?string, end_time: ?string, break_start: ?string, break_end: ?string, target_minutes: int, requires_target: bool}
+     * @return array{is_weekend: bool, is_free_day: bool, start_time: ?string, end_time: ?string, break_start: ?string, break_end: ?string, target_minutes: int, requires_target: bool, break_excluded_from: ?string, break_excluded: bool}
      */
     private function isLate(CarbonImmutable $date, ContentItem $agenda): bool
     {
@@ -93,7 +93,7 @@ class SalesAgendaReceiptService
     }
 
     /**
-     * @return array{is_weekend: bool, is_free_day: bool, start_time: ?string, end_time: ?string, break_start: ?string, break_end: ?string, target_minutes: int, requires_target: bool}
+     * @return array{is_weekend: bool, is_free_day: bool, start_time: ?string, end_time: ?string, break_start: ?string, break_end: ?string, target_minutes: int, requires_target: bool, break_excluded_from: ?string, break_excluded: bool}
      */
     public function schedule(CarbonImmutable $date, ?int $branchId = null): array
     {

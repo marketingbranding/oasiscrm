@@ -7600,6 +7600,26 @@ body.sales-personal-page #agenda-input.sales-receipt-bottom-bar .sales-receipt-a
 .team-change-request-form label { font-size: 12px; font-weight: 700; }
 .team-change-request-form textarea { padding: 8px 10px; border: 2px solid #111; font: inherit; resize: vertical; }
 .team-change-request-form button { justify-self: start; min-height: 40px; padding: 0 14px; border: 2px solid #111; background: #fcc20f; font-weight: 800; cursor: pointer; }
+.spv-detail-agendas li:has(.coordinator-agenda-menu) { grid-template-columns: 96px minmax(0, 1fr) auto auto; position: relative; }
+.coordinator-agenda-menu { position: relative; }
+.coordinator-agenda-menu-trigger { display: grid; place-items: center; width: 36px; height: 36px; border: 2px solid #111; background: #fff; font-size: 18px; font-weight: 900; cursor: pointer; list-style: none; }
+.coordinator-agenda-menu-trigger::-webkit-details-marker { display: none; }
+.coordinator-agenda-menu-panel { position: absolute; right: 0; top: calc(100% + 6px); z-index: 40; width: min(320px, 86vw); display: grid; gap: 14px; padding: 14px; border: 2px solid #111; background: #fff; box-shadow: 4px 4px 0 #111; }
+.coordinator-agenda-action-form { display: grid; gap: 6px; border-top: 2px solid #111; padding-top: 10px; }
+.coordinator-agenda-action-form:first-child { border-top: 0; padding-top: 0; }
+.coordinator-agenda-action-form h4 { margin: 0; font-size: 13px; font-weight: 900; text-transform: uppercase; }
+.coordinator-agenda-action-form label { font-size: 12px; font-weight: 700; }
+.coordinator-agenda-action-form textarea, .coordinator-agenda-action-form input, .coordinator-agenda-action-form select { padding: 8px 10px; border: 2px solid #111; font: inherit; width: 100%; }
+.coordinator-agenda-action-form button { justify-self: start; min-height: 40px; padding: 0 14px; border: 2px solid #111; background: #fcc20f; font-weight: 800; cursor: pointer; }
+.coordinator-agenda-action-form button:disabled { opacity: .45; cursor: not-allowed; }
+.coordinator-agenda-delete-button { background: #b42318; color: #fff; }
+.coordinator-agenda-cancel-warning { margin: 0; font-size: 12px; font-weight: 700; color: #8a1f16; }
+.cancelled-agenda-summary { margin-top: 8px; font-size: 12px; color: #59564c; }
+.cancelled-agenda-summary summary { cursor: pointer; font-weight: 800; }
+.cancelled-agenda-summary ul { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 2px; }
+@media (max-width: 768px) {
+    .coordinator-agenda-menu-panel { position: fixed; left: 0; right: 0; bottom: 0; top: auto; width: auto; max-height: 78vh; overflow-y: auto; border-width: 2px 0 0; box-shadow: 0 -4px 0 #111; }
+}
 .coordinator-bottom-nav { display: none; }
 .coordinator-band { display: grid; gap: 8px; padding: 12px 14px; border: 2px solid #d97706; border-left-width: 8px; background: #fff3b0; }
 .coordinator-band strong { font-size: 14px; font-weight: 900; }
@@ -7695,7 +7715,12 @@ body.coordinator-workspace-page { --oasis-font-data: Archivo, Arial, sans-serif;
 .bm-branch-facts small { font-size: 12px; color: #66645f; }
 .bm-map-link { position: relative; }
 .bm-map-link::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 2px; background: #111; }
-.bm-map-link.is-vertical::after { content: ''; position: absolute; right: 0; top: 22%; bottom: 22%; width: 2px; background: #111; }
+.bm-project-row { position: relative; }
+.bm-tangkai-vertical { position: absolute; left: -26px; top: -12px; bottom: -12px; width: 2px; background: #111; }
+.bm-project-row.is-first .bm-tangkai-vertical { top: 50%; }
+.bm-project-row.is-last .bm-tangkai-vertical { bottom: 50%; }
+.bm-map.is-single .bm-project-column { align-self: center; }
+.bm-project-card::before { content: ''; position: absolute; left: -26px; top: 50%; width: 26px; height: 2px; background: #111; }
 .bm-spv-column { display: flex; flex-direction: column; justify-content: center; gap: 12px; min-width: 0; }
 .bm-supervisor-box { border: 2px solid #111; background: #111; color: #fff; padding: 12px; }
 .bm-supervisor-eyebrow { display: block; font-size: 11px; font-weight: 800; color: #fcc20f; }
@@ -7703,7 +7728,7 @@ body.coordinator-workspace-page { --oasis-font-data: Archivo, Arial, sans-serif;
 .bm-supervisor-meta { display: block; margin-top: 2px; font-size: 12px; color: #d8d3c4; }
 .bm-supervisor-link { display: flex; align-items: center; justify-content: center; height: 32px; margin-top: 8px; border: 2px solid #111; background: #fff; color: #111; font-size: 12px; font-weight: 800; text-decoration: none; }
 .bm-project-column { display: grid; grid-auto-rows: auto; align-content: start; gap: 12px; min-width: 0; }
-.bm-project-card { display: grid; grid-template-columns: 160px minmax(0, 1fr) 104px 104px; gap: 12px; align-items: start; border: 2px solid #111; background: #fff; padding: 12px 14px; color: #111; text-decoration: none; }
+.bm-project-card { position: relative; display: grid; grid-template-columns: 160px minmax(0, 1fr) 104px 104px; gap: 12px; align-items: start; border: 2px solid #111; background: #fff; padding: 12px 14px; color: #111; text-decoration: none; }
 .bm-project-card.is-selected { background: #fff3b0; }
 .bm-project-card:hover, .bm-project-card:focus-visible { background: #fff7d6; }
 .bm-project-main { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
@@ -7778,7 +7803,8 @@ body.coordinator-workspace-page { --oasis-font-data: Archivo, Arial, sans-serif;
     .bm-project-chip { flex: 0 0 auto; border: 2px solid #141210; background: #fff; padding: 6px 10px; color: #141210; font-size: 12px; font-weight: 800; text-decoration: none; white-space: nowrap; }
     .bm-project-chip.is-active { background: #fcc20f; }
     .bm-map { display: block; padding: 10px; }
-    .bm-map-link { display: none; }
+    .bm-map-link, .bm-map-vertical-cell, .bm-tangkai-vertical { display: none; }
+    .bm-project-card::before { display: none; }
     .bm-branch { background: #141210; color: #fff; padding: 12px; }
     .bm-branch-eyebrow { color: #fcc20f; }
     .bm-branch-name { color: #fff; }
@@ -7823,3 +7849,12 @@ body.coordinator-workspace-page { --oasis-font-data: Archivo, Arial, sans-serif;
 .bm-perf-subtotal th small.is-missing { color: #f6c545; }
 .spv-perf-table tbody tr.is-indented td:first-child { padding-left: 26px; }
 .spv-perf-table tbody tr.is-indented td small { color: #6b6659; }
+
+.announcement-body { font-family: 'Times New Roman', Times, serif; font-size: 14px; line-height: 1.6; color: #141210; }
+.announcement-body p { margin: 0 0 10px; }
+.announcement-body p:last-child { margin-bottom: 0; }
+.announcement-body ul, .announcement-body ol { margin: 0 0 10px; padding-left: 22px; }
+.announcement-body ul { list-style: disc; }
+.announcement-body ol { list-style: decimal; }
+.announcement-body li { margin-bottom: 4px; }
+.announcement-body strong { font-weight: 700; }

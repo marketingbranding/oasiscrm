@@ -1,5 +1,5 @@
 @php
-    $query = fn (array $changes = []) => array_filter(array_merge(request()->only(['view', 'period', 'date_from', 'date_to', 'branch_id', 'coordinator_id', 'sales_id', 'detail_sales_id', 'detail_tab', 'lead_stage', 'lead_q', 'monitor_date', 'monitor_status']), $changes), fn ($value) => filled($value));
+    $query = fn (array $changes = []) => array_filter(array_merge(request()->only(['view', 'tab', 'project_id', 'period', 'date_from', 'date_to', 'branch_id', 'coordinator_id', 'sales_id', 'detail_sales_id', 'detail_tab', 'lead_stage', 'lead_q', 'monitor_date', 'monitor_status']), $changes), fn ($value) => filled($value));
     $monitorDate = $dayBoard['date'];
     $todayJakarta = \Carbon\CarbonImmutable::today(config('app.timezone'));
     $viewMode = $filters['view'] ?? 'harian';
@@ -15,6 +15,10 @@
     $selectedWaPhone = str_starts_with($selectedPhone, '0') ? '62'.substr($selectedPhone, 1) : $selectedPhone;
     $periodRangeLabel = \Carbon\CarbonImmutable::parse($period['from'])->locale('id')->translatedFormat('l d').' – '.\Carbon\CarbonImmutable::parse($period['to'])->locale('id')->translatedFormat('l d M Y');
     $detailLeadTotal = (int) array_sum($selectedSalesStageCounts ?? []);
+    $breakSchedule = app(\App\Services\SalesWorkCalendarService::class)->schedule($monitorDate, $selectedSalesUser->branch_id ?? null);
+    $breakNote = $breakSchedule['requires_target'] && $breakSchedule['break_excluded']
+        ? 'Jam istirahat '.str_replace(':', '.', substr((string) $breakSchedule['break_start'], 0, 5)).'–'.str_replace(':', '.', substr((string) $breakSchedule['break_end'], 0, 5)).' tidak dihitung.'
+        : null;
 @endphp
 
 @if($detailSalesId && $selectedSalesRow)
@@ -43,7 +47,7 @@
         @endif
 
         <div class="spv-detail-summary-box">
-            Kirim rencana {{ $submittedLastFive }} dari {{ $lastFiveWorkDays->count() }} hari kerja terakhir. Hari ini {{ $fmtHours($todayWeekMinutes) }} jam. {{ $detailPeriodLabel }} {{ $movementWeek['tatap_muka'] ?? 0 }} lead naik ke Tatap muka, {{ $movementWeek['utj'] ?? 0 }} UTJ.
+            Kirim rencana {{ $submittedLastFive }} dari {{ $lastFiveWorkDays->count() }} hari kerja terakhir. Hari ini {{ $fmtHours($todayWeekMinutes) }} jam.@if($breakNote) {{ $breakNote }}@endif {{ $detailPeriodLabel }} {{ $movementWeek['tatap_muka'] ?? 0 }} lead naik ke Tatap muka, {{ $movementWeek['utj'] ?? 0 }} UTJ.
         </div>
 
         <nav class="spv-detail-tabs" aria-label="Tab detail sales">
@@ -53,7 +57,7 @@
 
         @if(($detailTab ?? 'ringkasan') === 'lead')
             <form method="GET" class="spv-detail-lead-search" action="{{ route('sales-pocketbook.index') }}">
-                @foreach(['view' => $viewMode, 'period' => $filters['period'] ?? null, 'date_from' => $filters['date_from'] ?? null, 'date_to' => $filters['date_to'] ?? null, 'coordinator_id' => $filters['coordinator_id'] ?? null, 'sales_id' => $filters['sales_id'] ?? null, 'detail_sales_id' => $detailSalesId, 'detail_tab' => 'lead', 'lead_stage' => $leadStageFilter ?? 'semua', 'monitor_date' => $monitorDate->toDateString()] as $hiddenName => $hiddenValue)
+                @foreach(['view' => $viewMode, 'tab' => request('tab'), 'project_id' => request('project_id'), 'period' => $filters['period'] ?? null, 'date_from' => $filters['date_from'] ?? null, 'date_to' => $filters['date_to'] ?? null, 'coordinator_id' => $filters['coordinator_id'] ?? null, 'sales_id' => $filters['sales_id'] ?? null, 'detail_sales_id' => $detailSalesId, 'detail_tab' => 'lead', 'lead_stage' => $leadStageFilter ?? 'semua', 'monitor_date' => $monitorDate->toDateString()] as $hiddenName => $hiddenValue)
                     @if(filled($hiddenValue))<input type="hidden" name="{{ $hiddenName }}" value="{{ $hiddenValue }}">@endif
                 @endforeach
                 <label><span class="sr-only">Cari nama atau nomor HP lead</span><input type="search" name="lead_q" value="{{ $leadQ ?? '' }}" placeholder="Cari nama / HP" maxlength="100"></label>
@@ -143,6 +147,8 @@
             </section>
 
             @php($detailAgendas = collect($agendas instanceof \Illuminate\Pagination\LengthAwarePaginator ? $agendas->getCollection() : ($agendas ?? []))->filter(function ($item) use ($monitorDate) { $itemDate = data_get($item, 'scheduled_date'); return ! is_array($item) && $itemDate !== null && \Illuminate\Support\Carbon::parse($itemDate)->toDateString() === $monitorDate->toDateString(); })->values())
+            @php($detailCancelledAgendas = $detailAgendas->filter(fn ($item) => $item->status === 'cancelled')->values())
+            @php($detailAgendas = $detailAgendas->reject(fn ($item) => $item->status === 'cancelled')->values())
             <section class="spv-detail-box">
                 <h3>Kegiatan hari ini</h3>
                 @if($detailAgendas->isEmpty())
@@ -162,10 +168,12 @@
                                     @endforeach
                                 </span>
                                 <em class="spv-detail-agenda-status is-{{ $detailAgenda->status === 'done' ? 'done' : ($detailRunning ? 'running' : 'waiting') }}">{{ $detailStatus }}</em>
+                                @include('crm.sales-pocketbook.partials.coordinator-agenda-actions', ['agenda' => $detailAgenda])
                             </li>
                         @endforeach
                     </ol>
                 @endif
+                @include('crm.sales-pocketbook.partials.cancelled-agenda-summary', ['cancelledAgendas' => $detailCancelledAgendas])
             </section>
 
             @if(in_array((int) $detailSalesId, $fallbackSalesIds ?? [], true))
@@ -176,22 +184,6 @@
                         <button type="button" @click="$dispatch('team-remind', { ids: [{{ (int) $detailSalesId }}], reason: '{{ ($selectedSalesRow['status'] ?? '') === 'Belum kirim' ? 'plan' : 'result' }}' })">Ingatkan</button>
                         <button type="button" @click="$dispatch('team-activity', { salesId: {{ (int) $detailSalesId }} })">+ Kegiatan</button>
                     </div>
-                    @php($changeableAgendas = $detailAgendas->filter(fn ($agenda) => (int) $agenda->created_by !== (int) auth()->id()))
-                    @if($changeableAgendas->isNotEmpty())
-                        <h3>Minta ubah kegiatan</h3>
-                        <p class="spv-detail-box-desc">Atasan tidak mengubah kegiatan buatan Sales. Kirim catatan agar Sales memperbaikinya.</p>
-                        @foreach($changeableAgendas as $agenda)
-                            <details class="team-change-request">
-                                <summary>Minta ubah "{{ $agenda->title }}"</summary>
-                                <form method="POST" action="{{ route('coordinator-agendas.change-request', $agenda) }}" class="team-change-request-form">
-                                    @csrf
-                                    <label for="spv-change-note-{{ $agenda->id }}">Catatan untuk Sales (10–200 karakter)</label>
-                                    <textarea id="spv-change-note-{{ $agenda->id }}" name="catatan" minlength="10" maxlength="200" rows="2" required placeholder="Contoh: Jam selesai keliru, mohon sesuaikan."></textarea>
-                                    <button type="submit">Kirim permintaan</button>
-                                </form>
-                            </details>
-                        @endforeach
-                    @endif
                 </section>
             @endif
         @endif

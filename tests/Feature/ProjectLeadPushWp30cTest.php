@@ -175,6 +175,41 @@ class ProjectLeadPushWp30cTest extends TestCase
         ]);
     }
 
+    public function test_wp30c_dry_run_reports_fallback_details_and_ignores_empty_dropdown_values(): void
+    {
+        $this->lead([
+            'source' => '',
+            'source_name_snapshot' => '',
+            'platform' => '',
+            'campaign_name' => '',
+            'campaign_id' => null,
+            'current_status' => SalesLeadStatus::NoResponse,
+        ]);
+
+        $summary = $this->push(dryRun: true);
+
+        $this->assertSame(0, $summary['fallback']);
+        $this->assertSame([], $summary['fallback_details']);
+        $this->assertSame(['Baru', 'Dihubungi', 'Tatap Muka', 'Survey', 'UTJ', 'Mundur', 'Selesai', 'Gugur'], $summary['validation_options']['status_lead']);
+        $this->assertSame(['Marison Regency Kuwasen'], $summary['validation_options']['proyek']);
+    }
+
+    public function test_wp30c_dry_run_reports_top_fallback_values_per_column(): void
+    {
+        $this->lead([
+            'source' => 'Sumber Aneh',
+            'source_name_snapshot' => 'Sumber Aneh',
+            'platform' => 'Radio',
+            'campaign_name' => 'Aktivitas Aneh',
+        ]);
+
+        $summary = $this->push(dryRun: true);
+
+        $this->assertSame(1, $summary['fallback_details']['sumber']['Sumber Aneh']);
+        $this->assertSame(1, $summary['fallback_details']['kanal']['Radio']);
+        $this->assertSame(1, $summary['fallback_details']['aktivitas']['Aktivitas Aneh']);
+    }
+
     public function test_wp30c_unmatched_dropdown_values_fall_back_to_tidak_diketahui(): void
     {
         $this->lead(['source' => 'Sumber Aneh', 'source_name_snapshot' => 'Sumber Aneh', 'platform' => 'Radio']);

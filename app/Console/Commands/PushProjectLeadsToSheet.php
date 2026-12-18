@@ -52,6 +52,14 @@ class PushProjectLeadsToSheet extends Command
                 $summary['fallback'],
                 $summary['error'] ? ' galat: '.$summary['error'] : '',
             ));
+            if ($dryRun) {
+                foreach ($summary['fallback_details'] as $field => $values) {
+                    $this->line('fallback_'.$field.'='.array_sum($values).' '.json_encode($values, JSON_UNESCAPED_UNICODE));
+                }
+                foreach ($summary['validation_options'] as $field => $options) {
+                    $this->line('validasi_'.$field.'='.json_encode($options, JSON_UNESCAPED_UNICODE));
+                }
+            }
             if ($summary['status'] === 'gagal') {
                 $exit = self::FAILURE;
             }

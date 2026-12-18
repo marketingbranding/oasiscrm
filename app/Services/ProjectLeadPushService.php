@@ -42,7 +42,8 @@ class ProjectLeadPushService
     {
         $summary = [
             'status' => 'skipped', 'appended' => 0, 'updated' => 0, 'skipped' => 0,
-            'tombstoned' => 0, 'pindah_proyek' => 0, 'fallback' => 0, 'sales_pic_fallback' => 0, 'error' => null,
+            'tombstoned' => 0, 'pindah_proyek' => 0, 'fallback' => 0, 'sales_pic_fallback' => 0,
+            'fallback_details' => [], 'validation_options' => [], 'error' => null,
         ];
 
         $spreadsheet = $project->spreadsheet;
@@ -136,6 +137,11 @@ class ProjectLeadPushService
             'promoNames' => $this->promoNames($spreadsheetId),
             'salesPics' => $this->salesPics($spreadsheetId),
         ];
+        $summary['validation_options'] = array_filter([
+            'status_lead' => $context['dropdown']['status_lead'],
+            'proyek' => $context['dropdown']['proyek'],
+            'sales_pic' => $contract->validationOptions['sales_pic'] ?? [],
+        ], fn (array $options): bool => $options !== []);
 
         $markers = ProjectLeadPush::query()
             ->where('project_spreadsheet_id', $spreadsheet->id)
@@ -325,6 +331,13 @@ class ProjectLeadPushService
             ])->saveQuietly();
         }
 
+        if ($dryRun) {
+            foreach ($summary['fallback_details'] as $field => $values) {
+                arsort($values);
+                $summary['fallback_details'][$field] = array_slice($values, 0, 10, true);
+            }
+        }
+
         Log::info('project_lead_push', [
             'project_id' => $project->id,
             'appended' => $summary['appended'],
@@ -345,33 +358,39 @@ class ProjectLeadPushService
 
         $namaPromo = $this->promoName($lead, $context['promoNames']);
         $sumber = $this->matchOption($lead->effective_source, $context['dropdown']['sumber_lead']);
-        if ($sumber === null && $context['dropdown']['sumber_lead'] !== []) {
+        if ($sumber === null && trim((string) $lead->effective_source) !== '' && $context['dropdown']['sumber_lead'] !== []) {
             $sumber = self::FALLBACK;
-            $summary['fallback']++;
+            $this->recordFallback($summary, 'sumber', $lead->effective_source);
             Log::info('project_lead_push_fallback', ['lead_id' => $lead->id, 'field' => 'sumber_lead']);
         }
         $kanal = $this->matchOption($lead->platform, $context['dropdown']['kanal_masuk']);
-        if ($kanal === null && $context['dropdown']['kanal_masuk'] !== []) {
+        if ($kanal === null && trim((string) $lead->platform) !== '' && $context['dropdown']['kanal_masuk'] !== []) {
             $kanal = self::FALLBACK;
-            $summary['fallback']++;
+            $this->recordFallback($summary, 'kanal', $lead->platform);
             Log::info('project_lead_push_fallback', ['lead_id' => $lead->id, 'field' => 'kanal_masuk']);
         }
-        $aktivitas = $this->matchOption($lead->campaign_name ?: $lead->campaign_id, $context['dropdown']['aktivitas_lead']);
-        if ($aktivitas === null && $context['dropdown']['aktivitas_lead'] !== []) {
+        $aktivitasValue = $lead->campaign_name ?: $lead->campaign_id;
+        $aktivitas = $this->matchOption($aktivitasValue, $context['dropdown']['aktivitas_lead']);
+        if ($aktivitas === null && trim((string) $aktivitasValue) !== '' && $context['dropdown']['aktivitas_lead'] !== []) {
             $aktivitas = self::FALLBACK;
-            $summary['fallback']++;
+            $this->recordFallback($summary, 'aktivitas', $aktivitasValue);
             Log::info('project_lead_push_fallback', ['lead_id' => $lead->id, 'field' => 'aktivitas_lead']);
         }
 
         $projectName = $project->sheet_project_name ?: $project->project_name;
-        $proyek = $this->matchOption($projectName, $context['dropdown']['proyek']) ?? $projectName;
+        $proyek = $this->matchOption($projectName, $context['dropdown']['proyek']);
+        if ($proyek === null && $context['dropdown']['proyek'] !== []) {
+            $proyek = $projectName;
+            $this->recordFallback($summary, 'proyek', $projectName);
+        }
+        $proyek ??= $projectName;
 
         $salesPic = $this->salesPicValue($lead, $context['salesPics'], $summary);
 
         $statusLabel = $this->statusLabel($lead);
         $status = $this->matchOption($statusLabel, $context['dropdown']['status_lead']);
         if ($status === null && $context['dropdown']['status_lead'] !== []) {
-            $summary['fallback']++;
+            $this->recordFallback($summary, 'status', $statusLabel);
             Log::info('project_lead_push_fallback', ['lead_id' => $lead->id, 'field' => 'status_lead']);
             $status = $statusLabel;
         }
@@ -434,6 +453,7 @@ class ProjectLeadPushService
         $mapped = $salesPics[$this->normalize($name)] ?? null;
         if ($mapped === null) {
             $summary['sales_pic_fallback']++;
+            $this->recordFallback($summary, 'sales_pic', $name);
             Log::info('project_lead_push_sales_pic_name_only', ['lead_id' => $lead->id]);
 
             return $name;
@@ -676,6 +696,12 @@ class ProjectLeadPushService
     private function hash(mixed $value): string
     {
         return hash('sha256', json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
+    }
+
+    private function recordFallback(array &$summary, string $field, mixed $value): void
+    {
+        $summary['fallback']++;
+        $summary['fallback_details'][$field][(string) $value] = ($summary['fallback_details'][$field][(string) $value] ?? 0) + 1;
     }
 
     private function normalize(string $value): string

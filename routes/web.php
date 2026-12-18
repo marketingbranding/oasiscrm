@@ -75,6 +75,7 @@ use App\Models\Comment;
 use App\Models\ContentItem;
 use App\Models\DanaTalangan;
 use App\Models\LeadMaster;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -91,6 +92,10 @@ Route::middleware(['auth', 'active', 'verified'])->group(function () {
 
 Route::middleware(['auth', 'active', 'verified', 'password.changed', 'operational.maintenance', 'crm.read-only', 'sales.access'])->group(function () {
     Route::bind('comment', fn ($value) => Comment::withTrashed()->findOrFail($value));
+    Route::get('/kembali', function (Request $request) {
+        return redirect()->route($request->user()->landingRouteName())
+            ->with('warning', 'Halaman tadi tidak bisa dibuka langsung. Data yang sudah tersimpan aman.');
+    })->name('return-home');
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
     Route::get('/team-history', [TeamHistoryController::class, 'index'])->name('team-history.index');
 

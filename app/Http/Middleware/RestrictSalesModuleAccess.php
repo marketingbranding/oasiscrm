@@ -17,6 +17,7 @@ class RestrictSalesModuleAccess
         'presence.*',
         'notifications.*',
         'announcements.*',
+        'return-home',
         'comments.*',
         'feedback-reports.store',
         'feedback-reports.history',

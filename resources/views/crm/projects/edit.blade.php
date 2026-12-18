@@ -83,6 +83,9 @@
                     </div>
                     @if($projectSpreadsheet?->spreadsheet_id)
                         <p class="text-xs font-[Helvetica]">Status terakhir: {{ $projectSpreadsheet->last_status ?? 'belum diperiksa' }}@if($projectSpreadsheet->last_checked_at) &middot; {{ $projectSpreadsheet->last_checked_at->format('d/m/Y H.i') }} @endif</p>
+                        @if($projectSpreadsheet->last_status === 'gagal' && $projectSpreadsheet->last_error)
+                            <p class="text-xs font-[Helvetica] text-[#b00020]">Alasan: {{ $projectSpreadsheet->last_error }}</p>
+                        @endif
                     @endif
                     <button type="submit" class="bg-black text-white px-6 py-2 text-sm font-[Helvetica] font-bold border-2 border-black rounded-none hover:bg-gray-800">Simpan ID spreadsheet</button>
                 </form>

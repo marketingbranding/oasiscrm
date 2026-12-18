@@ -91,11 +91,15 @@ class ProjectSpreadsheetWp30aTest extends TestCase
             ['title' => 'PSJB', 'sheet_id' => 2, 'row_count' => 50, 'column_count' => 7],
             ['title' => 'trx_master', 'sheet_id' => 3, 'row_count' => 3, 'column_count' => 5],
             ['title' => 'project_registry', 'sheet_id' => 4, 'row_count' => 2, 'column_count' => 4],
+            ['title' => 'Data Sales', 'sheet_id' => 5, 'row_count' => 4, 'column_count' => 4],
+            ['title' => 'Lead', 'sheet_id' => 6, 'row_count' => 3, 'column_count' => 12],
         ], [
             'Akad' => ['ID Transaksi', 'Nama Konsumen', 'Status'],
             'PSJB' => ['No PSJB', 'Blok'],
             'trx_master' => ['id_transaksi'],
             'project_registry' => ['project_id'],
+            'Data Sales' => ['NIK Sales', 'Nama Sales', 'NIK Koordinator', 'Nama Koordinator'],
+            'Lead' => ['id_lead', 'nama_promo', 'tanggal_lead', 'sumber_lead', 'kanal_masuk', 'aktivitas_lead', 'nama_konsumen', 'no_hp', 'proyek', 'sales_pic', 'status_lead', 'keterangan'],
         ]);
         $project = $this->project($this->branch(), 'Proyek Periksa');
         $row = ProjectSpreadsheet::create(['lead_master_id' => $project->id, 'spreadsheet_id' => 'FILE1']);
@@ -110,13 +114,13 @@ class ProjectSpreadsheetWp30aTest extends TestCase
         $path = 'sheet-inspect/'.now()->format('Y-m-d')."/{$project->id}.json";
         Storage::disk('local')->assertExists($path);
         $payload = json_decode(Storage::disk('local')->get($path), true);
-        $this->assertSame(4, $payload['tab_count']);
-        $this->assertSame(['Data Sales'], $payload['required_missing']);
+        $this->assertSame(6, $payload['tab_count']);
+        $this->assertSame([], $payload['required_missing']);
         $this->assertSame(['ID Transaksi', 'Nama Konsumen', 'Status'], $payload['tabs'][0]['headers']);
         $this->assertSame(120, $payload['tabs'][0]['row_count']);
 
         $fake = app(GoogleSheetsApiService::class);
-        $this->assertCount(4, $fake->ranges);
+        $this->assertCount(6, $fake->ranges);
         foreach ($fake->ranges as $range) {
             $this->assertStringEndsWith('!1:1', $range);
             $this->assertStringNotContainsString('2:', $range);
@@ -134,8 +138,19 @@ class ProjectSpreadsheetWp30aTest extends TestCase
         $okRow = ProjectSpreadsheet::create(['lead_master_id' => $ok->id, 'spreadsheet_id' => 'FILEOK']);
 
         $this->bindFakeGoogle(
-            [['title' => 'Akad', 'sheet_id' => 1, 'row_count' => 1, 'column_count' => 1]],
-            ['Akad' => ['ID']],
+            [
+                ['title' => 'Akad', 'sheet_id' => 1, 'row_count' => 1, 'column_count' => 1],
+                ['title' => 'PSJB', 'sheet_id' => 2, 'row_count' => 1, 'column_count' => 1],
+                ['title' => 'trx_master', 'sheet_id' => 3, 'row_count' => 1, 'column_count' => 1],
+                ['title' => 'project_registry', 'sheet_id' => 4, 'row_count' => 1, 'column_count' => 1],
+                ['title' => 'Data Sales', 'sheet_id' => 5, 'row_count' => 1, 'column_count' => 1],
+                ['title' => 'Lead', 'sheet_id' => 6, 'row_count' => 1, 'column_count' => 12],
+            ],
+            [
+                'Akad' => ['ID'], 'PSJB' => ['ID'], 'trx_master' => ['ID'], 'project_registry' => ['ID'],
+                'Data Sales' => ['ID'],
+                'Lead' => ['id_lead', 'nama_promo', 'tanggal_lead', 'sumber_lead', 'kanal_masuk', 'aktivitas_lead', 'nama_konsumen', 'no_hp', 'proyek', 'sales_pic', 'status_lead', 'keterangan'],
+            ],
             'DENIED',
         );
 
@@ -174,8 +189,22 @@ class ProjectSpreadsheetWp30aTest extends TestCase
         Storage::fake('local');
         $this->useFakeCredentials('kavling-bot@proj.iam.gserviceaccount.com');
         $this->bindFakeGoogle(
-            [['title' => 'Data Sales', 'sheet_id' => 9, 'row_count' => 4, 'column_count' => 3]],
-            ['Data Sales' => ['Nama Sales', 'Cabang', 'Kategori']],
+            [
+                ['title' => 'Akad', 'sheet_id' => 1, 'row_count' => 1, 'column_count' => 1],
+                ['title' => 'PSJB', 'sheet_id' => 2, 'row_count' => 1, 'column_count' => 1],
+                ['title' => 'trx_master', 'sheet_id' => 3, 'row_count' => 1, 'column_count' => 1],
+                ['title' => 'project_registry', 'sheet_id' => 4, 'row_count' => 1, 'column_count' => 1],
+                ['title' => 'Data Sales', 'sheet_id' => 9, 'row_count' => 4, 'column_count' => 3],
+                ['title' => 'Lead', 'sheet_id' => 10, 'row_count' => 1, 'column_count' => 12],
+            ],
+            [
+                'Akad' => ['ID'],
+                'PSJB' => ['ID'],
+                'trx_master' => ['ID'],
+                'project_registry' => ['ID'],
+                'Data Sales' => ['Nama Sales', 'Cabang', 'Kategori'],
+                'Lead' => ['id_lead', 'nama_promo', 'tanggal_lead', 'sumber_lead', 'kanal_masuk', 'aktivitas_lead', 'nama_konsumen', 'no_hp', 'proyek', 'sales_pic', 'status_lead', 'keterangan'],
+            ],
         );
         $project = $this->project($this->branch(), 'Proyek Tombol');
         ProjectSpreadsheet::create(['lead_master_id' => $project->id, 'spreadsheet_id' => 'FILEBTN']);
@@ -209,19 +238,89 @@ class ProjectSpreadsheetWp30aTest extends TestCase
         $this->assertDatabaseHas('project_spreadsheets', ['lead_master_id' => $project->id, 'spreadsheet_id' => 'PROJECT-FILE-1']);
     }
 
-    private function bindFakeGoogle(array $metadata, array $headers, ?string $deniedSpreadsheetId = null): object
+    public function test_wp30a_missing_lead_tab_is_gagal_with_reason(): void
     {
-        $fake = new class($metadata, $headers, $deniedSpreadsheetId) extends GoogleSheetsApiService
+        Storage::fake('local');
+        $this->bindFakeGoogle(
+            [
+                ['title' => 'Akad', 'sheet_id' => 1, 'row_count' => 1, 'column_count' => 1],
+                ['title' => 'PSJB', 'sheet_id' => 2, 'row_count' => 1, 'column_count' => 1],
+                ['title' => 'trx_master', 'sheet_id' => 3, 'row_count' => 1, 'column_count' => 1],
+                ['title' => 'project_registry', 'sheet_id' => 4, 'row_count' => 1, 'column_count' => 1],
+                ['title' => 'Data Sales', 'sheet_id' => 9, 'row_count' => 4, 'column_count' => 3],
+            ],
+            ['Akad' => ['ID'], 'PSJB' => ['ID'], 'trx_master' => ['ID'], 'project_registry' => ['ID'], 'Data Sales' => ['Nama Sales', 'Cabang', 'Kategori']],
+        );
+        $project = $this->project($this->branch(), 'Tanpa Tab Lead');
+        $row = ProjectSpreadsheet::create(['lead_master_id' => $project->id, 'spreadsheet_id' => 'FILE-NOLEAD']);
+
+        $summary = app(ProjectSpreadsheetInspector::class)->inspectProject($project->fresh());
+
+        $this->assertSame('gagal', $summary['status']);
+        $this->assertStringContainsString('Tab wajib tidak ada: Lead', (string) $summary['error']);
+        $row->refresh();
+        $this->assertSame('gagal', $row->last_status);
+        $this->assertStringContainsString('Tab wajib tidak ada', (string) $row->last_error);
+    }
+
+    public function test_wp30a_missing_lead_column_is_gagal_with_reason(): void
+    {
+        Storage::fake('local');
+        $this->bindFakeGoogle(
+            [
+                ['title' => 'Akad', 'sheet_id' => 1, 'row_count' => 1, 'column_count' => 1],
+                ['title' => 'PSJB', 'sheet_id' => 2, 'row_count' => 1, 'column_count' => 1],
+                ['title' => 'trx_master', 'sheet_id' => 3, 'row_count' => 1, 'column_count' => 1],
+                ['title' => 'project_registry', 'sheet_id' => 4, 'row_count' => 1, 'column_count' => 1],
+                ['title' => 'Data Sales', 'sheet_id' => 9, 'row_count' => 4, 'column_count' => 3],
+                ['title' => 'Lead', 'sheet_id' => 10, 'row_count' => 1, 'column_count' => 11],
+            ],
+            [
+                'Akad' => ['ID'], 'PSJB' => ['ID'], 'trx_master' => ['ID'], 'project_registry' => ['ID'],
+                'Data Sales' => ['Nama Sales', 'Cabang', 'Kategori'],
+                'Lead' => ['id_lead', 'nama_promo', 'tanggal_lead', 'sumber_lead', 'kanal_masuk', 'aktivitas_lead', 'nama_konsumen', 'proyek', 'sales_pic', 'status_lead', 'keterangan'],
+            ],
+        );
+        $project = $this->project($this->branch(), 'Kolom Hilang');
+        $row = ProjectSpreadsheet::create(['lead_master_id' => $project->id, 'spreadsheet_id' => 'FILE-NOCOL']);
+
+        $summary = app(ProjectSpreadsheetInspector::class)->inspectProject($project->fresh());
+
+        $this->assertSame('gagal', $summary['status']);
+        $this->assertStringContainsString('Kolom wajib hilang pada tab Lead: no_hp', (string) $summary['error']);
+        $this->assertStringContainsString('Kolom wajib hilang', (string) $row->fresh()->last_error);
+    }
+
+    public function test_wp30a_not_found_is_gagal_with_reason(): void
+    {
+        Storage::fake('local');
+        $this->bindFakeGoogle([], [], null, 'MISSING-FILE');
+        $project = $this->project($this->branch(), 'File Hilang');
+        $row = ProjectSpreadsheet::create(['lead_master_id' => $project->id, 'spreadsheet_id' => 'MISSING-FILE']);
+
+        $summary = app(ProjectSpreadsheetInspector::class)->inspectProject($project->fresh());
+
+        $this->assertSame('gagal', $summary['status']);
+        $this->assertStringContainsString('File tidak ditemukan (404)', (string) $summary['error']);
+        $this->assertStringContainsString('File tidak ditemukan', (string) $row->fresh()->last_error);
+    }
+
+    private function bindFakeGoogle(array $metadata, array $headers, ?string $deniedSpreadsheetId = null, ?string $notFoundSpreadsheetId = null): object
+    {
+        $fake = new class($metadata, $headers, $deniedSpreadsheetId, $notFoundSpreadsheetId) extends GoogleSheetsApiService
         {
             /** @var list<string> */
             public array $ranges = [];
 
-            public function __construct(private readonly array $metadata, private readonly array $headers, private readonly ?string $deniedId = null) {}
+            public function __construct(private readonly array $metadata, private readonly array $headers, private readonly ?string $deniedId = null, private readonly ?string $notFoundId = null) {}
 
             public function sheetMetadata(string $spreadsheetId): array
             {
                 if ($this->deniedId !== null && $spreadsheetId === $this->deniedId) {
                     throw new \RuntimeException('403 The caller does not have permission');
+                }
+                if ($this->notFoundId !== null && $spreadsheetId === $this->notFoundId) {
+                    throw new \RuntimeException('404 Requested entity was not found');
                 }
 
                 return $this->metadata;

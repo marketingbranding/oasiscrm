@@ -121,7 +121,10 @@ class ProjectLeadPushWp30cTest extends TestCase
             ['+6208123456789', "'08123456789"],
             ['812345678', "'0812345678"],
             ['+6581234567', "'+6581234567"],
-            ['Tidak ada hp', "'Tidak ada hp"],
+            ["Tidak\u{00A0}ada hp", "'Tidakada hp"],
+            ["+65\u{00A0}81234567", "'+6581234567"],
+            ["08123\u{00A0}abc", "'08123abc"],
+            ["08123456789\u{00A0}/\u{00A0}08111111111", "'08123456789/08111111111"],
             ['08123456789', "'08123456789"],
             ['08123456789/08111111111', "'08123456789/08111111111"],
         ];
@@ -168,6 +171,21 @@ class ProjectLeadPushWp30cTest extends TestCase
         $this->assertNotSame('', $this->fake->tables['Lead'][1][16]);
         $deletedRanges = collect($this->fake->writtenRanges)->pluck('range')->filter(fn (string $range): bool => str_contains($range, 'Q2'))->all();
         $this->assertCount(1, $deletedRanges);
+    }
+
+    public function test_wp30c6_partial_project_metadata_fails_before_writing_rows(): void
+    {
+        $this->fake->tables['Lead'][0] = array_slice(self::LEAD_HEADERS, 0, 16);
+        $this->lead();
+
+        $summary = $this->push();
+
+        $this->assertSame('gagal', $summary['status']);
+        $this->assertStringContainsString('oasis_deleted_at', $summary['error']);
+        $this->assertStringContainsString('oasis_deleted_by', $summary['error']);
+        $this->assertSame([], $this->fake->batchUpdates);
+        $this->assertSame([], $this->fake->appends);
+        $this->assertDatabaseCount('project_lead_pushes', 0);
     }
 
     public function test_wp30c_new_lead_is_appended_with_dropdown_and_sales_pic_mapping(): void

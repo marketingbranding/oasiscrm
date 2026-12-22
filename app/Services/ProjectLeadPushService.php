@@ -99,14 +99,17 @@ class ProjectLeadPushService
         $remote = $this->readTable($spreadsheetId, self::SHEET);
         $headers = $remote['headers'];
 
-        if (! in_array('oasis_sync_id', $headers, true)) {
-            if (! $dryRun) {
-                $step = 'tulis header';
-                $headers = $this->callWithBackoff(fn () => $this->googleSheets->ensureTrailingMetadataColumns(
-                    $spreadsheetId, self::SHEET, $contract->sheetId, $headers,
-                    SalesLeadSpreadsheetContract::META_HEADERS,
-                ));
-            }
+        $metadataPresent = array_values(array_intersect(SalesLeadSpreadsheetContract::META_HEADERS, $headers));
+        if ($metadataPresent !== [] && count($metadataPresent) !== count(SalesLeadSpreadsheetContract::META_HEADERS)) {
+            $missingMetadata = array_values(array_diff(SalesLeadSpreadsheetContract::META_HEADERS, $headers));
+            throw new \DomainException('Kolom metadata tab Lead tidak lengkap. Kolom yang hilang: '.implode(', ', $missingMetadata).'.');
+        }
+        if ($metadataPresent === [] && ! $dryRun) {
+            $step = 'tulis header';
+            $headers = $this->callWithBackoff(fn () => $this->googleSheets->ensureTrailingMetadataColumns(
+                $spreadsheetId, self::SHEET, $contract->sheetId, $headers,
+                SalesLeadSpreadsheetContract::META_HEADERS,
+            ));
         }
         $metaIndex = [
             'oasis_sync_id' => array_search('oasis_sync_id', $headers, true),
@@ -504,7 +507,7 @@ class ProjectLeadPushService
 
     private function normalizeProjectLeadPhone(?string $phone): string
     {
-        $value = trim((string) preg_replace('/[\x{200B}-\x{200F}\x{202A}-\x{202E}\x{2066}-\x{2069}\x{FEFF}]/u', '', (string) $phone));
+        $value = trim((string) preg_replace('/[\x{00A0}\x{200B}-\x{200F}\x{202A}-\x{202E}\x{2066}-\x{2069}\x{FEFF}]/u', '', (string) $phone));
         if ($value === '' || preg_match('/[[:alpha:]]/u', $value) === 1) {
             return $value;
         }

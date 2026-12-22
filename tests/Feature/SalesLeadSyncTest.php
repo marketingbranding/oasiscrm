@@ -43,6 +43,32 @@ class SalesLeadSyncTest extends TestCase
         $this->assertSame(0, $result['summary']['unresolved']);
     }
 
+    public function test_wp30c6_lead_pull_does_not_recreate_soft_deleted_external_sync_lead(): void
+    {
+        [$branch, $project, $sales] = $this->context('sheet-soft-deleted', 'Soft Deleted Project', 'Soft Deleted Sales');
+        $syncId = (string) Str::uuid();
+        $existing = SalesLead::query()->create([
+            'branch_id' => $branch->id,
+            'project_id' => $project->id,
+            'sales_user_id' => $sales->id,
+            'lead_date' => '2026-08-03',
+            'customer_name' => 'Existing Lead',
+            'external_lead_id' => 'SOFT-DELETED-1',
+            'external_sync_id' => $syncId,
+        ]);
+        $existing->delete();
+
+        $google = Mockery::mock(GoogleSheetsApiService::class);
+        $this->expectSheets($google, 'sheet-soft-deleted', ['lead' => $this->leadSheet('SOFT-DELETED-1', $project->project_name, $sales->name, 'No Respon', $syncId)]);
+        $this->app->instance(GoogleSheetsApiService::class, $google);
+
+        $result = app(SalesLeadSyncService::class)->sync($branch);
+
+        $this->assertSame(0, SalesLead::query()->where('branch_id', $branch->id)->count());
+        $this->assertSame(1, SalesLead::withTrashed()->where('branch_id', $branch->id)->where('external_sync_id', $syncId)->count());
+        $this->assertSame('partial_success', $result['status']);
+    }
+
     public function test_lead_sync_status_is_scoped_to_lead_separately_from_lifecycle(): void
     {
         [$branch, $project, $sales] = $this->context('sheet-scoped', 'Scoped Project', 'Scoped Sales');

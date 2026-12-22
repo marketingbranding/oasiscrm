@@ -227,8 +227,13 @@ class SalesLeadLifecycleSyncService
             }
 
             $syncLead = filled($row['oasis_sync_id'] ?? null)
-                ? SalesLead::query()->where('branch_id', $branch->id)->where('external_sync_id', $row['oasis_sync_id'])->first()
+                ? SalesLead::withTrashed()->where('branch_id', $branch->id)->where('external_sync_id', $row['oasis_sync_id'])->first()
                 : null;
+            if ($syncLead?->trashed()) {
+                $this->issue($branch, $syncLead, 'lead', $identity, 'remote_row_for_deleted_lead', ['remote_row_number' => $row['_row_number'] ?? null], $operationUuid, $summary);
+
+                continue;
+            }
             $externalLead = SalesLead::query()->where('branch_id', $branch->id)->where('external_lead_id', $idLead)->first();
             if ($syncLead && $externalLead && ! $syncLead->is($externalLead)) {
                 $this->issue($branch, null, 'lead', $identity, 'lead_identity_conflict', ['id_lead' => $idLead], $operationUuid, $summary);

@@ -507,7 +507,9 @@ class ProjectLeadPushService
 
     private function normalizeProjectLeadPhone(?string $phone): string
     {
-        $value = trim((string) preg_replace('/[\x{00A0}\x{200B}-\x{200F}\x{202A}-\x{202E}\x{2066}-\x{2069}\x{FEFF}]/u', '', (string) $phone));
+        $value = (string) preg_replace('/[\x{200B}-\x{200F}\x{202A}-\x{202E}\x{2066}-\x{2069}\x{FEFF}]/u', '', (string) $phone);
+        $value = (string) preg_replace('/[\p{Pd}\x{2212}]/u', '-', $value);
+        $value = trim((string) preg_replace('/[\p{Zs}\x{0009}]/u', ' ', $value));
         if ($value === '' || preg_match('/[[:alpha:]]/u', $value) === 1) {
             return $value;
         }

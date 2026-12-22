@@ -57,6 +57,78 @@ class DanaTalanganGoogleSyncTest extends TestCase
         $this->assertSame('2026', $service->sheetName());
     }
 
+    public function test_br42_wp242_pull_skips_soft_deleted_uuid_match_before_update(): void
+    {
+        [$branch, $user] = $this->makeBranchAndUser();
+        $record = $this->makeRecord($branch, $user);
+        $record->update(['oasis_sync_id' => (string) Str::uuid(), 'last_synced_at' => now()]);
+        $record->deleteQuietly();
+
+        $google = Mockery::mock(GoogleSheetsApiService::class);
+        $google->shouldReceive('sheetIds')->once()->andReturn(['2026' => 123]);
+        $google->shouldReceive('quoteSheetName')->atLeast()->once()->with('2026')->andReturn("'2026'");
+        $google->shouldReceive('batchGetRaw')->once()->andReturn([
+            '2026' => [DanaTalanganGoogleService::VISIBLE_HEADERS, [1, '07/07/2026', 'Konsumen Test', '', 'Cabang Test', 'Proyek Test', 'TIDAK', '', '', '', '', '', '', '', false, 'SANGGUP', $record->oasis_sync_id, '', '']],
+        ]);
+
+        $result = (new DanaTalanganGoogleService($google))->sync($user->id, true);
+
+        $this->assertTrue($result['ok']);
+        $this->assertSame(0, $result['summary']['updated']);
+        $this->assertSame(0, $result['summary']['imported']);
+        $this->assertSame(0, $result['summary']['matched']);
+        $this->assertSame(1, $result['summary']['skipped_deleted']);
+        $this->assertSoftDeleted('dana_talangans', ['id' => $record->id]);
+    }
+
+    public function test_br42_wp242_pull_skips_soft_deleted_uuid_with_deleted_metadata_before_repair(): void
+    {
+        [$branch, $user] = $this->makeBranchAndUser();
+        $record = $this->makeRecord($branch, $user);
+        $record->update(['oasis_sync_id' => (string) Str::uuid(), 'last_synced_at' => now()]);
+        $record->deleteQuietly();
+
+        $google = Mockery::mock(GoogleSheetsApiService::class);
+        $google->shouldReceive('sheetIds')->once()->andReturn(['2026' => 123]);
+        $google->shouldReceive('quoteSheetName')->atLeast()->once()->with('2026')->andReturn("'2026'");
+        $google->shouldReceive('batchGetRaw')->once()->andReturn([
+            '2026' => [DanaTalanganGoogleService::VISIBLE_HEADERS, [1, '07/07/2026', 'Konsumen Test', '', 'Cabang Test', 'Proyek Test', 'TIDAK', '', '', '', '', '', '', '', false, 'SANGGUP', $record->oasis_sync_id, 'deleted', '']],
+        ]);
+
+        $result = (new DanaTalanganGoogleService($google))->sync($user->id, true);
+
+        $this->assertTrue($result['ok']);
+        $this->assertSame(0, $result['summary']['repaired_metadata']);
+        $this->assertSame(0, $result['summary']['updated']);
+        $this->assertSame(0, $result['summary']['imported']);
+        $this->assertSame(0, $result['summary']['matched']);
+        $this->assertSame(1, $result['summary']['skipped_deleted']);
+        $this->assertSoftDeleted('dana_talangans', ['id' => $record->id]);
+    }
+
+    public function test_br42_wp242_pull_skips_soft_deleted_fingerprint_match_without_import(): void
+    {
+        [$branch, $user] = $this->makeBranchAndUser();
+        $record = $this->makeRecord($branch, $user);
+        $record->deleteQuietly();
+
+        $google = Mockery::mock(GoogleSheetsApiService::class);
+        $google->shouldReceive('sheetIds')->once()->andReturn(['2026' => 123]);
+        $google->shouldReceive('quoteSheetName')->atLeast()->once()->with('2026')->andReturn("'2026'");
+        $google->shouldReceive('batchGetRaw')->once()->andReturn([
+            '2026' => [DanaTalanganGoogleService::VISIBLE_HEADERS, [1, '07/07/2026', 'Konsumen Test', '', 'Cabang Test', 'Proyek Test', 'TIDAK', '', '', '', '', '', '', '', false, 'SANGGUP', '', '', '']],
+        ]);
+
+        $result = (new DanaTalanganGoogleService($google))->sync($user->id, true);
+
+        $this->assertTrue($result['ok']);
+        $this->assertSame(0, $result['summary']['updated']);
+        $this->assertSame(0, $result['summary']['imported']);
+        $this->assertSame(0, $result['summary']['matched']);
+        $this->assertSame(1, $result['summary']['skipped_deleted']);
+        $this->assertSoftDeleted('dana_talangans', ['id' => $record->id]);
+    }
+
     public function test_dry_run_reports_unsynced_local_record_without_writing(): void
     {
         [$branch, $user] = $this->makeBranchAndUser();

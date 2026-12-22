@@ -3,7 +3,7 @@
 namespace App\Imports;
 
 use App\Imports\Concerns\ParsesImport;
-use App\Models\DanaTalangan;
+use App\Services\DanaTalanganService;
 use App\Services\ProjectIdentityResolver;
 use App\Support\DanaTalanganMoney;
 use Illuminate\Support\Facades\Auth;
@@ -202,7 +202,7 @@ class DanaTalanganImport
             ];
 
             try {
-                DanaTalangan::create($data);
+                app(DanaTalanganService::class)->create($data, $user);
                 $imported++;
             } catch (\Exception $e) {
                 $errors[] = "Baris {$rowNum}: Gagal menyimpan — {$e->getMessage()}";

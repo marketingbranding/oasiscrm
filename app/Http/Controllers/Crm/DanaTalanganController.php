@@ -219,8 +219,10 @@ class DanaTalanganController extends Controller
         $bridgeSetting = DanaTalanganBridgeSetting::where('spreadsheet_id', $spreadsheetId)->first();
         $canReview = $user->can('manageAll', DanaTalangan::class);
         $canSync = $canReview && config('oasis.spreadsheet_sync_enabled') && config('services.google_sheets.dana_talangan_bridge_enabled') && $bridgeSetting?->mode?->pullEnabled();
-        $canManage = $user->hasPermission('bridge_fund.manage');
-        $canExport = $user->hasPermission('bridge_fund.export');
+        $canManage = $user->can('create', DanaTalangan::class);
+        $canExport = $user->hasPermission('bridge_fund.export')
+            && $user->hasScopedPermission('bridge_fund', 'export')
+            && $allowedBranchIds !== [];
         $openReconciliationCount = $canReview ? DanaTalanganReconciliationItem::where('status', 'open')->count() : 0;
 
         $marketingSuggestionsByProject = $this->marketingSuggestionsByProject($formProjects);
@@ -475,7 +477,9 @@ class DanaTalanganController extends Controller
         } catch (Throwable $exception) {
             report($exception);
 
-            return back()->with('error', 'Data belum dihapus karena tombstone remote belum aman.');
+            return back()->with('error', $exception instanceof \DomainException
+                ? $exception->getMessage()
+                : 'Data belum bisa dihapus karena spreadsheet tidak dapat dihubungi. Coba lagi nanti.');
         }
 
         return redirect()->route('dana-talangan.index', array_filter(request()->only($this->bulkRedirectParams)))
@@ -614,17 +618,37 @@ class DanaTalanganController extends Controller
         abort_unless($request->user()->hasPermission('bridge_fund.manage'), 403);
         $deleted = 0;
         $failed = 0;
+        $conflicts = 0;
         foreach ($this->bulkRecords($request, 'delete') as $record) {
             try {
                 $service->delete($record, $request->user());
                 $deleted++;
             } catch (Throwable $exception) {
                 report($exception);
-                $failed++;
+                $exception->getCode() === 409 ? $conflicts++ : $failed++;
             }
         }
 
-        return back()->with($failed ? 'warning' : 'success', "{$deleted} data dihapus; {$failed} data menunggu tombstone remote.");
+        if ($failed === 0 && $conflicts === 0) {
+            return back()->with('success', "{$deleted} data berhasil dihapus.");
+        }
+
+        if ($deleted === 0 && $failed === 1 && $conflicts === 0) {
+            return back()->with('error', 'Data belum bisa dihapus karena spreadsheet tidak dapat dihubungi. Coba lagi nanti.');
+        }
+
+        if ($deleted === 0 && $failed === 0 && $conflicts === 1) {
+            return back()->with('error', 'Data belum bisa dihapus karena data spreadsheet berubah atau tidak valid. Periksa rekonsiliasi.');
+        }
+
+        if ($conflicts > 0 && $failed === 0) {
+            return back()->with('warning', "{$deleted} data dihapus. {$conflicts} data belum bisa dihapus karena data spreadsheet berubah atau tidak valid. Periksa rekonsiliasi.");
+        }
+
+        $failedText = $failed > 0 ? " {$failed} data belum bisa dihapus karena spreadsheet tidak dapat dihubungi. Coba lagi nanti." : '';
+        $conflictText = $conflicts > 0 ? " {$conflicts} data belum bisa dihapus karena data spreadsheet berubah atau tidak valid. Periksa rekonsiliasi." : '';
+
+        return back()->with('warning', "{$deleted} data dihapus.{$failedText}{$conflictText}");
     }
 
     public function bulkUpdate(Request $request, DanaTalanganService $service)
@@ -633,7 +657,12 @@ class DanaTalanganController extends Controller
         $status = $request->validate(['new_status' => 'required|in:belum_ditentukan,sanggup,tidak_sanggup,lunas'])['new_status'];
         $updated = 0;
         foreach ($this->bulkRecords($request, 'update') as $record) {
-            $record->update(['status' => $status, 'updated_by' => $request->user()->id]);
+            $record->update([
+                'status' => $status,
+                'updated_by' => $request->user()->id,
+                'status_auto_lunas' => false,
+                'status_before_auto_lunas' => null,
+            ]);
             $service->updated($record, $request->user());
             $updated++;
         }

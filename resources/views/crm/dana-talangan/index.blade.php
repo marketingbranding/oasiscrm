@@ -328,12 +328,17 @@
                         @endphp
                         <x-crm.status-badge :variant="$bridgeVariant">{{ $bridgeLabel }}</x-crm.status-badge>
                     </td>
-                    @if($canManage || auth()->user()->hasPermission('comments.view'))<td class="crm-actions">
+                    @can('update', $r)
+                        @php($canUpdateRecord = true)
+                    @else
+                        @php($canUpdateRecord = false)
+                    @endcan
+                    @if($canUpdateRecord || auth()->user()->hasPermission('comments.view'))<td class="crm-actions">
                         @if(auth()->user()->hasPermission('comments.view'))
                         <a href="{{ route('comments.thread', ['alias' => 'bridge-fund', 'id' => $r->id]) }}" class="font-[Helvetica] font-bold underline" style="font-size:11px;color:#0000ee;">Komentar ({{ $r->comments_count }})</a>
                         @endif
-                        @if($canManage)
-                        @if(config('oasis.spreadsheet_sync_enabled') && in_array($r->sync_status, ['pending_create', 'pending_update', 'sync_failed', 'failed']))
+                        @if($canUpdateRecord)
+                        @if(config('oasis.spreadsheet_sync_enabled') && in_array($r->sync_status, ['pending_create', 'pending_update', 'pending_delete', 'sync_failed', 'failed']))
                         <form method="POST" action="{{ route('dana-talangan.retry', $r) }}" class="inline">
                             @csrf
                             <button class="font-[Helvetica] font-bold underline" style="font-size:11px;color:#0000ee;">Kirim Ulang</button>

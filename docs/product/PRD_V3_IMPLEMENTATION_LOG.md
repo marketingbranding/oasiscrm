@@ -100,6 +100,7 @@ PRD sumber kebenaran: `docs/product/PRD_OASIS_CRM_V3.md` versi 3.3 (D30–D33)
 - Sumber komentar kini tersimpan di kolom `comments.source`; migrasi mengklasifikasikan komentar lama berbasis `user_id` (`human` bila terisi, `system` bila NULL) secara idempoten. Agregat tetap hanya menghitung `human` dan mengecualikan soft-delete.
 | WP-2.4 | 2 | Status peralihan cabang dan laporan paritas | Merged ke fase-2 pada `6479a081` | §9.3 |
 | WP-2.5 | 2 | Dana Talangan di OASIS dan cicilan | Paket A berjalan; desain disetujui | BR-42–BR-44 |
+| WP-2.42 | 2 | Penghapusan lokal Dana Talangan saat bridge mati atau OASIS menjadi sumber utama | Selesai implementasi; menunggu review dan CI. Bridge aktif tetap memakai pemeriksaan tombstone; sinkronisasi lama tidak menghidupkan kembali data soft-delete. | BR-42–BR-44; transisi sumber data per cabang |
 | WP-2.45 | 2 | Akses Dana Talangan dan Pengeluaran untuk BM, SPV, dan Admin Cabang | Selesai implementasi di branch `wp-2-45-branch-fund-expense-access`; menunggu push, PR, dan CI | §4.4, BR-40, BR-42–BR-44 |
 | WP-2.6 | 2 | Kembali ke NUP di Workspace Konsumen | Merged ke fase-2 pada `657f0ac` | BR-20–BR-22 |
 | WP-2.7 | 2 | Penutup Fase 2: changelog, dokumentasi, verifikasi penuh | Selesai pada `prd-v3/wp-2.7-penutup-fase-2`; sisa: uji lebar HP oleh pemilik | Semua fase 2 |
@@ -560,6 +561,15 @@ Paket A branch migration state (`e574127`) menetapkan state cabang dan blokir in
 - Default state `sheet`; resolver read-only fallback tidak menulis; operator transition only.
 
 Tab dan hitungan Mundur di Workspace masih membaca `consumer_applications.transaction_status` mentah. Laporan paritas dan dashboard wajib memakai pemetaan kanonis per baris: `REJECT SLIK`/`REJECT BANK` dan status reject terkait → `MUNDUR`, status Ganti Nama/Kembali ke NUP → `DITUTUP`, dan status aktif → `LANJUT`; nilai tak dikenal masuk `needs_review`. Perbaikan harus menjaga laporan gabungan lintas cabang dan tidak mengubah kolom legacy sebagai efek samping.
+
+## WP-2.42 — Penghapusan lokal Dana Talangan
+
+- `DanaTalanganBridgeModeService::isBridgeEnabled()` menjadi sumber pemeriksaan dua flag global: `oasis.spreadsheet_sync_enabled` dan `services.google_sheets.dana_talangan_bridge_enabled`; mode `off`/`push_only`/`bidirectional` tetap terpisah.
+- Penghapusan record yang sudah pernah dikirim diputuskan saat baris dikunci. Jika bridge mati atau `dana_talangan_primary_source` aktif untuk cabang record, record di-soft-delete lokal tanpa memanggil Google dan dicatat di `activity_log` bahwa baris spreadsheet lama tidak ditandai hapus. Bridge aktif mempertahankan alur tombstone dan pemeriksaan optimistic fingerprint.
+- Record `pending_delete` tetap dapat dicoba ulang oleh pengguna. Sinkronisasi legacy tidak menghitung, mengimpor, memperbarui, atau me-restore record soft-delete berdasarkan UUID maupun fingerprint.
+- Pesan hapus tunggal dan bulk tidak mengekspos istilah teknis `tombstone`/`remote`; kegagalan aktif bridge menyebut spreadsheet tidak dapat dihubungi.
+- Regresi: `DanaTalanganBridgeTest` (BR-42–BR-44: flag global, hapus lokal, sumber utama cabang, retry, dan active bridge), `DanaTalanganGoogleSyncTest` (UUID/fingerprint soft-delete), dan `DanaTalanganInteractionTest` (pesan tunggal/bulk dan scope existing).
+- Changelog: migrasi `2026_12_22_140000_add_wp242_dana_talangan_local_delete_changelog.php`.
 
 ## WP-2.45 — Akses Dana Talangan dan Pengeluaran
 

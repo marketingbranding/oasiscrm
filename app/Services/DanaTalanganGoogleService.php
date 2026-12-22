@@ -74,6 +74,7 @@ class DanaTalanganGoogleService
             'deleted' => 0,
             'inferred_projects' => 0,
             'repaired_metadata' => 0,
+            'skipped_deleted' => 0,
             'warnings' => [],
         ];
 
@@ -119,6 +120,15 @@ class DanaTalanganGoogleService
                     continue;
                 }
 
+                $deletedRecord = $syncId === ''
+                    ? null
+                    : DanaTalangan::withTrashed()->where('oasis_sync_id', $syncId)->first();
+                if ($deletedRecord?->trashed()) {
+                    $summary['skipped_deleted']++;
+
+                    continue;
+                }
+
                 $metadataStale = $deletedAt !== '';
                 if ($metadataStale) {
                     $syncId = '';
@@ -156,12 +166,18 @@ class DanaTalanganGoogleService
                     $summary['inferred_projects']++;
                 }
 
-                $record = $syncId === '' ? null : DanaTalangan::withTrashed()->where('oasis_sync_id', $syncId)->first();
+                $record = $syncId === '' ? null : $deletedRecord;
                 if (! $record) {
                     $record = $this->findFingerprintMatch($data, $matchedLocalIds);
-                    if ($record) {
-                        $summary['matched']++;
-                    }
+                }
+
+                if ($record?->trashed()) {
+                    $summary['skipped_deleted']++;
+
+                    continue;
+                }
+                if ($record) {
+                    $summary['matched']++;
                 }
 
                 if (! $record) {
@@ -181,9 +197,6 @@ class DanaTalanganGoogleService
                 }
 
                 if (! $dryRun) {
-                    if ($record->trashed()) {
-                        $record->restoreQuietly();
-                    }
                     $sourceHash = $this->dataHash($data);
                     $syncMetadata = [
                         'oasis_sync_id' => $syncId,
@@ -604,11 +617,11 @@ class DanaTalanganGoogleService
 
     private function findFingerprintMatch(array $data, array $matchedIds): ?DanaTalangan
     {
-        return DanaTalangan::whereDate('tanggal', $data['tanggal'])
+        return DanaTalangan::withTrashed()->whereDate('tanggal', $data['tanggal'])
             ->whereRaw('LOWER(nama_konsumen) = ?', [mb_strtolower($data['nama_konsumen'])])
             ->whereRaw('LOWER(COALESCE(kav, ?)) = ?', ['', mb_strtolower((string) $data['kav'])])
             ->get()
-            ->first(fn ($record) => ! isset($matchedIds[$record->id]));
+            ->first(fn (DanaTalangan $record): bool => ! isset($matchedIds[$record->id]));
     }
 
     private function findSyncRow(array $rows, string $syncId): ?int

@@ -2,10 +2,12 @@
 
 namespace App\Services;
 
+use App\Models\ActivityLog;
 use App\Models\Branch;
 use App\Models\DanaTalangan;
 use App\Models\LeadMaster;
 use App\Models\User;
+use App\Support\FeatureFlag;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Throwable;
@@ -100,6 +102,11 @@ class DanaTalanganService
 
     public function retry(DanaTalangan $record, User $actor): array
     {
+        if ($record->sync_status === 'pending_delete') {
+            $this->delete($record, $actor);
+
+            return ['ok' => true, 'status' => 'deleted'];
+        }
         if (! $this->modes->isPushEnabled()) {
             return ['ok' => false, 'status' => 'disabled'];
         }
@@ -109,10 +116,25 @@ class DanaTalanganService
 
     public function delete(DanaTalangan $record, User $actor): void
     {
-        $snapshot = DB::transaction(function () use ($record): array {
+        $snapshot = DB::transaction(function () use ($record, $actor): array {
             $locked = DanaTalangan::query()->lockForUpdate()->findOrFail($record->id);
             $delivered = $locked->remote_target_spreadsheet_id !== null || $locked->delivery_attempted_at !== null || $locked->last_synced_at !== null;
-            if (! $delivered) {
+            $deleteLocally = ! $this->modes->isBridgeEnabled()
+                || FeatureFlag::enabledForBranch('dana_talangan_primary_source', (int) $locked->branch_id);
+            if (! $delivered || $deleteLocally) {
+                if ($delivered && $deleteLocally) {
+                    ActivityLog::query()->create([
+                        'causer_id' => $actor->id,
+                        'subject_type' => DanaTalangan::class,
+                        'subject_id' => $locked->id,
+                        'event' => 'deleted_local_without_spreadsheet',
+                        'description' => 'Dana Talangan dihapus lokal; baris spreadsheet lama tidak ditandai hapus.',
+                        'properties' => [
+                            'branch_id' => $locked->branch_id,
+                            'reason' => $this->modes->isBridgeEnabled() ? 'primary_source' : 'bridge_disabled',
+                        ],
+                    ]);
+                }
                 $locked->delete();
 
                 return ['deleted' => true];
@@ -127,16 +149,19 @@ class DanaTalanganService
 
         try {
             app(DanaTalanganBridgeService::class)->tombstone($record->fresh(), $actor);
+        } catch (\DomainException $exception) {
+            DanaTalangan::query()->whereKey($record->id)->update(['sync_status' => 'pending_delete', 'last_sync_error' => 'Penghapusan spreadsheet ditolak.']);
+            throw new \DomainException('Data belum bisa dihapus karena data spreadsheet berubah atau tidak valid. Periksa rekonsiliasi.', 409, $exception);
         } catch (Throwable $exception) {
-            DanaTalangan::query()->whereKey($record->id)->update(['sync_status' => 'pending_delete', 'last_sync_error' => 'Penghapusan remote gagal.']);
-            throw new \DomainException('Data remote belum aman dihapus.', previous: $exception);
+            DanaTalangan::query()->whereKey($record->id)->update(['sync_status' => 'pending_delete', 'last_sync_error' => 'Penghapusan spreadsheet gagal.']);
+            throw new \DomainException('Data belum bisa dihapus karena spreadsheet tidak dapat dihubungi. Coba lagi nanti.', previous: $exception);
         }
 
         DB::transaction(function () use ($record, $snapshot): void {
             $locked = DanaTalangan::query()->lockForUpdate()->findOrFail($record->id);
             if (! hash_equals($snapshot['payload_hash'], $this->localPayloadHash($locked))) {
-                $locked->update(['sync_status' => 'pending_delete', 'last_sync_error' => 'Data berubah saat penghapusan remote.']);
-                throw new \DomainException('Data berubah saat penghapusan remote.');
+                $locked->update(['sync_status' => 'pending_delete', 'last_sync_error' => 'Data berubah saat penghapusan spreadsheet.']);
+                throw new \DomainException('Data berubah saat penghapusan spreadsheet.', 409);
             }
             $locked->delete();
         });

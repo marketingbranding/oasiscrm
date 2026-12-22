@@ -53,8 +53,10 @@ class ExpenseController extends Controller
             ->orderBy('project_name')
             ->get(['id', 'branch_id', 'project_name']);
         $categories = ExpenseCategory::orderBy('sort_order')->orderBy('name')->get(['id', 'name', 'is_active']);
+        $creatorFilters = $filters;
+        $creatorFilters['created_by'] = null;
         $creators = User::query()
-            ->whereIn('id', $this->expenseFilters->query($filters, false)->select('created_by')->distinct())
+            ->whereIn('id', $this->expenseFilters->query($creatorFilters, false)->select('created_by')->distinct())
             ->orderBy('name')
             ->get(['id', 'name', 'is_active']);
         $emptyScopeMessage = $this->organizationScope->requiresProjectScope($request->user(), 'expenses')

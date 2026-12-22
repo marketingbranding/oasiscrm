@@ -24,11 +24,13 @@ class Wp245PermissionMigrationTest extends TestCase
             'expenses.configure',
         ];
         $legacy = Permission::whereIn('slug', $revokedSlugs)->get();
+        ActivityLog::where('event', 'wp245_permissions_revoked')->delete();
+        DB::table('changelogs')->where('title', 'Akses Dana Talangan dan Pengeluaran untuk BM, SPV, dan Admin Cabang')->delete();
 
         foreach ($roles as $role) {
             $role->permissions()->syncWithoutDetaching($legacy);
         }
-
+        $this->assertContains('bridge_fund.manage_all', $roles['branch_manager']->fresh()->permissions->pluck('slug')->all());
         $migration->up();
         $migration->up();
 
@@ -36,28 +38,35 @@ class Wp245PermissionMigrationTest extends TestCase
             $freshRole = $role->fresh();
             $permissions = $freshRole->permissions->pluck('slug')->all();
 
-            foreach ($revokedSlugs as $slug) {
-                $this->assertNotContains($slug, $permissions, $roleSlug);
-            }
+            if ($roleSlug !== 'admin') {
+                foreach ($revokedSlugs as $slug) {
+                    $this->assertNotContains($slug, $permissions, $roleSlug);
+                }
 
-            $this->assertSame(1, ActivityLog::where('event', 'wp245_permissions_revoked')
-                ->where('subject_type', Role::class)
-                ->where('subject_id', $role->id)
-                ->count(), $roleSlug);
-            $this->assertSame($revokedSlugs, ActivityLog::where('event', 'wp245_permissions_revoked')
-                ->where('subject_id', $role->id)
-                ->firstOrFail()
-                ->properties['revoked_slugs'], $roleSlug);
+                $this->assertSame(1, ActivityLog::where('event', 'wp245_permissions_revoked')
+                    ->where('subject_type', Role::class)
+                    ->where('subject_id', $role->id)
+                    ->count(), $roleSlug);
+                $this->assertSame($revokedSlugs, ActivityLog::where('event', 'wp245_permissions_revoked')
+                    ->where('subject_id', $role->id)
+                    ->firstOrFail()
+                    ->properties['revoked_slugs'], $roleSlug);
+            } else {
+                $this->assertSame(0, ActivityLog::where('event', 'wp245_permissions_revoked')
+                    ->where('subject_id', $role->id)
+                    ->count(), $roleSlug);
+            }
         }
 
         $this->assertSame(1, DB::table('changelogs')
             ->whereNull('version')
             ->where('title', 'Akses Dana Talangan dan Pengeluaran untuk BM, SPV, dan Admin Cabang')
             ->count());
+        $this->assertTrue($roles['admin']->fresh()->permissions->contains('slug', 'expenses.create'));
 
         $migration->down();
 
-        $preWpMappings = [
+        $expectedPreWpMappings = [
             'branch_manager' => [
                 'bridge_fund.view', 'bridge_fund.manage', 'bridge_fund.export',
                 'bridge_fund.view_branch', 'bridge_fund.manage_branch', 'bridge_fund.export_branch', 'bridge_fund.sync_branch',
@@ -73,7 +82,7 @@ class Wp245PermissionMigrationTest extends TestCase
             ],
         ];
 
-        foreach ($preWpMappings as $roleSlug => $expected) {
+        foreach ($expectedPreWpMappings as $roleSlug => $expected) {
             $actual = $roles[$roleSlug]->fresh()->permissions
                 ->pluck('slug')
                 ->filter(fn (string $slug): bool => str_starts_with($slug, 'bridge_fund.') || str_starts_with($slug, 'expenses.'))
@@ -89,5 +98,6 @@ class Wp245PermissionMigrationTest extends TestCase
             ->whereNull('version')
             ->where('title', 'Akses Dana Talangan dan Pengeluaran untuk BM, SPV, dan Admin Cabang')
             ->count());
+        $this->assertSame(2, ActivityLog::where('event', 'wp245_permissions_revoked')->count());
     }
 }

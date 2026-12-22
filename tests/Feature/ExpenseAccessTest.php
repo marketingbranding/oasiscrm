@@ -80,6 +80,52 @@ class ExpenseAccessTest extends TestCase
         $this->assertSame('active', $expense->fresh()->status);
     }
 
+    public function test_wp245_creator_filter_keeps_all_visible_creators_when_one_creator_is_selected(): void
+    {
+        $branch = $this->expenseBranch('Cabang Pembuat');
+        $project = $this->expenseProject($branch, 'Proyek Pembuat');
+        $category = $this->expenseCategory();
+        $firstCreator = $this->expenseUser('admin', $branch, 'Pembuat Pertama');
+        $secondCreator = $this->expenseUser('admin', $branch, 'Pembuat Kedua');
+        $first = $this->expense(compact('branch', 'project', 'category') + ['creator' => $firstCreator]);
+        $this->expense(compact('branch', 'project', 'category') + ['creator' => $secondCreator]);
+        $response = $this->actingAs($firstCreator)->get(route('expenses.index', [
+            'period_month' => '2026-07',
+            'created_by' => $firstCreator->id,
+        ]));
+
+        $response->assertOk()->assertViewHas('creators', function ($creators) use ($firstCreator, $secondCreator): bool {
+            return $creators->pluck('id')->contains($firstCreator->id)
+                && $creators->pluck('id')->contains($secondCreator->id);
+        });
+        $this->assertSame($firstCreator->id, $first->created_by);
+    }
+
+    public function test_wp245_cancelled_expense_does_not_render_edit_link(): void
+    {
+        $branch = $this->expenseBranch('Cabang Batal');
+        $project = $this->expenseProject($branch, 'Proyek Batal');
+        $category = $this->expenseCategory();
+        $admin = $this->expenseUser('admin', $branch);
+        $expense = $this->expense(compact('branch', 'project', 'category') + ['creator' => $admin]);
+        $expense->update(['status' => 'cancelled', 'cancellation_reason' => 'Pengujian tampilan']);
+
+        $html = $this->actingAs($admin)->get(route('expenses.index', [
+            'period_month' => '2026-07',
+            'status' => 'all',
+        ]))
+            ->assertOk()
+            ->assertSee($expense->description)
+            ->getContent();
+
+        $this->assertStringNotContainsString(route('expenses.edit', $expense), $html);
+        $this->actingAs($admin)->get(route('expenses.edit', $expense))->assertStatus(422);
+        $this->actingAs($admin)->put(route('expenses.update', $expense), $this->validExpensePayload(
+            $branch, $project, $category, ['expected_updated_at' => app(OptimisticLockService::class)->token($expense->fresh())],
+        ))->assertStatus(422);
+        $this->assertSame('cancelled', $expense->fresh()->status);
+    }
+
     public function test_wp245_creators_are_limited_to_visible_expense_scope(): void
     {
         $branch = $this->expenseBranch('Cabang Terlihat');

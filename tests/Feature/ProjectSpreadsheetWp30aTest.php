@@ -79,6 +79,10 @@ class ProjectSpreadsheetWp30aTest extends TestCase
             ->get(route('projects.edit', $project))
             ->assertOk()
             ->assertSee('ID spreadsheet proyek')
+            ->assertSee('sebagai Editor agar bisa diperiksa dan diisi')
+            ->assertDontSee('sebagai Viewer agar bisa diperiksa')
+            ->assertSee('Simpan data proyek')
+            ->assertSee('Simpan file dan pengiriman lead')
             ->assertSee('name="spreadsheet_input"', false);
     }
 

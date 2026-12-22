@@ -111,7 +111,8 @@ class SalesLeadSpreadsheetContract
         return $this->resolveForSpreadsheetId($spreadsheetId, $sheetName, $allowRemoteMutation, true);
     }
 
-    public function resolveForSpreadsheetId(string $spreadsheetId, string $sheetName, bool $allowRemoteMutation = true, bool $strictValidation = true): ResolvedSalesLeadSpreadsheetContract
+    /** @param  list<string>|null  $knownTitles  Daftar tab yang sudah dibaca pemanggil untuk run yang sama; null berarti kontrak membacanya sendiri. */
+    public function resolveForSpreadsheetId(string $spreadsheetId, string $sheetName, bool $allowRemoteMutation = true, bool $strictValidation = true, ?array $knownTitles = null): ResolvedSalesLeadSpreadsheetContract
     {
         $definition = $this->definitions()[$sheetName] ?? throw SalesLeadSpreadsheetContractException::unknownSheet($sheetName);
 
@@ -120,7 +121,7 @@ class SalesLeadSpreadsheetContract
         }
 
         try {
-            $titles = $this->googleSheets->sheetTitles($spreadsheetId);
+            $titles = $knownTitles ?? $this->googleSheets->sheetTitles($spreadsheetId);
             // Tab file proyek bernama "Lead" sedangkan kontrak memakai "lead";
             // judul tab dicocokkan tanpa peka kapital huruf.
             $actualTitle = collect($titles)->first(
@@ -190,8 +191,8 @@ class SalesLeadSpreadsheetContract
             );
         } catch (SalesLeadSpreadsheetContractException $exception) {
             throw $exception;
-        } catch (Throwable) {
-            throw SalesLeadSpreadsheetContractException::inspectionFailed();
+        } catch (Throwable $exception) {
+            throw SalesLeadSpreadsheetContractException::inspectionFailed($exception);
         }
     }
 

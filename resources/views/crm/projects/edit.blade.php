@@ -48,7 +48,7 @@
 
                 <div class="flex items-center gap-3 pt-2">
                     <button type="submit" class="bg-black text-white px-6 py-2 text-sm font-[Helvetica] font-bold border-2 border-black rounded-none hover:bg-gray-800">
-                        Simpan
+                        Simpan data proyek
                     </button>
                     <a href="{{ route('projects.index') }}" class="bg-white text-black px-6 py-2 text-sm font-[Helvetica] font-bold border-2 border-black rounded-none hover:bg-gray-100">
                         Batal
@@ -59,7 +59,7 @@
             <div class="border-t-2 border-black mt-6 pt-4">
                 <h3 class="font-[Helvetica] font-bold text-xs uppercase mb-1">File spreadsheet proyek</h3>
                 <p class="text-xs font-[Helvetica] mb-3">Satu file per proyek, terpisah dari file sinkron lama per cabang. Tempel URL penuh atau ID file; yang disimpan hanya ID-nya. Kosongkan untuk melepas file.</p>
-                <p class="text-xs font-[Helvetica] mb-3">Bagikan file ke <strong>{{ $serviceAccountEmail ?? 'email service account (tidak terbaca dari kredensial server)' }}</strong> sebagai Viewer agar bisa diperiksa.</p>
+                <p class="text-xs font-[Helvetica] mb-3">Bagikan file ke <strong>{{ $serviceAccountEmail ?? 'email service account (tidak terbaca dari kredensial server)' }}</strong> sebagai Editor agar bisa diperiksa dan diisi.</p>
                 @if(session('sheet_inspect'))
                     @php($inspect = session('sheet_inspect'))
                     <div class="border border-black bg-[#fff3b0] px-3 py-2 text-xs font-[Helvetica] mb-3">
@@ -105,7 +105,7 @@
                             @endif
                         </p>
                     @endif
-                    <button type="submit" class="bg-black text-white px-6 py-2 text-sm font-[Helvetica] font-bold border-2 border-black rounded-none hover:bg-gray-800">Simpan ID spreadsheet</button>
+                    <button type="submit" class="bg-black text-white px-6 py-2 text-sm font-[Helvetica] font-bold border-2 border-black rounded-none hover:bg-gray-800">Simpan file dan pengiriman lead</button>
                 </form>
                 @if($projectSpreadsheet?->spreadsheet_id)
                     <form method="POST" action="{{ route('projects.spreadsheet.inspect', ['project' => $project->id]) }}" class="mt-3">

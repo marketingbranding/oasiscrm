@@ -6,7 +6,9 @@ use App\Models\LeadMaster;
 use App\Models\ProjectLeadPush;
 use App\Models\SalesLead;
 use App\ValueObjects\ResolvedSalesLeadSpreadsheetContract;
+use Google\Service\Exception as GoogleServiceException;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Sleep;
 use Illuminate\Support\Str;
 use Throwable;
 
@@ -67,29 +69,39 @@ class ProjectLeadPushService
             return $summary;
         }
 
+        $step = 'baca daftar tab';
         try {
-            $contract = $this->contracts->resolveForSpreadsheetId(
-                (string) $spreadsheet->spreadsheet_id, 'lead', false, false,
-            );
+            // Daftar tab dibaca satu kali per run lalu dipakai bersama kontrak,
+            // tab Promo, dan tab Data Sales agar kuota Google lebih hemat.
+            $titles = $this->callWithBackoff(fn () => $this->googleSheets->sheetTitles((string) $spreadsheet->spreadsheet_id));
+            $step = 'baca kontrak';
+            // Resolusi kontrak di sini hanya membaca (allowRemoteMutation=false),
+            // jadi aman diulang dengan backoff yang sama saat Google membatasi.
+            $contract = $this->callWithBackoff(fn () => $this->contracts->resolveForSpreadsheetId(
+                (string) $spreadsheet->spreadsheet_id, 'lead', false, false, $titles,
+            ));
         } catch (Throwable $exception) {
-            return $this->fail($spreadsheet, $summary, $this->reason($exception));
+            return $this->fail($spreadsheet, $summary, $this->reason($exception), $step, $exception);
         }
 
         try {
-            return $this->pushWithContract($project, $spreadsheet, $contract, $summary, $backfill, $dryRun);
+            return $this->pushWithContract($project, $spreadsheet, $contract, $summary, $backfill, $dryRun, $titles, $step);
         } catch (Throwable $exception) {
-            return $this->fail($spreadsheet, $summary, $this->reason($exception));
+            return $this->fail($spreadsheet, $summary, $this->reason($exception), $step, $exception);
         }
     }
 
-    private function pushWithContract(LeadMaster $project, $spreadsheet, ResolvedSalesLeadSpreadsheetContract $contract, array $summary, bool $backfill, bool $dryRun): array
+    /** @param list<string> $titles */
+    private function pushWithContract(LeadMaster $project, $spreadsheet, ResolvedSalesLeadSpreadsheetContract $contract, array &$summary, bool $backfill, bool $dryRun, array $titles, string &$step): array
     {
         $spreadsheetId = (string) $spreadsheet->spreadsheet_id;
+        $step = 'baca tab '.self::SHEET;
         $remote = $this->readTable($spreadsheetId, self::SHEET);
         $headers = $remote['headers'];
 
         if (! in_array('oasis_sync_id', $headers, true)) {
             if (! $dryRun) {
+                $step = 'tulis header';
                 $headers = $this->callWithBackoff(fn () => $this->googleSheets->ensureTrailingMetadataColumns(
                     $spreadsheetId, self::SHEET, $contract->sheetId, $headers,
                     SalesLeadSpreadsheetContract::META_HEADERS,
@@ -125,6 +137,11 @@ class ProjectLeadPushService
             }
         }
 
+        $step = 'baca tab Promo';
+        $promoNames = $this->promoNames($spreadsheetId, $titles);
+        $step = 'baca tab Data Sales';
+        $salesPics = $this->salesPics($spreadsheetId, $titles);
+
         $context = [
             'contract' => $contract,
             'dropdown' => [
@@ -135,8 +152,8 @@ class ProjectLeadPushService
                 'status_lead' => $contract->validationOptions['status_lead'] ?? [],
                 'sales_pic' => $contract->validationOptions['sales_pic'] ?? [],
             ],
-            'promoNames' => $this->promoNames($spreadsheetId),
-            'salesPics' => $this->salesPics($spreadsheetId),
+            'promoNames' => $promoNames,
+            'salesPics' => $salesPics,
         ];
         $context['statusMap'] = config('oasis_sheets.lead_push.status_map', []);
         $context['salesOptions'] = $context['dropdown']['sales_pic'] !== []
@@ -165,13 +182,19 @@ class ProjectLeadPushService
             ->values();
 
         if ($movedMarkers !== [] && ! $dryRun) {
+            $oldTitlesBySpreadsheet = [];
             foreach ($movedMarkers as $movedMarker) {
                 $oldSpreadsheet = $movedMarker->projectSpreadsheet;
                 if ($oldSpreadsheet === null || blank($oldSpreadsheet->spreadsheet_id)) {
                     continue;
                 }
-                $oldContract = $this->contracts->resolveForSpreadsheetId((string) $oldSpreadsheet->spreadsheet_id, 'lead', false, false);
-                $oldRemote = $this->readTable((string) $oldSpreadsheet->spreadsheet_id, self::SHEET);
+                $oldSpreadsheetId = (string) $oldSpreadsheet->spreadsheet_id;
+                $step = 'baca daftar tab proyek lama';
+                $oldTitlesBySpreadsheet[$oldSpreadsheetId] ??= $this->callWithBackoff(fn () => $this->googleSheets->sheetTitles($oldSpreadsheetId));
+                $step = 'baca kontrak proyek lama';
+                $oldContract = $this->callWithBackoff(fn () => $this->contracts->resolveForSpreadsheetId($oldSpreadsheetId, 'lead', false, false, $oldTitlesBySpreadsheet[$oldSpreadsheetId]));
+                $step = 'baca tab Lead proyek lama';
+                $oldRemote = $this->readTable($oldSpreadsheetId, self::SHEET);
                 $oldHeaders = $oldRemote['headers'];
                 $oldSyncIndex = array_search('oasis_sync_id', $oldHeaders, true);
                 $oldDeletedAtIndex = array_search('oasis_deleted_at', $oldHeaders, true);
@@ -193,6 +216,7 @@ class ProjectLeadPushService
                         $ranges[] = ['range' => self::SHEET.'!'.$this->columnLetter($oldDeletedByIndex + 1).$oldRow, 'values' => [['system']]];
                     }
                     if ($ranges !== []) {
+                        $step = 'tulis tombstone pindah proyek';
                         $this->callWithBackoff(fn () => $this->googleSheets->batchUpdateRanges((string) $oldSpreadsheet->spreadsheet_id, $ranges));
                     }
                     $summary['pindah_proyek']++;
@@ -210,7 +234,9 @@ class ProjectLeadPushService
 
         $batchSize = $backfill ? 500 : max(1, $query->count());
 
+        $batchNumber = 0;
         foreach ($query->get()->chunk($batchSize) as $leads) {
+            $batchNumber++;
             $appends = [];
             $appendLeads = [];
             $updates = [];
@@ -235,7 +261,6 @@ class ProjectLeadPushService
 
                         continue;
                     }
-                    $summary['tombstoned']++;
                     $tombstones[] = ['lead' => $lead, 'row' => $remoteRow, 'sync_id' => $syncId];
                     $markerWrites[] = [$lead, $syncId, $this->hash(['deleted' => true, 'id' => $lead->id]), $remoteRow];
 
@@ -263,14 +288,12 @@ class ProjectLeadPushService
 
                         continue;
                     }
-                    $summary['updated']++;
                     $updates[] = ['lead' => $lead, 'row' => $remoteRow, 'values' => $values, 'sync_id' => $syncId];
                     $markerWrites[] = [$lead, $syncId, $hash, $remoteRow];
 
                     continue;
                 }
 
-                $summary['appended']++;
                 $appends[] = $this->fullWidthRow($values, $syncId, $metaIndex, count($headers));
                 $appendLeads[] = [$lead, $syncId, $hash];
             }
@@ -304,17 +327,26 @@ class ProjectLeadPushService
                     }
                 }
                 if ($ranges !== []) {
+                    $step = "tulis batch ke-{$batchNumber}";
                     $this->callWithBackoff(fn () => $this->googleSheets->batchUpdateRanges($spreadsheetId, $ranges));
+                    // Baru dihitung setelah batch benar-benar tertulis, supaya
+                    // laporan gagal tetap menunjukkan jumlah batch sebelumnya.
+                    $summary['updated'] += count($updates);
+                    $summary['tombstoned'] += count($tombstones);
                 }
 
                 $firstAppendedRow = null;
                 if ($appends !== []) {
+                    $step = "append batch ke-{$batchNumber}";
+                    // Append tidak diulang untuk 5xx/timeout: baris mungkin sudah
+                    // masuk dan pengulangan akan membuat duplikat. 429 tetap boleh.
                     $result = $this->callWithBackoff(fn () => $this->googleSheets->appendRows(
                         $spreadsheetId,
                         $this->sheet().'!A:'.$this->columnLetter(max(count($headers), ($metaIndex['oasis_sync_id'] ?: 11) + 1)),
                         $appends,
-                    ));
+                    ), retryOnServerError: false);
                     $firstAppendedRow = $result->rowNumber;
+                    $summary['appended'] += count($appends);
                 }
 
                 foreach ($markerWrites as [$lead, $syncId, $hash, $rowNumber]) {
@@ -323,6 +355,11 @@ class ProjectLeadPushService
                 foreach ($appendLeads as $offset => [$lead, $syncId, $hash]) {
                     $this->storeMarker($spreadsheet, $lead->id, $syncId, $hash, $firstAppendedRow === null ? null : $firstAppendedRow + $offset);
                 }
+            } else {
+                // Dry-run tidak menulis, jadi yang dilaporkan adalah rencana batch ini.
+                $summary['appended'] += count($appends);
+                $summary['updated'] += count($updates);
+                $summary['tombstoned'] += count($tombstones);
             }
         }
 
@@ -534,6 +571,19 @@ class ProjectLeadPushService
 
     private function matchSalesPic(string $value, array $salesPics): ?string
     {
+        $value = trim($value);
+        if ($value === '') {
+            return null;
+        }
+        // $salesPics kini list biasa berisi nilai opsi, bukan map ternormalisasi:
+        // cocokkan persis (case-insensitive) terhadap nilai opsi dulu, agar
+        // "Arif" tidak dianggap ambigu bila dropdown juga memuat "Arif Budi".
+        foreach ($salesPics as $option) {
+            if ($this->normalize((string) $option) === $this->normalize($value)) {
+                return (string) $option;
+            }
+        }
+        // Dukungan bentuk map lama (kunci ternormalisasi -> nilai opsi).
         $exact = $salesPics[$this->normalize($value)] ?? null;
         if ($exact !== null) {
             return $exact;
@@ -558,10 +608,13 @@ class ProjectLeadPushService
         return null;
     }
 
-    /** @return array<string,string> normalized promo name/id -> nama promo */
-    private function promoNames(string $spreadsheetId): array
+    /**
+     * @param  list<string>|null  $titles
+     * @return array<string,string> normalized promo name/id -> nama promo
+     */
+    private function promoNames(string $spreadsheetId, ?array $titles = null): array
     {
-        $table = $this->readTableIfExists($spreadsheetId, 'Promo');
+        $table = $this->readTableIfExists($spreadsheetId, 'Promo', $titles);
         if ($table === null) {
             return [];
         }
@@ -589,10 +642,13 @@ class ProjectLeadPushService
         return $map;
     }
 
-    /** @return array<string,string> normalized nama sales -> "NIK, Nama" */
-    private function salesPics(string $spreadsheetId): array
+    /**
+     * @param  list<string>|null  $titles
+     * @return array<string,string> normalized nama sales -> "NIK, Nama"
+     */
+    private function salesPics(string $spreadsheetId, ?array $titles = null): array
     {
-        $table = $this->readTableIfExists($spreadsheetId, 'Data Sales');
+        $table = $this->readTableIfExists($spreadsheetId, 'Data Sales', $titles);
         if ($table === null) {
             return [];
         }
@@ -621,12 +677,15 @@ class ProjectLeadPushService
         return $map;
     }
 
-    private function readTableIfExists(string $spreadsheetId, string $sheet): ?array
+    /** @param list<string>|null $titles */
+    private function readTableIfExists(string $spreadsheetId, string $sheet, ?array $titles = null): ?array
     {
-        try {
-            $titles = $this->callWithBackoff(fn () => $this->googleSheets->sheetTitles($spreadsheetId));
-        } catch (Throwable) {
-            return null;
+        if ($titles === null) {
+            try {
+                $titles = $this->callWithBackoff(fn () => $this->googleSheets->sheetTitles($spreadsheetId));
+            } catch (Throwable) {
+                return null;
+            }
         }
         foreach ($titles as $title) {
             if ($this->normalize($title) === $this->normalize($sheet)) {
@@ -688,14 +747,108 @@ class ProjectLeadPushService
         );
     }
 
-    private function fail($spreadsheet, array $summary, string $reason): array
+    private function fail($spreadsheet, array $summary, string $reason, string $step = 'tidak diketahui', ?Throwable $exception = null): array
     {
         $summary['status'] = 'gagal';
         $summary['error'] = $reason;
         $spreadsheet->forceFill(['lead_push_last_error' => $reason])->saveQuietly();
-        Log::warning('project_lead_push_failed', ['project_spreadsheet_id' => $spreadsheet->id, 'reason' => $reason]);
+        // Hanya metrik kegagalan Google yang aman dicatat: tidak ada isi baris,
+        // nama konsumen, nomor HP, atau kredensial di konteks log ini.
+        $context = [
+            'project_spreadsheet_id' => $spreadsheet->id,
+            'reason' => $reason,
+            'step' => $step,
+            'http_code' => $exception !== null ? $this->httpCode($exception) : null,
+            'appended' => $summary['appended'] ?? 0,
+            'updated' => $summary['updated'] ?? 0,
+        ];
+        $googleErrors = $exception !== null ? $this->googleErrorDetails($exception) : [];
+        if ($googleErrors !== []) {
+            $context['google_errors'] = $googleErrors;
+        }
+        $retryAfter = $exception !== null ? $this->retryAfterSeconds($exception) : null;
+        if ($retryAfter !== null) {
+            $context['retry_after_seconds'] = $retryAfter;
+        }
+        Log::warning('project_lead_push_failed', $context);
 
         return $summary;
+    }
+
+    private function httpCode(Throwable $exception): ?int
+    {
+        for ($current = $exception, $depth = 0; $current !== null && $depth < 5; $current = $current->getPrevious(), $depth++) {
+            $code = $current->getCode();
+            if (is_int($code) && $code >= 100 && $code <= 599) {
+                return $code;
+            }
+            if (is_string($code) && ctype_digit($code) && (int) $code >= 100 && (int) $code <= 599) {
+                return (int) $code;
+            }
+            if (method_exists($current, 'getResponse')) {
+                try {
+                    $response = $current->getResponse();
+                    $status = $response !== null && method_exists($response, 'getStatusCode') ? (int) $response->getStatusCode() : 0;
+                    if ($status >= 100 && $status <= 599) {
+                        return $status;
+                    }
+                } catch (Throwable) {
+                    // Respons tidak tersedia; lanjutkan ke previous.
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /** @return list<array<string,string>> */
+    private function googleErrorDetails(Throwable $exception): array
+    {
+        for ($current = $exception, $depth = 0; $current !== null && $depth < 5; $current = $current->getPrevious(), $depth++) {
+            if (! $current instanceof GoogleServiceException || ! method_exists($current, 'getErrors')) {
+                continue;
+            }
+            $details = [];
+            foreach ((array) $current->getErrors() as $error) {
+                if (! is_array($error)) {
+                    continue;
+                }
+                $detail = [];
+                foreach (['domain', 'reason', 'locationType', 'location'] as $key) {
+                    if (isset($error[$key]) && is_string($error[$key]) && $error[$key] !== '') {
+                        $detail[$key] = Str::limit($error[$key], 120, '');
+                    }
+                }
+                if ($detail !== []) {
+                    $details[] = $detail;
+                }
+            }
+            if ($details !== []) {
+                return $details;
+            }
+        }
+
+        return [];
+    }
+
+    private function retryAfterSeconds(Throwable $exception): ?int
+    {
+        for ($current = $exception, $depth = 0; $current !== null && $depth < 5; $current = $current->getPrevious(), $depth++) {
+            if (! method_exists($current, 'getResponse')) {
+                continue;
+            }
+            try {
+                $response = $current->getResponse();
+                $header = $response !== null && method_exists($response, 'getHeaderLine') ? trim((string) $response->getHeaderLine('Retry-After')) : '';
+                if ($header !== '' && ctype_digit($header)) {
+                    return (int) $header;
+                }
+            } catch (Throwable) {
+                // Header tidak tersedia; abaikan.
+            }
+        }
+
+        return null;
     }
 
     private function reason(Throwable $exception): string
@@ -703,11 +856,15 @@ class ProjectLeadPushService
         $message = trim((string) preg_replace('/\s+/u', ' ', $exception->getMessage()));
         $lower = Str::lower($message);
 
-        if (str_contains($lower, '429') || str_contains($lower, 'rate limit') || str_contains($lower, 'too many requests')) {
+        $httpCode = $this->httpCode($exception);
+        if ($httpCode === 429) {
             return 'Google membatasi permintaan sementara. Coba lagi beberapa menit lagi.';
         }
-        if (str_contains($lower, '403') || str_contains($lower, 'permission')) {
+        if ($httpCode === 403 || ($httpCode === null && str_contains($lower, 'permission'))) {
             return 'Izin ditolak (403): aplikasi tidak punya akses ke file proyek.';
+        }
+        if ($httpCode === 404) {
+            return 'File tidak ditemukan (404): periksa kembali ID spreadsheet proyek.';
         }
         if (str_contains($lower, 'tidak ditemukan pada spreadsheet')) {
             return 'Tab Lead tidak ada pada file proyek. '.$message;
@@ -722,25 +879,45 @@ class ProjectLeadPushService
         return Str::limit($message === '' ? $exception::class : $message, 240, '');
     }
 
-    private function callWithBackoff(callable $operation): mixed
+    /**
+     * Jenis kegagalan dikenali dari kode HTTP exception (getCode()), bukan
+     * dari teks pesan. 429 memakai jeda kuota yang panjang (5/15/30/60 detik
+     * + jitter, maks. 5 percobaan); 5xx memakai jeda pendek seperti semula
+     * (maks. 3 percobaan). Untuk append, 5xx/timeout tidak diulang sama sekali
+     * ($retryOnServerError = false) karena baris mungkin sudah masuk.
+     */
+    private function callWithBackoff(callable $operation, bool $retryOnServerError = true): mixed
     {
-        $attempt = 0;
+        $quotaAttempt = 0;
+        $serverAttempt = 0;
         while (true) {
             try {
                 return $operation();
             } catch (Throwable $exception) {
-                $attempt++;
-                $message = Str::lower($exception->getMessage());
-                $retryable = str_contains($message, '429')
-                    || str_contains($message, '500')
-                    || str_contains($message, '502')
-                    || str_contains($message, '503')
-                    || str_contains($message, '504')
-                    || str_contains($message, 'rate');
-                if (! $retryable || $attempt >= 3) {
-                    throw $exception;
+                $httpCode = $this->httpCode($exception);
+
+                if ($httpCode === 429) {
+                    $quotaAttempt++;
+                    if ($quotaAttempt >= 5) {
+                        throw $exception;
+                    }
+                    $baseSeconds = [1 => 5, 2 => 15, 3 => 30, 4 => 60][$quotaAttempt];
+                    Sleep::for($baseSeconds)->seconds()->and(random_int(0, 999))->milliseconds();
+
+                    continue;
                 }
-                usleep((int) (250_000 * (2 ** ($attempt - 1))));
+
+                if ($retryOnServerError && in_array($httpCode, [500, 502, 503, 504], true)) {
+                    $serverAttempt++;
+                    if ($serverAttempt >= 3) {
+                        throw $exception;
+                    }
+                    Sleep::for(250 * (2 ** ($serverAttempt - 1)))->milliseconds();
+
+                    continue;
+                }
+
+                throw $exception;
             }
         }
     }

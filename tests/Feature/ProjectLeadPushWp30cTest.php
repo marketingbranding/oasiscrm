@@ -15,7 +15,10 @@ use App\Services\AppSettingResolver;
 use App\Services\GoogleSheetsApiService;
 use App\Services\ProjectLeadPushService;
 use App\ValueObjects\GoogleSheetsAppendResult;
+use Google\Service\Exception as GoogleServiceException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Sleep;
 use Illuminate\Support\Str;
 use ReflectionMethod;
 use Tests\TestCase;
@@ -40,6 +43,13 @@ class ProjectLeadPushWp30cTest extends TestCase
     private ProjectSpreadsheet $spreadsheet;
 
     private User $sales;
+
+    protected function tearDown(): void
+    {
+        Sleep::fake(false);
+
+        parent::tearDown();
+    }
 
     protected function setUp(): void
     {
@@ -255,6 +265,159 @@ class ProjectLeadPushWp30cTest extends TestCase
         $this->assertNull($match->invoke($service, 'Hartawan Candra', ['Hartawan Candra Putra', 'Hartawan Candra Pratama']));
         $this->assertNull($match->invoke($service, 'Devanti', ['Aulia Devanti']));
         $this->assertNull($match->invoke($service, 'Muhammad Ali Reza Al Khadzim', ['Hartawan Candra Putra']));
+    }
+
+    public function test_wp30c4_sales_pic_exact_match_wins_over_longer_prefix_option(): void
+    {
+        $match = new ReflectionMethod(ProjectLeadPushService::class, 'matchSalesPic');
+        $match->setAccessible(true);
+        $service = app(ProjectLeadPushService::class);
+
+        $this->assertSame('Arif', $match->invoke($service, 'Arif', ['Arif', 'Arif Budi']));
+        $this->assertSame('Arif', $match->invoke($service, 'arif', ['Arif', 'Arif Budi']));
+        $this->assertSame('Arif', $match->invoke($service, 'ARIF', ['Arif Budi', 'Arif']));
+        $this->assertSame('Arif Budi', $match->invoke($service, 'Arif Budi', ['Arif', 'Arif Budi']));
+    }
+
+    public function test_wp30c4_429_on_read_retries_with_long_backoff_then_succeeds_and_titles_fetched_once(): void
+    {
+        Sleep::fake();
+        $sleeps = [];
+        Sleep::whenFakingSleep(function ($duration) use (&$sleeps): void {
+            $sleeps[] = $duration->totalMicroseconds / 1_000_000;
+        });
+        $this->fake->sheetTitlesFailuresRemaining = 2;
+        $this->fake->sheetTitlesFailure = $this->googleQuotaExceeded();
+        $this->lead();
+
+        $summary = $this->push();
+
+        $this->assertSame('success', $summary['status'], (string) ($summary['error'] ?? ''));
+        $this->assertSame(1, $summary['appended']);
+        // Dua kegagalan 429 + satu keberhasilan; Promo dan Data Sales memakai daftar yang sama.
+        $this->assertSame(3, $this->fake->sheetTitlesCalls);
+        $this->assertCount(2, $sleeps);
+        $this->assertGreaterThanOrEqual(5.0, $sleeps[0]);
+        $this->assertLessThan(6.0, $sleeps[0]);
+        $this->assertGreaterThanOrEqual(15.0, $sleeps[1]);
+        $this->assertLessThan(16.0, $sleeps[1]);
+    }
+
+    public function test_wp30c4_429_during_contract_read_retries_then_succeeds(): void
+    {
+        Sleep::fake();
+        $sleeps = [];
+        Sleep::whenFakingSleep(function ($duration) use (&$sleeps): void {
+            $sleeps[] = $duration->totalMicroseconds / 1_000_000;
+        });
+        $this->fake->batchGetFailuresRemaining = 1;
+        $this->fake->batchGetFailure = $this->googleQuotaExceeded();
+        $this->lead();
+
+        $summary = $this->push();
+
+        $this->assertSame('success', $summary['status'], (string) ($summary['error'] ?? ''));
+        $this->assertSame(1, $summary['appended']);
+        $this->assertSame(1, $this->fake->sheetTitlesCalls);
+        $this->assertCount(1, $sleeps);
+        $this->assertGreaterThanOrEqual(5.0, $sleeps[0]);
+        $this->assertLessThan(6.0, $sleeps[0]);
+    }
+
+    public function test_wp30c4_persistent_429_on_append_exhausts_five_attempts_and_logs_step_and_http_code(): void
+    {
+        Sleep::fake();
+        $sleeps = [];
+        Sleep::whenFakingSleep(function ($duration) use (&$sleeps): void {
+            $sleeps[] = $duration->totalMicroseconds / 1_000_000;
+        });
+        $this->lead();
+        $failure = $this->googleQuotaExceeded();
+        foreach (range(1, 5) as $attempt) {
+            $this->fake->appendFailuresByAttempt[$attempt] = $failure;
+        }
+        Log::spy();
+
+        $summary = $this->push();
+
+        $this->assertSame('gagal', $summary['status']);
+        $this->assertSame(0, $summary['appended']);
+        $this->assertSame(5, $this->fake->appendAttempts);
+        $this->assertCount(1, $this->fake->tables['Lead']);
+        $this->assertCount(4, $sleeps);
+        foreach ([5.0, 15.0, 30.0, 60.0] as $index => $base) {
+            $this->assertGreaterThanOrEqual($base, $sleeps[$index]);
+            $this->assertLessThan($base + 1.0, $sleeps[$index]);
+        }
+        Log::shouldHaveReceived('warning')->with('project_lead_push_failed', \Mockery::on(
+            function (array $context): bool {
+                $encoded = (string) json_encode($context);
+
+                return ($context['http_code'] ?? null) === 429
+                    && ($context['step'] ?? null) === 'append batch ke-1'
+                    && (($context['google_errors'][0]['reason'] ?? null) === 'rateLimitExceeded')
+                    && ! str_contains($encoded, '08123456789')
+                    && ! str_contains($encoded, 'Budi Uji');
+            }
+        ));
+    }
+
+    public function test_wp30c4_append_5xx_is_not_retried_even_when_message_mentions_429(): void
+    {
+        Sleep::fake();
+        $this->lead();
+        // Pesan menyebut 429/rate, tetapi kode HTTP-nya 503: tidak boleh diulang agar tidak duplikat.
+        $this->fake->appendFailuresByAttempt[1] = new GoogleServiceException('429 rate limit too many requests', 503);
+
+        $summary = $this->push();
+
+        $this->assertSame('gagal', $summary['status']);
+        $this->assertSame(0, $summary['appended']);
+        $this->assertSame(1, $this->fake->appendAttempts);
+        Sleep::assertNeverSlept();
+        $this->assertCount(1, $this->fake->tables['Lead']);
+        $this->assertSame(0, ProjectLeadPush::query()->count());
+    }
+
+    public function test_wp30c4_failure_on_second_batch_reports_first_batch_and_next_push_has_no_duplicates(): void
+    {
+        Sleep::fake();
+        for ($i = 1; $i <= 501; $i++) {
+            $this->lead([
+                'external_lead_id' => 'LEAD-'.str_pad((string) $i, 4, '0', STR_PAD_LEFT),
+                'external_sync_id' => (string) Str::uuid(),
+            ]);
+        }
+        $this->fake->appendFailuresByAttempt[2] = new GoogleServiceException('server error', 503);
+
+        $first = $this->push(backfill: true);
+
+        $this->assertSame('gagal', $first['status']);
+        $this->assertSame(500, $first['appended']);
+        $this->assertCount(501, $this->fake->tables['Lead']);
+        $this->assertSame(500, ProjectLeadPush::query()->count());
+
+        $second = $this->push(backfill: true);
+
+        $this->assertSame('success', $second['status'], (string) ($second['error'] ?? ''));
+        $this->assertSame(1, $second['appended']);
+        $this->assertSame(500, $second['skipped']);
+        $this->assertCount(502, $this->fake->tables['Lead']);
+        $rows = array_slice($this->fake->tables['Lead'], 1);
+        $this->assertSame(501, collect($rows)->pluck(15)->unique()->count());
+        $this->assertSame(501, collect($rows)->pluck(0)->unique()->count());
+        $this->assertSame(501, ProjectLeadPush::query()->count());
+    }
+
+    private function googleQuotaExceeded(): GoogleServiceException
+    {
+        return new GoogleServiceException('Quota exceeded', 429, null, [[
+            'domain' => 'usageLimits',
+            'reason' => 'rateLimitExceeded',
+            'message' => 'Rate Limit',
+            'locationType' => 'header',
+            'location' => 'quota',
+        ]]);
     }
 
     public function test_wp30c_hash_changes_when_status_map_changes(): void
@@ -473,6 +636,21 @@ class FakeProjectGoogle extends GoogleSheetsApiService
     /** @var list<array> */
     public array $batchUpdates = [];
 
+    public int $sheetTitlesCalls = 0;
+
+    public int $sheetTitlesFailuresRemaining = 0;
+
+    public ?\Throwable $sheetTitlesFailure = null;
+
+    public int $batchGetFailuresRemaining = 0;
+
+    public ?\Throwable $batchGetFailure = null;
+
+    public int $appendAttempts = 0;
+
+    /** @var array<int, \Throwable> */
+    public array $appendFailuresByAttempt = [];
+
     public function __construct(array $tables, private readonly array $columnOptions = [])
     {
         $this->tables = $tables;
@@ -480,6 +658,13 @@ class FakeProjectGoogle extends GoogleSheetsApiService
 
     public function sheetTitles(string $spreadsheetId): array
     {
+        $this->sheetTitlesCalls++;
+        if ($this->sheetTitlesFailuresRemaining > 0) {
+            $this->sheetTitlesFailuresRemaining--;
+
+            throw $this->sheetTitlesFailure ?? new \RuntimeException('sheetTitles gagal', 429);
+        }
+
         return array_keys($this->tables);
     }
 
@@ -495,6 +680,11 @@ class FakeProjectGoogle extends GoogleSheetsApiService
 
     public function batchGetRaw(string $spreadsheetId, array $ranges, string $valueRenderOption = 'FORMATTED_VALUE'): array
     {
+        if ($this->batchGetFailuresRemaining > 0) {
+            $this->batchGetFailuresRemaining--;
+
+            throw $this->batchGetFailure ?? new \RuntimeException('batchGet gagal', 429);
+        }
         $result = [];
         foreach ($ranges as $range) {
             $title = trim(explode('!', $range)[0], "'\"");
@@ -523,6 +713,10 @@ class FakeProjectGoogle extends GoogleSheetsApiService
 
     public function appendRows(string $spreadsheetId, string $range, array $values): GoogleSheetsAppendResult
     {
+        $this->appendAttempts++;
+        if (isset($this->appendFailuresByAttempt[$this->appendAttempts])) {
+            throw $this->appendFailuresByAttempt[$this->appendAttempts];
+        }
         $this->appends[] = ['range' => $range, 'values' => $values];
         $rowNumber = count($this->tables['Lead']) + 1;
         foreach ($values as $row) {

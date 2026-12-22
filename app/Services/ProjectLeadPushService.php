@@ -472,7 +472,7 @@ class ProjectLeadPushService
             'kanal_masuk' => $kanal ?? (string) $lead->platform,
             'aktivitas_lead' => $aktivitas ?? (string) ($lead->campaign_name ?: $lead->campaign_id),
             'nama_konsumen' => (string) $lead->customer_name,
-            'no_hp' => (string) $lead->phone,
+            'no_hp' => $this->normalizeProjectLeadPhone($lead->phone),
             'proyek' => $proyek,
             'sales_pic' => $salesPic,
             'status_lead' => $status ?? $statusMapped,
@@ -500,6 +500,33 @@ class ProjectLeadPushService
         return $field === 'id_lead' || $field === 'no_hp' || ctype_digit($value)
             ? "'".$value
             : $value;
+    }
+
+    private function normalizeProjectLeadPhone(?string $phone): string
+    {
+        $value = trim((string) preg_replace('/[\x{200B}-\x{200F}\x{202A}-\x{202E}\x{2066}-\x{2069}\x{FEFF}]/u', '', (string) $phone));
+        if ($value === '' || preg_match('/[[:alpha:]]/u', $value) === 1) {
+            return $value;
+        }
+
+        if (preg_match('/[\\/,;&]/', $value) === 1) {
+            return $value;
+        }
+
+        $compact = str_replace([' ', "\u{00A0}", '-', '.', '(', ')'], '', $value);
+        if (str_starts_with($compact, '+620')) {
+            $compact = '0'.substr($compact, 4);
+        } elseif (str_starts_with($compact, '620')) {
+            $compact = '0'.substr($compact, 3);
+        } elseif (str_starts_with($compact, '+62')) {
+            $compact = '0'.substr($compact, 3);
+        } elseif (str_starts_with($compact, '62')) {
+            $compact = '0'.substr($compact, 2);
+        } elseif (preg_match('/^8\d{8,11}$/', $compact) === 1) {
+            $compact = '0'.$compact;
+        }
+
+        return preg_match('/^0\d{8,13}$/', $compact) === 1 ? $compact : $value;
     }
 
     private function promoName(SalesLead $lead, array $promoNames): string

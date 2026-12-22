@@ -114,6 +114,62 @@ class ProjectLeadPushWp30cTest extends TestCase
         $this->assertSame('2026-12-18', $row[2]);
     }
 
+    public function test_wp30c6_project_push_normalizes_phone_only_in_google_payload(): void
+    {
+        $cases = [
+            ["\u{200B}\u{200F}\u{202A}+62\u{00A0}8123.456-789\u{202C}\u{2066}\u{2069}\u{FEFF}", "'08123456789"],
+            ['+6208123456789', "'08123456789"],
+            ['812345678', "'0812345678"],
+            ['+6581234567', "'+6581234567"],
+            ['Tidak ada hp', "'Tidak ada hp"],
+            ['08123456789', "'08123456789"],
+            ['08123456789/08111111111', "'08123456789/08111111111"],
+        ];
+
+        foreach ($cases as [$input, $expected]) {
+            $lead = $this->lead(['phone' => $input]);
+            $databasePhone = $lead->phone;
+
+            $this->push();
+
+            $this->assertSame($expected, $this->fake->tables['Lead'][1][7], $input);
+            $this->assertSame($databasePhone, $lead->fresh()->phone, $input);
+            $lead->forceDelete();
+            $this->fake->tables['Lead'] = [self::LEAD_HEADERS];
+            $this->fake->writtenRanges = [];
+            $this->fake->batchUpdates = [];
+        }
+    }
+
+    public function test_wp30c6_project_phone_normalization_changes_hash_and_updates_remote_row(): void
+    {
+        $lead = $this->lead(['phone' => '+62 8123 456 789']);
+        $this->push();
+        $firstHash = ProjectLeadPush::query()->where('sales_lead_id', $lead->id)->value('pushed_hash');
+
+        $lead->update(['phone' => '08111111111']);
+        $this->push();
+
+        $this->assertNotSame($firstHash, ProjectLeadPush::query()->where('sales_lead_id', $lead->id)->value('pushed_hash'));
+        $this->assertSame("'08111111111", $this->fake->tables['Lead'][1][7]);
+    }
+
+    public function test_wp30c6_deleted_project_lead_is_tombstoned_once(): void
+    {
+        $lead = $this->lead();
+        $this->push();
+        $lead->delete();
+
+        $first = $this->push();
+        $second = $this->push();
+
+        $this->assertSame(1, $first['tombstoned']);
+        $this->assertSame(0, $second['tombstoned']);
+        $this->assertNotSame('', $this->fake->tables['Lead'][1][16]);
+        $deletedRanges = collect($this->fake->writtenRanges)->pluck('range')->filter(fn (string $range): bool => str_contains($range, 'Q2'))->all();
+        $this->assertCount(1, $deletedRanges);
+    }
+
     public function test_wp30c_new_lead_is_appended_with_dropdown_and_sales_pic_mapping(): void
     {
         $lead = $this->lead();
@@ -902,7 +958,7 @@ class FakeProjectGoogle extends GoogleSheetsApiService
         $this->batchUpdates[] = ['ranges' => $ranges, 'option' => $valueInputOption];
         foreach ($ranges as $item) {
             $range = $item['range'];
-            if (str_contains($range, "'Lead'!A") || str_contains($range, "'Lead'!P")) {
+            if (str_contains($range, "'Lead'!A") || str_contains($range, "'Lead'!P") || str_contains($range, "'Lead'!Q")) {
                 $this->writtenRanges[] = ['range' => $range, 'values' => $item['values']];
             }
             if (! preg_match('/([A-Z]+)(\d+)(?::([A-Z]+)(\d+))?/', $range, $m)) {

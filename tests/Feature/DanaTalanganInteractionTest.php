@@ -9,10 +9,12 @@ use App\Models\LeadMaster;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\DanaTalanganBridgeService;
 use App\Services\OptimisticLockService;
 use App\Support\DanaTalanganMoney;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Mockery;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\IOFactory;
@@ -569,6 +571,119 @@ class DanaTalanganInteractionTest extends TestCase
         $this->assertSoftDeleted('dana_talangans', ['id' => $record->id]);
     }
 
+    public function test_br42_wp242_pending_delete_record_keeps_retry_action_visible(): void
+    {
+        config(['oasis.spreadsheet_sync_enabled' => true, 'services.google_sheets.dana_talangan_bridge_enabled' => true]);
+        [$branch, $user] = $this->makeBranchAndUser();
+        $record = $this->makeRecord($branch, $user);
+        $record->update(['sync_status' => 'pending_delete', 'last_synced_at' => now()]);
+
+        $this->actingAs($user)
+            ->get(route('dana-talangan.index'))
+            ->assertOk()
+            ->assertSee(route('dana-talangan.retry', $record));
+    }
+
+    public function test_br42_wp242_single_delete_uses_exact_local_success_message(): void
+    {
+        config(['oasis.spreadsheet_sync_enabled' => false]);
+        [$branch, $user] = $this->makeBranchAndUser();
+        $record = $this->makeRecord($branch, $user);
+        $record->update(['last_synced_at' => now()]);
+
+        $this->actingAs($user)
+            ->delete(route('dana-talangan.destroy', $record))
+            ->assertSessionHas('success', 'Data dana talangan berhasil dihapus.');
+    }
+
+    public function test_br42_wp242_single_delete_conflict_does_not_claim_spreadsheet_unreachable(): void
+    {
+        config(['oasis.spreadsheet_sync_enabled' => true, 'services.google_sheets.dana_talangan_bridge_enabled' => true]);
+        [$branch, $user] = $this->makeBranchAndUser();
+        $record = $this->makeRecord($branch, $user);
+        $record->update(['last_synced_at' => now()]);
+        $bridge = Mockery::mock(DanaTalanganBridgeService::class);
+        $bridge->shouldReceive('tombstone')->once()->andThrow(new \DomainException('Baris spreadsheet berubah.'));
+        $this->app->instance(DanaTalanganBridgeService::class, $bridge);
+
+        $response = $this->actingAs($user)->delete(route('dana-talangan.destroy', $record));
+
+        $response->assertSessionHas('error', 'Data belum bisa dihapus karena data spreadsheet berubah atau tidak valid. Periksa rekonsiliasi.');
+        $this->assertStringNotContainsString('spreadsheet tidak dapat dihubungi', session('error'));
+    }
+
+    public function test_br42_wp242_single_delete_active_bridge_failure_uses_spreadsheet_message(): void
+    {
+        config(['oasis.spreadsheet_sync_enabled' => true, 'services.google_sheets.dana_talangan_bridge_enabled' => true]);
+        [$branch, $user] = $this->makeBranchAndUser();
+        $record = $this->makeRecord($branch, $user);
+        $record->update(['last_synced_at' => now()]);
+        $bridge = Mockery::mock(DanaTalanganBridgeService::class);
+        $bridge->shouldReceive('tombstone')->once()->andThrow(new \RuntimeException('spreadsheet down'));
+        $this->app->instance(DanaTalanganBridgeService::class, $bridge);
+
+        $response = $this->actingAs($user)->delete(route('dana-talangan.destroy', $record));
+
+        $response->assertSessionHas('error', 'Data belum bisa dihapus karena spreadsheet tidak dapat dihubungi. Coba lagi nanti.');
+        $this->assertStringNotContainsString('tombstone', session('error'));
+        $this->assertStringNotContainsString('remote', session('error'));
+    }
+
+    public function test_br42_wp242_bulk_destroy_reports_exact_five_record_success_message(): void
+    {
+        config(['oasis.spreadsheet_sync_enabled' => false]);
+        [$branch, $user] = $this->makeBranchAndUser();
+        $records = collect(range(1, 5))->map(fn (): DanaTalangan => $this->makeRecord($branch, $user));
+
+        $response = $this->actingAs($user)->post(route('dana-talangan.bulk-destroy'), [
+            'selected_ids' => $records->pluck('id')->implode(','),
+        ]);
+
+        $response->assertSessionHas('success', '5 data berhasil dihapus.');
+        foreach ($records as $record) {
+            $this->assertSoftDeleted('dana_talangans', ['id' => $record->id]);
+        }
+    }
+
+    public function test_br42_wp242_bulk_destroy_does_not_call_conflict_unreachable(): void
+    {
+        config(['oasis.spreadsheet_sync_enabled' => true, 'services.google_sheets.dana_talangan_bridge_enabled' => true]);
+        [$branch, $user] = $this->makeBranchAndUser();
+        $record = $this->makeRecord($branch, $user);
+        $record->update(['last_synced_at' => now()]);
+        $bridge = Mockery::mock(DanaTalanganBridgeService::class);
+        $bridge->shouldReceive('tombstone')->once()->andThrow(new \DomainException('Baris spreadsheet berubah.'));
+        $this->app->instance(DanaTalanganBridgeService::class, $bridge);
+
+        $response = $this->actingAs($user)->post(route('dana-talangan.bulk-destroy'), [
+            'selected_ids' => (string) $record->id,
+        ]);
+
+        $response->assertSessionHas('error', 'Data belum bisa dihapus karena data spreadsheet berubah atau tidak valid. Periksa rekonsiliasi.');
+        $this->assertStringNotContainsString('spreadsheet tidak dapat dihubungi', session('error'));
+    }
+
+    public function test_br42_wp242_bulk_destroy_reports_exact_mixed_failure_message(): void
+    {
+        config(['oasis.spreadsheet_sync_enabled' => true, 'services.google_sheets.dana_talangan_bridge_enabled' => true]);
+        [$branch, $user] = $this->makeBranchAndUser();
+        $first = $this->makeRecord($branch, $user);
+        $second = $this->makeRecord($branch, $user);
+        $first->update(['last_synced_at' => null]);
+        $second->update(['last_synced_at' => now()]);
+        $bridge = Mockery::mock(DanaTalanganBridgeService::class);
+        $bridge->shouldReceive('tombstone')->once()->andThrow(new \RuntimeException('spreadsheet down'));
+        $this->app->instance(DanaTalanganBridgeService::class, $bridge);
+
+        $response = $this->actingAs($user)->post(route('dana-talangan.bulk-destroy'), [
+            'selected_ids' => $first->id.','.$second->id,
+        ]);
+
+        $response->assertSessionHas('warning', '1 data dihapus. 1 data belum bisa dihapus karena spreadsheet tidak dapat dihubungi. Coba lagi nanti.');
+        $this->assertSoftDeleted('dana_talangans', ['id' => $first->id]);
+        $this->assertDatabaseHas('dana_talangans', ['id' => $second->id, 'deleted_at' => null, 'sync_status' => 'pending_delete']);
+    }
+
     public function test_unauthorized_roles_still_denied_index(): void
     {
         [$branch] = $this->makeBranchAndUser();
@@ -596,6 +711,31 @@ class DanaTalanganInteractionTest extends TestCase
             'selected_ids' => (string) $record->id,
             'new_status' => 'lunas',
         ])->assertForbidden();
+    }
+
+    public function test_br42_wp242_bulk_destroy_rejects_record_outside_branch_scope(): void
+    {
+        [$branch, $user] = $this->makeBranchAndUser();
+        $otherBranch = Branch::create(['name' => 'Cabang Lain Hapus', 'code' => 'OTHDEL', 'is_active' => true]);
+        $record = $this->makeRecord($otherBranch, $user);
+
+        $this->actingAs($user)->post(route('dana-talangan.bulk-destroy'), [
+            'selected_ids' => (string) $record->id,
+        ])->assertForbidden();
+    }
+
+    public function test_br42_wp242_direct_destroy_keeps_unauthorized_role_forbidden(): void
+    {
+        [$branch, $admin] = $this->makeBranchAndUser();
+        $record = $this->makeRecord($branch, $admin);
+        $role = Role::query()->where('slug', 'sales')->firstOrFail();
+        $sales = User::factory()->create([
+            'role_id' => $role->id,
+            'branch_id' => $branch->id,
+            'password_changed_at' => now(),
+        ]);
+
+        $this->actingAs($sales)->delete(route('dana-talangan.destroy', $record))->assertForbidden();
     }
 
     public function test_assigned_scope_blocks_same_branch_other_project_dana_talangan_everywhere(): void

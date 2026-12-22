@@ -29,18 +29,20 @@ class DanaTalanganBridgeModeService
             : ($mode !== null ? DanaTalanganBridgeMode::from($mode) : DanaTalanganBridgeMode::Off);
     }
 
+    public function isBridgeEnabled(): bool
+    {
+        return (bool) config('oasis.spreadsheet_sync_enabled')
+            && (bool) config('services.google_sheets.dana_talangan_bridge_enabled');
+    }
+
     public function isPushEnabled(): bool
     {
-        return config('oasis.spreadsheet_sync_enabled')
-            && config('services.google_sheets.dana_talangan_bridge_enabled')
-            && $this->mode()->pushEnabled();
+        return $this->isBridgeEnabled() && $this->mode()->pushEnabled();
     }
 
     public function isPullEnabled(): bool
     {
-        return config('oasis.spreadsheet_sync_enabled')
-            && config('services.google_sheets.dana_talangan_bridge_enabled')
-            && $this->mode()->pullEnabled();
+        return $this->isBridgeEnabled() && $this->mode()->pullEnabled();
     }
 
     public function setting(): ?DanaTalanganBridgeSetting
@@ -50,7 +52,7 @@ class DanaTalanganBridgeModeService
 
     public function setMode(DanaTalanganBridgeMode $mode, ?User $actor = null): DanaTalanganBridgeSetting
     {
-        if ($mode !== DanaTalanganBridgeMode::Off && (! config('oasis.spreadsheet_sync_enabled') || ! config('services.google_sheets.dana_talangan_bridge_enabled'))) {
+        if ($mode !== DanaTalanganBridgeMode::Off && ! $this->isBridgeEnabled()) {
             throw new \DomainException('Bridge Dana Talangan sedang dinonaktifkan.');
         }
         $setting = $this->setting();

@@ -475,7 +475,9 @@ class DanaTalanganController extends Controller
         } catch (Throwable $exception) {
             report($exception);
 
-            return back()->with('error', 'Data belum dihapus karena tombstone remote belum aman.');
+            return back()->with('error', $exception instanceof \DomainException
+                ? $exception->getMessage()
+                : 'Data belum bisa dihapus karena spreadsheet tidak dapat dihubungi. Coba lagi nanti.');
         }
 
         return redirect()->route('dana-talangan.index', array_filter(request()->only($this->bulkRedirectParams)))
@@ -612,17 +614,37 @@ class DanaTalanganController extends Controller
         abort_unless($request->user()->hasPermission('bridge_fund.manage'), 403);
         $deleted = 0;
         $failed = 0;
+        $conflicts = 0;
         foreach ($this->bulkRecords($request) as $record) {
             try {
                 $service->delete($record, $request->user());
                 $deleted++;
             } catch (Throwable $exception) {
                 report($exception);
-                $failed++;
+                $exception->getCode() === 409 ? $conflicts++ : $failed++;
             }
         }
 
-        return back()->with($failed ? 'warning' : 'success', "{$deleted} data dihapus; {$failed} data menunggu tombstone remote.");
+        if ($failed === 0 && $conflicts === 0) {
+            return back()->with('success', "{$deleted} data berhasil dihapus.");
+        }
+
+        if ($deleted === 0 && $failed === 1 && $conflicts === 0) {
+            return back()->with('error', 'Data belum bisa dihapus karena spreadsheet tidak dapat dihubungi. Coba lagi nanti.');
+        }
+
+        if ($deleted === 0 && $failed === 0 && $conflicts === 1) {
+            return back()->with('error', 'Data belum bisa dihapus karena data spreadsheet berubah atau tidak valid. Periksa rekonsiliasi.');
+        }
+
+        if ($conflicts > 0 && $failed === 0) {
+            return back()->with('warning', "{$deleted} data dihapus. {$conflicts} data belum bisa dihapus karena data spreadsheet berubah atau tidak valid. Periksa rekonsiliasi.");
+        }
+
+        $failedText = $failed > 0 ? " {$failed} data belum bisa dihapus karena spreadsheet tidak dapat dihubungi. Coba lagi nanti." : '';
+        $conflictText = $conflicts > 0 ? " {$conflicts} data belum bisa dihapus karena data spreadsheet berubah atau tidak valid. Periksa rekonsiliasi." : '';
+
+        return back()->with('warning', "{$deleted} data dihapus.{$failedText}{$conflictText}");
     }
 
     public function bulkUpdate(Request $request, DanaTalanganService $service)
@@ -647,7 +669,11 @@ class DanaTalanganController extends Controller
         abort_unless($this->workspaceAccess->canEditBranch($user, $danaTalangan->branch_id), 403);
         $result = $service->retry($danaTalangan, $user);
 
-        return back()->with(($result['ok'] ?? false) ? 'success' : 'warning', ($result['ok'] ?? false) ? 'Pengiriman ulang berhasil.' : 'Pengiriman ulang belum berhasil; periksa rekonsiliasi.');
+        $message = ($result['status'] ?? null) === 'deleted'
+            ? 'Data berhasil dihapus.'
+            : (($result['ok'] ?? false) ? 'Pengiriman ulang berhasil.' : 'Pengiriman ulang belum berhasil; periksa rekonsiliasi.');
+
+        return back()->with(($result['ok'] ?? false) ? 'success' : 'warning', $message);
     }
 
     public function reconciliation(Request $request)

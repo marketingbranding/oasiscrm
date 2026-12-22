@@ -41,6 +41,20 @@ class DanaTalanganBridgeTest extends TestCase
         ]);
     }
 
+    public function test_br42_wp242_is_bridge_enabled_uses_only_global_bridge_flags(): void
+    {
+        $modes = app(DanaTalanganBridgeModeService::class);
+
+        config(['oasis.spreadsheet_sync_enabled' => true, 'services.google_sheets.dana_talangan_bridge_enabled' => true]);
+        $this->assertTrue($modes->isBridgeEnabled());
+
+        config(['oasis.spreadsheet_sync_enabled' => false]);
+        $this->assertFalse($modes->isBridgeEnabled());
+
+        config(['oasis.spreadsheet_sync_enabled' => true, 'services.google_sheets.dana_talangan_bridge_enabled' => false]);
+        $this->assertFalse($modes->isBridgeEnabled());
+    }
+
     public function test_mode_defaults_off_and_requires_preflight(): void
     {
         $modes = app(DanaTalanganBridgeModeService::class);
@@ -49,6 +63,50 @@ class DanaTalanganBridgeTest extends TestCase
         $this->assertFalse($modes->isPullEnabled());
         $this->expectException(\DomainException::class);
         $modes->setMode(DanaTalanganBridgeMode::PushOnly);
+    }
+
+    public function test_br42_wp242_delivered_record_is_deleted_locally_when_bridge_is_disabled(): void
+    {
+        config(['oasis.spreadsheet_sync_enabled' => false]);
+        [$record, $actor] = $this->record();
+        $record->update(['last_synced_at' => now(), 'sync_status' => 'pending_delete']);
+        $bridge = Mockery::mock(DanaTalanganBridgeService::class);
+        $bridge->shouldNotReceive('tombstone');
+        $this->app->instance(DanaTalanganBridgeService::class, $bridge);
+
+        (new DanaTalanganService(app(DanaTalanganBridgeModeService::class), app(ProjectIdentityResolver::class)))
+            ->delete($record->fresh(), $actor);
+
+        $this->assertSoftDeleted('dana_talangans', ['id' => $record->id]);
+        $this->assertDatabaseHas('activity_log', [
+            'subject_type' => DanaTalangan::class,
+            'subject_id' => $record->id,
+            'event' => 'deleted_local_without_spreadsheet',
+            'description' => 'Dana Talangan dihapus lokal; baris spreadsheet lama tidak ditandai hapus.',
+        ]);
+    }
+
+    public function test_br42_wp242_primary_source_deletes_delivered_record_locally(): void
+    {
+        [$record, $actor] = $this->record();
+        $record->update(['last_synced_at' => now()]);
+        DB::table('app_settings')->insert([
+            'key' => 'dana_talangan_primary_source',
+            'value' => json_encode(['mode' => 'branches', 'branch_ids' => [$record->branch_id]], JSON_THROW_ON_ERROR),
+            'group' => 'feature_flags',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        app(AppSettingResolver::class)->forget('dana_talangan_primary_source');
+        $bridge = Mockery::mock(DanaTalanganBridgeService::class);
+        $bridge->shouldNotReceive('tombstone');
+        $this->app->instance(DanaTalanganBridgeService::class, $bridge);
+
+        (new DanaTalanganService(app(DanaTalanganBridgeModeService::class), app(ProjectIdentityResolver::class)))
+            ->delete($record->fresh(), $actor);
+
+        $this->assertSoftDeleted('dana_talangans', ['id' => $record->id]);
+        $this->assertDatabaseHas('activity_log', ['event' => 'deleted_local_without_spreadsheet', 'subject_id' => $record->id]);
     }
 
     public function test_preflight_accepts_exact_a_to_s_without_writes(): void
@@ -415,6 +473,38 @@ class DanaTalanganBridgeTest extends TestCase
         $this->assertNull($project);
         $this->assertSame('project_ambiguous', $issue);
         $this->assertSame([null, 'project_not_found'], $service->resolveProjectWithIssue('Missing Dana Project', $record->branch_id));
+    }
+
+    public function test_br42_wp242_retry_pending_delete_repeats_deletion_not_push(): void
+    {
+        config(['oasis.spreadsheet_sync_enabled' => true, 'services.google_sheets.dana_talangan_bridge_enabled' => true]);
+        [$record, $actor] = $this->record();
+        $record->update(['sync_status' => 'pending_delete', 'delete_pending_at' => now(), 'last_synced_at' => now()]);
+        $bridge = Mockery::mock(DanaTalanganBridgeService::class);
+        $bridge->shouldReceive('tombstone')->once();
+        $bridge->shouldNotReceive('push');
+        $this->app->instance(DanaTalanganBridgeService::class, $bridge);
+
+        $result = (new DanaTalanganService(app(DanaTalanganBridgeModeService::class), app(ProjectIdentityResolver::class)))
+            ->retry($record->fresh(), $actor);
+
+        $this->assertTrue($result['ok']);
+        $this->assertSoftDeleted('dana_talangans', ['id' => $record->id]);
+    }
+
+    public function test_br42_wp242_pending_delete_can_be_retried_and_deleted_when_bridge_recovers(): void
+    {
+        config(['oasis.spreadsheet_sync_enabled' => true, 'services.google_sheets.dana_talangan_bridge_enabled' => true]);
+        [$record, $actor] = $this->record();
+        $record->update(['sync_status' => 'pending_delete', 'delete_pending_at' => now(), 'last_synced_at' => now()]);
+        $bridge = Mockery::mock(DanaTalanganBridgeService::class);
+        $bridge->shouldReceive('tombstone')->once();
+        $this->app->instance(DanaTalanganBridgeService::class, $bridge);
+
+        (new DanaTalanganService(app(DanaTalanganBridgeModeService::class), app(ProjectIdentityResolver::class)))
+            ->delete($record->fresh(), $actor);
+
+        $this->assertSoftDeleted('dana_talangans', ['id' => $record->id]);
     }
 
     public function test_delivered_delete_failure_and_concurrent_edit_preserve_local_record(): void

@@ -234,6 +234,8 @@ class ProjectLeadPushService
 
         $batchSize = $backfill ? 500 : max(1, $query->count());
 
+        $nextWriteRow = $this->nextLeadWriteRow($remote['rows']);
+        $gridRowCount = $this->leadGridRowCount($spreadsheetId);
         $batchNumber = 0;
         foreach ($query->get()->chunk($batchSize) as $leads) {
             $batchNumber++;
@@ -303,7 +305,7 @@ class ProjectLeadPushService
                 foreach ($updates as $update) {
                     $ranges[] = [
                         'range' => $this->sheet()."!A{$update['row']}:L{$update['row']}",
-                        'values' => [$update['values']],
+                        'values' => [array_slice($update['values'], 0, 12)],
                     ];
                     if ($metaIndex['oasis_sync_id'] !== false) {
                         $ranges[] = [
@@ -337,15 +339,34 @@ class ProjectLeadPushService
 
                 $firstAppendedRow = null;
                 if ($appends !== []) {
+                    $firstAppendedRow = $nextWriteRow;
+                    $lastWriteRow = $firstAppendedRow + count($appends) - 1;
+                    $requiredRows = $lastWriteRow - $gridRowCount;
+                    if ($requiredRows > 0) {
+                        $step = "tambah baris grid batch ke-{$batchNumber}";
+                        // appendDimension mengubah ukuran grid saja; tidak menyisipkan
+                        // baris di tengah dan tidak boleh diulang pada 5xx.
+                        $this->callWithBackoff(
+                            fn () => $this->googleSheets->appendDimension($spreadsheetId, $contract->sheetId, $requiredRows),
+                            retryOnServerError: false,
+                        );
+                        $gridRowCount = $lastWriteRow;
+                    }
                     $step = "append batch ke-{$batchNumber}";
-                    // Append tidak diulang untuk 5xx/timeout: baris mungkin sudah
-                    // masuk dan pengulangan akan membuat duplikat. 429 tetap boleh.
-                    $result = $this->callWithBackoff(fn () => $this->googleSheets->appendRows(
-                        $spreadsheetId,
-                        $this->sheet().'!A:'.$this->columnLetter(max(count($headers), ($metaIndex['oasis_sync_id'] ?: 11) + 1)),
-                        $appends,
-                    ), retryOnServerError: false);
-                    $firstAppendedRow = $result->rowNumber;
+                    $dataRange = $this->sheet()."!A{$firstAppendedRow}:L{$lastWriteRow}";
+                    $syncColumn = $metaIndex['oasis_sync_id'] === false ? null : $this->columnLetter($metaIndex['oasis_sync_id'] + 1);
+                    $writeRanges = [[
+                        'range' => $dataRange,
+                        'values' => array_map(fn (array $row): array => array_slice($row, 0, 12), $appends),
+                    ]];
+                    if ($syncColumn !== null) {
+                        $writeRanges[] = [
+                            'range' => $this->sheet()."!{$syncColumn}{$firstAppendedRow}:{$syncColumn}{$lastWriteRow}",
+                            'values' => array_map(fn (array $row): array => [$row[$metaIndex['oasis_sync_id']] ?? ''], $appends),
+                        ];
+                    }
+                    $this->callWithBackoff(fn () => $this->googleSheets->batchUpdateRanges($spreadsheetId, $writeRanges));
+                    $nextWriteRow = $lastWriteRow + 1;
                     $summary['appended'] += count($appends);
                 }
 
@@ -714,10 +735,36 @@ class ProjectLeadPushService
         return ['headers' => $headers, 'rows' => $rows];
     }
 
+    /** @param array<int, list<string>> $rows */
+    private function nextLeadWriteRow(array $rows): int
+    {
+        $lastLeadRow = 1;
+        foreach ($rows as $rowNumber => $cells) {
+            $leadCells = array_slice($cells, 0, 12);
+            if (collect($leadCells)->contains(fn (mixed $value): bool => trim((string) $value) !== '')) {
+                $lastLeadRow = max($lastLeadRow, (int) $rowNumber);
+            }
+        }
+
+        return max(2, $lastLeadRow + 1);
+    }
+
+    private function leadGridRowCount(string $spreadsheetId): int
+    {
+        $metadata = $this->googleSheets->sheetMetadata($spreadsheetId);
+        foreach ($metadata as $sheet) {
+            if ($this->normalize((string) ($sheet['title'] ?? '')) === $this->normalize(self::SHEET)) {
+                return max(1, (int) ($sheet['row_count'] ?? 1));
+            }
+        }
+
+        return 1;
+    }
+
     private function fullWidthRow(array $values, string $syncId, array $metaIndex, int $headerCount): array
     {
         $width = max($headerCount, 12, ($metaIndex['oasis_sync_id'] ?: 11) + 1);
-        $row = array_fill(0, $width, null);
+        $row = array_fill(0, $width, '');
         foreach (array_values($values) as $index => $value) {
             $row[$index] = $value;
         }
@@ -762,6 +809,9 @@ class ProjectLeadPushService
             'appended' => $summary['appended'] ?? 0,
             'updated' => $summary['updated'] ?? 0,
         ];
+        if ($this->httpCode($exception ?? new \RuntimeException) === 400) {
+            $context['error_type'] = $this->googleErrorType($exception);
+        }
         $googleErrors = $exception !== null ? $this->googleErrorDetails($exception) : [];
         if ($googleErrors !== []) {
             $context['google_errors'] = $googleErrors;
@@ -799,6 +849,17 @@ class ProjectLeadPushService
         }
 
         return null;
+    }
+
+    private function googleErrorType(?Throwable $exception): string
+    {
+        foreach ($this->googleErrorDetails($exception ?? new \RuntimeException) as $error) {
+            if (($error['reason'] ?? null) === 'invalid') {
+                return 'invalid_json_payload';
+            }
+        }
+
+        return 'invalid_request';
     }
 
     /** @return list<array<string,string>> */
@@ -857,14 +918,16 @@ class ProjectLeadPushService
         $lower = Str::lower($message);
 
         $httpCode = $this->httpCode($exception);
-        if ($httpCode === 429) {
-            return 'Google membatasi permintaan sementara. Coba lagi beberapa menit lagi.';
-        }
-        if ($httpCode === 403 || ($httpCode === null && str_contains($lower, 'permission'))) {
-            return 'Izin ditolak (403): aplikasi tidak punya akses ke file proyek.';
-        }
-        if ($httpCode === 404) {
-            return 'File tidak ditemukan (404): periksa kembali ID spreadsheet proyek.';
+        if ($httpCode !== null) {
+            return match ($httpCode) {
+                400 => 'Google menolak format data yang dikirim (400). Data belum tertulis pada langkah ini.',
+                403 => 'Izin ditolak (403): aplikasi tidak punya akses ke file proyek.',
+                404 => 'File tidak ditemukan (404): periksa kembali ID spreadsheet proyek.',
+                429 => 'Google membatasi permintaan sementara. Coba lagi beberapa menit lagi.',
+                default => $httpCode >= 500 && $httpCode <= 599
+                    ? "Google gagal memproses permintaan ({$httpCode}). Coba lagi nanti."
+                    : "Google menolak permintaan ({$httpCode}). Data belum tertulis pada langkah ini.",
+            };
         }
         if (str_contains($lower, 'tidak ditemukan pada spreadsheet')) {
             return 'Tab Lead tidak ada pada file proyek. '.$message;
@@ -883,8 +946,8 @@ class ProjectLeadPushService
      * Jenis kegagalan dikenali dari kode HTTP exception (getCode()), bukan
      * dari teks pesan. 429 memakai jeda kuota yang panjang (5/15/30/60 detik
      * + jitter, maks. 5 percobaan); 5xx memakai jeda pendek seperti semula
-     * (maks. 3 percobaan). Untuk append, 5xx/timeout tidak diulang sama sekali
-     * ($retryOnServerError = false) karena baris mungkin sudah masuk.
+     * (maks. 3 percobaan). Operasi yang mengubah ukuran grid menonaktifkan
+     * pengulangan 5xx ($retryOnServerError = false).
      */
     private function callWithBackoff(callable $operation, bool $retryOnServerError = true): mixed
     {

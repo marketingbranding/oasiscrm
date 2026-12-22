@@ -6,6 +6,7 @@ use App\Exceptions\SalesLeadSpreadsheetContractException;
 use App\ValueObjects\GoogleSheetsAppendResult;
 use Google\Client as GoogleClient;
 use Google\Service\Sheets;
+use Google\Service\Sheets\AppendDimensionRequest;
 use Google\Service\Sheets\BatchUpdateSpreadsheetRequest;
 use Google\Service\Sheets\BatchUpdateValuesRequest;
 use Google\Service\Sheets\CopyPasteRequest;
@@ -241,7 +242,7 @@ class GoogleSheetsApiService
     {
         $this->externalWrites->assertAllowed();
 
-        $body = new ValueRange(['values' => $values]);
+        $body = new ValueRange(['values' => $this->normalizeWriteValues($values)]);
         $this->sheets->spreadsheets_values->update($spreadsheetId, $range, $body, [
             'valueInputOption' => 'USER_ENTERED',
         ]);
@@ -257,7 +258,7 @@ class GoogleSheetsApiService
 
         $data = collect($ranges)->map(fn (array $item) => new ValueRange([
             'range' => $item['range'],
-            'values' => $item['values'],
+            'values' => $this->normalizeWriteValues($item['values']),
         ]))->all();
         $this->sheets->spreadsheets_values->batchUpdate($spreadsheetId, new BatchUpdateValuesRequest([
             'valueInputOption' => $valueInputOption,
@@ -290,7 +291,7 @@ class GoogleSheetsApiService
     {
         $this->externalWrites->assertAllowed();
 
-        $body = new ValueRange(['values' => $values]);
+        $body = new ValueRange(['values' => $this->normalizeWriteValues($values)]);
         $this->sheets->spreadsheets_values->append($spreadsheetId, $range, $body, [
             'valueInputOption' => 'USER_ENTERED',
             'insertDataOption' => 'INSERT_ROWS',
@@ -301,7 +302,7 @@ class GoogleSheetsApiService
     {
         $this->externalWrites->assertAllowed();
 
-        $body = new ValueRange(['values' => $values]);
+        $body = new ValueRange(['values' => $this->normalizeWriteValues($values)]);
         $response = $this->sheets->spreadsheets_values->append($spreadsheetId, $range, $body, [
             'valueInputOption' => 'USER_ENTERED',
             'insertDataOption' => 'INSERT_ROWS',
@@ -427,6 +428,25 @@ class GoogleSheetsApiService
         ]);
         $this->sheets->spreadsheets->batchUpdate($spreadsheetId, new BatchUpdateSpreadsheetRequest([
             'requests' => [$request],
+        ]));
+    }
+
+    public function appendDimension(string $spreadsheetId, int $sheetId, int $length): void
+    {
+        $this->externalWrites->assertAllowed();
+
+        if ($length < 1) {
+            return;
+        }
+
+        $this->sheets->spreadsheets->batchUpdate($spreadsheetId, new BatchUpdateSpreadsheetRequest([
+            'requests' => [new Request([
+                'appendDimension' => new AppendDimensionRequest([
+                    'sheetId' => $sheetId,
+                    'dimension' => 'ROWS',
+                    'length' => $length,
+                ]),
+            ])],
         ]));
     }
 
@@ -575,6 +595,32 @@ class GoogleSheetsApiService
         }
 
         return $letter;
+    }
+
+    /**
+     * Google\Model removes null values from nested arrays. Normalize every write
+     * row to a dense list so ValueRange serializes rows as JSON arrays.
+     *
+     * @param  array<int|string, mixed>  $values
+     * @return list<list<mixed>>
+     */
+    private function normalizeWriteValues(array $values): array
+    {
+        return array_values(array_map(function (mixed $row): array {
+            if (! is_array($row)) {
+                return [(string) ($row ?? '')];
+            }
+            $keys = array_keys($row);
+            $isNumericRow = $keys === [] || count(array_filter($keys, 'is_int')) === count($keys);
+            if (! $isNumericRow) {
+                $row = array_values($row);
+            } else {
+                $lastIndex = $keys === [] ? -1 : max($keys);
+                $row = array_map(fn (int $index): mixed => $row[$index] ?? '', range(0, $lastIndex));
+            }
+
+            return array_values(array_map(fn (mixed $value): mixed => $value ?? '', $row));
+        }, $values));
     }
 
     private function cellMetadata($cell): ?array

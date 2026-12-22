@@ -16,10 +16,12 @@ use App\Services\GoogleSheetsApiService;
 use App\Services\ProjectLeadPushService;
 use App\ValueObjects\GoogleSheetsAppendResult;
 use Google\Service\Exception as GoogleServiceException;
+use Google\Service\Sheets\ValueRange;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Sleep;
 use Illuminate\Support\Str;
+use Mockery;
 use ReflectionMethod;
 use Tests\TestCase;
 
@@ -120,7 +122,7 @@ class ProjectLeadPushWp30cTest extends TestCase
 
         $this->assertSame('success', $summary['status'], (string) ($summary['error'] ?? ''));
         $this->assertSame(1, $summary['appended']);
-        $this->assertCount(1, $this->fake->appends);
+        $this->assertSame("'Lead'!A2:L2", $this->fake->writtenRanges[0]['range']);
 
         $row = $this->fake->tables['Lead'][1];
         $this->assertSame("'LEAD-001", $row[0]);
@@ -174,7 +176,7 @@ class ProjectLeadPushWp30cTest extends TestCase
 
         $this->assertSame(1, $summary['pindah_proyek']);
         $this->assertNotSame('', $this->fake->tables['Lead'][1][16]);
-        $this->assertCount(1, $this->fake->appends);
+        $this->assertSame("'Lead'!A2:L2", $this->fake->writtenRanges[0]['range']);
         $this->assertSame($newProject->id, $lead->fresh()->project_id);
         $this->assertDatabaseMissing('project_lead_pushes', [
             'project_spreadsheet_id' => $oldSpreadsheet->id,
@@ -267,6 +269,134 @@ class ProjectLeadPushWp30cTest extends TestCase
         $this->assertNull($match->invoke($service, 'Muhammad Ali Reza Al Khadzim', ['Hartawan Candra Putra']));
     }
 
+    public function test_wp30c5_real_value_range_serialization_keeps_every_project_lead_row_as_json_array(): void
+    {
+        $method = new ReflectionMethod(ProjectLeadPushService::class, 'fullWidthRow');
+        $method->setAccessible(true);
+        $row = $method->invoke(app(ProjectLeadPushService::class), ['LEAD-001', '', '2026-12-18', '', '', '', '', '', '', '', '', 'Catatan'], (string) Str::uuid(), [
+            'oasis_sync_id' => 15,
+            'oasis_deleted_at' => 16,
+            'oasis_deleted_by' => 17,
+        ], 18);
+
+        $valueRange = new ValueRange(['values' => [$row]]);
+        $payload = json_decode((string) json_encode($valueRange->toSimpleObject(), JSON_THROW_ON_ERROR), true, 512, JSON_THROW_ON_ERROR);
+
+        $this->assertIsArray($payload['values'][0]);
+        $this->assertSame(array_keys($row), array_keys($payload['values'][0]));
+        $this->assertStringStartsWith('[', json_encode($payload['values'][0], JSON_THROW_ON_ERROR));
+    }
+
+    public function test_wp30c5_lead_write_ignores_m_to_o_dropdown_rows_and_starts_at_row_two(): void
+    {
+        $this->fake->tables['Lead'] = [self::LEAD_HEADERS];
+        $this->fake->leadGridRowCount = 16;
+        $this->fake->columnData = [
+            ['range' => 'Lead!M2:O16', 'values' => array_fill(0, 15, ['Referral', 'WhatsApp', 'Follow Up'])],
+        ];
+        $this->lead();
+
+        $summary = $this->push();
+
+        $this->assertSame('success', $summary['status']);
+        $this->assertSame(1, $summary['appended']);
+        $this->assertSame("'Lead'!A2:L2", $this->fake->writtenRanges[0]['range']);
+        $this->assertSame("'Lead'!P2:P2", $this->fake->writtenRanges[1]['range']);
+        $this->assertSame([], array_filter($this->fake->writtenRanges, fn (array $item): bool => preg_match('/[M-O]/', $item['range']) === 1));
+    }
+
+    public function test_wp30c5_lead_write_starts_after_last_nonempty_column_a_to_l_row(): void
+    {
+        $existing = array_fill(0, 18, '');
+        $existing[0] = 'LEAD-OLD';
+        $existing[6] = 'Existing';
+        $this->fake->tables['Lead'][] = $existing;
+        $this->fake->leadGridRowCount = 16;
+        $this->lead();
+
+        $this->push();
+
+        $this->assertSame("'Lead'!A3:L3", $this->fake->writtenRanges[0]['range']);
+        $this->assertSame("'Lead'!P3:P3", $this->fake->writtenRanges[1]['range']);
+    }
+
+    public function test_wp30c5_three_backfill_batches_use_contiguous_explicit_rows(): void
+    {
+        for ($i = 1; $i <= 1001; $i++) {
+            $this->lead([
+                'external_lead_id' => 'LEAD-'.str_pad((string) $i, 4, '0', STR_PAD_LEFT),
+                'external_sync_id' => (string) Str::uuid(),
+            ]);
+        }
+        $this->fake->leadGridRowCount = 1002;
+
+        $summary = $this->push(backfill: true);
+
+        $this->assertSame('success', $summary['status']);
+        $this->assertSame(1001, $summary['appended']);
+        $dataRanges = collect($this->fake->writtenRanges)->filter(fn (array $item): bool => str_contains($item['range'], ':L'))->values();
+        $this->assertSame(["'Lead'!A2:L501", "'Lead'!A502:L1001", "'Lead'!A1002:L1002"], $dataRanges->filter(fn (array $item): bool => str_contains($item['range'], ':L'))->pluck('range')->all());
+        $syncRanges = collect($this->fake->writtenRanges)->filter(fn (array $item): bool => str_contains($item['range'], "'Lead'!P"))->pluck('range')->all();
+        $this->assertSame(["'Lead'!P2:P501", "'Lead'!P502:P1001", "'Lead'!P1002:P1002"], $syncRanges);
+    }
+
+    public function test_wp30c5_lead_write_expands_grid_without_inserting_rows(): void
+    {
+        $this->fake->leadGridRowCount = 1;
+        $this->lead();
+
+        $this->push();
+
+        $this->assertSame([['sheetId' => 1, 'dimension' => 'ROWS', 'startIndex' => 1, 'length' => 1]], $this->fake->appendDimensions);
+    }
+
+    public function test_wp30c5_http_400_message_ignores_404_and_429_text_and_does_not_retry(): void
+    {
+        Sleep::fake();
+        $this->lead();
+        $this->fake->batchUpdateFailure = new GoogleServiceException('404 429 invalid payload', 400, null, [['reason' => 'invalid']]);
+        Log::spy();
+
+        $summary = $this->push();
+
+        $this->assertSame('gagal', $summary['status']);
+        $this->assertSame('Google menolak format data yang dikirim (400). Data belum tertulis pada langkah ini.', $summary['error']);
+        Sleep::assertNeverSlept();
+        Log::shouldHaveReceived('warning')->with('project_lead_push_failed', Mockery::on(
+            fn (array $context): bool => ($context['http_code'] ?? null) === 400
+                && ($context['error_type'] ?? null) === 'invalid_json_payload'
+                && ! str_contains((string) json_encode($context), '404 429 invalid payload')
+        ));
+    }
+
+    public function test_wp30c5_batch_two_failure_reports_first_batch_and_retry_has_no_duplicate_rows(): void
+    {
+        Sleep::fake();
+        for ($i = 1; $i <= 501; $i++) {
+            $this->lead([
+                'external_lead_id' => 'LEAD-'.str_pad((string) $i, 4, '0', STR_PAD_LEFT),
+                'external_sync_id' => (string) Str::uuid(),
+            ]);
+        }
+        $this->fake->leadGridRowCount = 501;
+        foreach ([2, 3, 4] as $attempt) {
+            $this->fake->batchUpdateFailuresByAttempt[$attempt] = new GoogleServiceException('failed', 503);
+        }
+
+        $first = $this->push(backfill: true);
+
+        $this->assertSame('gagal', $first['status']);
+        $this->assertSame(500, $first['appended']);
+        $this->assertCount(500, $this->fake->storedLeadRows);
+
+        $second = $this->push(backfill: true);
+
+        $this->assertSame('success', $second['status']);
+        $this->assertSame(1, $second['appended']);
+        $this->assertCount(501, $this->fake->storedLeadRows);
+        $this->assertSame(501, collect($this->fake->storedLeadRows)->pluck(0)->unique()->count());
+    }
+
     public function test_wp30c4_sales_pic_exact_match_wins_over_longer_prefix_option(): void
     {
         $match = new ReflectionMethod(ProjectLeadPushService::class, 'matchSalesPic');
@@ -324,7 +454,7 @@ class ProjectLeadPushWp30cTest extends TestCase
         $this->assertLessThan(6.0, $sleeps[0]);
     }
 
-    public function test_wp30c4_persistent_429_on_append_exhausts_five_attempts_and_logs_step_and_http_code(): void
+    public function test_wp30c5_persistent_429_on_explicit_write_exhausts_five_attempts_and_logs_step_and_http_code(): void
     {
         Sleep::fake();
         $sleeps = [];
@@ -334,7 +464,7 @@ class ProjectLeadPushWp30cTest extends TestCase
         $this->lead();
         $failure = $this->googleQuotaExceeded();
         foreach (range(1, 5) as $attempt) {
-            $this->fake->appendFailuresByAttempt[$attempt] = $failure;
+            $this->fake->batchUpdateFailuresByAttempt[$attempt] = $failure;
         }
         Log::spy();
 
@@ -342,14 +472,14 @@ class ProjectLeadPushWp30cTest extends TestCase
 
         $this->assertSame('gagal', $summary['status']);
         $this->assertSame(0, $summary['appended']);
-        $this->assertSame(5, $this->fake->appendAttempts);
+        $this->assertSame(5, $this->fake->batchUpdateAttempts);
         $this->assertCount(1, $this->fake->tables['Lead']);
         $this->assertCount(4, $sleeps);
         foreach ([5.0, 15.0, 30.0, 60.0] as $index => $base) {
             $this->assertGreaterThanOrEqual($base, $sleeps[$index]);
             $this->assertLessThan($base + 1.0, $sleeps[$index]);
         }
-        Log::shouldHaveReceived('warning')->with('project_lead_push_failed', \Mockery::on(
+        Log::shouldHaveReceived('warning')->with('project_lead_push_failed', Mockery::on(
             function (array $context): bool {
                 $encoded = (string) json_encode($context);
 
@@ -362,24 +492,25 @@ class ProjectLeadPushWp30cTest extends TestCase
         ));
     }
 
-    public function test_wp30c4_append_5xx_is_not_retried_even_when_message_mentions_429(): void
+    public function test_wp30c5_explicit_lead_write_retries_5xx_even_when_message_mentions_429(): void
     {
         Sleep::fake();
         $this->lead();
-        // Pesan menyebut 429/rate, tetapi kode HTTP-nya 503: tidak boleh diulang agar tidak duplikat.
-        $this->fake->appendFailuresByAttempt[1] = new GoogleServiceException('429 rate limit too many requests', 503);
+        // Pesan menyebut 429/rate, tetapi kode HTTP-nya 503: klasifikasi tetap dari kode.
+        $this->fake->batchUpdateFailuresByAttempt[1] = new GoogleServiceException('429 rate limit too many requests', 503);
+        $this->fake->batchUpdateFailuresByAttempt[2] = new GoogleServiceException('server error', 503);
 
         $summary = $this->push();
 
-        $this->assertSame('gagal', $summary['status']);
-        $this->assertSame(0, $summary['appended']);
-        $this->assertSame(1, $this->fake->appendAttempts);
-        Sleep::assertNeverSlept();
-        $this->assertCount(1, $this->fake->tables['Lead']);
-        $this->assertSame(0, ProjectLeadPush::query()->count());
+        $this->assertSame('success', $summary['status']);
+        $this->assertSame(1, $summary['appended']);
+        $this->assertSame(3, $this->fake->batchUpdateAttempts);
+        Sleep::assertSleptTimes(2);
+        $this->assertCount(2, $this->fake->tables['Lead']);
+        $this->assertSame(1, ProjectLeadPush::query()->count());
     }
 
-    public function test_wp30c4_failure_on_second_batch_reports_first_batch_and_next_push_has_no_duplicates(): void
+    public function test_wp30c5_failure_on_second_batch_reports_first_batch_and_next_push_has_no_duplicates(): void
     {
         Sleep::fake();
         for ($i = 1; $i <= 501; $i++) {
@@ -388,7 +519,9 @@ class ProjectLeadPushWp30cTest extends TestCase
                 'external_sync_id' => (string) Str::uuid(),
             ]);
         }
-        $this->fake->appendFailuresByAttempt[2] = new GoogleServiceException('server error', 503);
+        foreach ([2, 3, 4] as $attempt) {
+            $this->fake->batchUpdateFailuresByAttempt[$attempt] = new GoogleServiceException('server error', 503);
+        }
 
         $first = $this->push(backfill: true);
 
@@ -490,7 +623,7 @@ class ProjectLeadPushWp30cTest extends TestCase
         $this->assertSame(0, $second['appended']);
         $this->assertSame(0, $second['updated']);
         $this->assertSame(1, $second['skipped']);
-        $this->assertCount(1, $this->fake->appends);
+        $this->assertSame("'Lead'!A2:L2", $this->fake->writtenRanges[0]['range']);
 
         $lead->forceFill(['phone' => '08999999999'])->save();
         $third = $this->push();
@@ -636,6 +769,24 @@ class FakeProjectGoogle extends GoogleSheetsApiService
     /** @var list<array> */
     public array $batchUpdates = [];
 
+    /** @var list<array{range:string,values:array,syncRange?:string}> */
+    public array $writtenRanges = [];
+
+    /** @var list<array{sheetId:int,dimension:string,startIndex:int,length:int}> */
+    public array $appendDimensions = [];
+
+    public int $leadGridRowCount = 1000;
+
+    public ?\Throwable $batchUpdateFailure = null;
+
+    /** @var array<int, \Throwable> */
+    public array $batchUpdateFailuresByAttempt = [];
+
+    public int $batchUpdateAttempts = 0;
+
+    /** @var list<list<string>> */
+    public array $storedLeadRows = [];
+
     public int $sheetTitlesCalls = 0;
 
     public int $sheetTitlesFailuresRemaining = 0;
@@ -666,6 +817,17 @@ class FakeProjectGoogle extends GoogleSheetsApiService
         }
 
         return array_keys($this->tables);
+    }
+
+    public function sheetMetadata(string $spreadsheetId): array
+    {
+        return [['title' => 'Lead', 'sheet_id' => 1, 'row_count' => $this->leadGridRowCount, 'column_count' => 18]];
+    }
+
+    public function appendDimension(string $spreadsheetId, int $sheetId, int $length): void
+    {
+        $this->appendDimensions[] = ['sheetId' => $sheetId, 'dimension' => 'ROWS', 'startIndex' => $this->leadGridRowCount, 'length' => $length];
+        $this->leadGridRowCount += $length;
     }
 
     public function sheetIds(string $spreadsheetId): array
@@ -730,16 +892,34 @@ class FakeProjectGoogle extends GoogleSheetsApiService
 
     public function batchUpdateRanges(string $spreadsheetId, array $ranges, string $valueInputOption = 'USER_ENTERED'): void
     {
+        $this->batchUpdateAttempts++;
+        if (isset($this->batchUpdateFailuresByAttempt[$this->batchUpdateAttempts])) {
+            throw $this->batchUpdateFailuresByAttempt[$this->batchUpdateAttempts];
+        }
+        if ($this->batchUpdateFailure !== null) {
+            throw $this->batchUpdateFailure;
+        }
         $this->batchUpdates[] = ['ranges' => $ranges, 'option' => $valueInputOption];
         foreach ($ranges as $item) {
             $range = $item['range'];
+            if (str_contains($range, "'Lead'!A") || str_contains($range, "'Lead'!P")) {
+                $this->writtenRanges[] = ['range' => $range, 'values' => $item['values']];
+            }
             if (! preg_match('/([A-Z]+)(\d+)(?::([A-Z]+)(\d+))?/', $range, $m)) {
                 continue;
             }
             $startCol = $this->colToIndex($m[1]);
             $startRow = (int) $m[2];
-            foreach ($item['values'][0] as $offset => $value) {
-                $this->tables['Lead'][$startRow - 1][$startCol + $offset] = (string) ($value ?? '');
+            foreach ($item['values'] as $rowOffset => $rowValues) {
+                $tableRow = $startRow - 1 + $rowOffset;
+                $this->tables['Lead'][$tableRow] ??= [];
+                $this->tables['Lead'][$tableRow] = array_pad($this->tables['Lead'][$tableRow], 18, '');
+                foreach ($rowValues as $columnOffset => $value) {
+                    $this->tables['Lead'][$tableRow][$startCol + $columnOffset] = (string) ($value ?? '');
+                }
+                if ($startCol === 0 && count($rowValues) === 12) {
+                    $this->storedLeadRows[] = array_slice($this->tables['Lead'][$tableRow], 0, 12);
+                }
             }
         }
     }

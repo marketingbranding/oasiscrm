@@ -569,6 +569,28 @@ class DanaTalanganInteractionTest extends TestCase
         $this->assertSoftDeleted('dana_talangans', ['id' => $record->id]);
     }
 
+    public function test_wp245_supervisor_dana_view_hides_mutation_controls_and_action_column(): void
+    {
+        [$branch, $admin] = $this->makeBranchAndUser();
+        $project = $this->makeProject($branch);
+        $supervisor = User::factory()->create([
+            'role_id' => Role::query()->where('slug', 'supervisor')->value('id'),
+            'branch_id' => $branch->id,
+            'password_changed_at' => now(),
+        ]);
+        $supervisor->assignedProjects()->attach($project->id, ['is_primary' => true, 'is_active' => true]);
+        $record = $this->makeRecord($branch, $admin);
+        $record->update(['project_id' => $project->id, 'project_name' => $project->project_name]);
+
+        $html = $this->actingAs($supervisor)->get(route('dana-talangan.index'))->assertOk()->getContent();
+
+        $this->assertStringNotContainsString('Pilih data', $html);
+        $this->assertStringNotContainsString('bulk-destroy', $html);
+        $this->assertStringNotContainsString(route('dana-talangan.payments.store', $record), $html);
+        $this->assertStringNotContainsString(route('dana-talangan.update', $record), $html);
+        $this->assertStringNotContainsString(route('dana-talangan.destroy', $record), $html);
+    }
+
     public function test_unauthorized_roles_still_denied_index(): void
     {
         [$branch] = $this->makeBranchAndUser();
@@ -596,6 +618,35 @@ class DanaTalanganInteractionTest extends TestCase
             'selected_ids' => (string) $record->id,
             'new_status' => 'lunas',
         ])->assertForbidden();
+    }
+
+    public function test_wp245_read_only_supervisor_cannot_mutate_dana_talangan_endpoints(): void
+    {
+        [$branch, $admin] = $this->makeBranchAndUser();
+        $project = $this->makeProject($branch);
+        $supervisor = User::factory()->create([
+            'role_id' => Role::query()->where('slug', 'supervisor')->value('id'),
+            'branch_id' => $branch->id,
+            'password_changed_at' => now(),
+        ]);
+        $supervisor->assignedProjects()->attach($project->id, ['is_primary' => true, 'is_active' => true]);
+        $record = $this->makeRecord($branch, $admin);
+        $record->update(['project_id' => $project->id, 'project_name' => $project->project_name]);
+
+        $payload = [
+            'tanggal' => '2026-07-07',
+            'nama_konsumen' => 'Supervisor Tidak Berhak',
+            'project_name' => $project->project_name,
+            'status' => 'sanggup',
+            'expected_updated_at' => app(OptimisticLockService::class)->token($record),
+        ];
+
+        $this->actingAs($supervisor)->post(route('dana-talangan.store'), $payload)->assertForbidden();
+        $this->actingAs($supervisor)->put(route('dana-talangan.update', $record), $payload)->assertForbidden();
+        $this->actingAs($supervisor)->delete(route('dana-talangan.destroy', $record))->assertForbidden();
+        $this->actingAs($supervisor)->post(route('dana-talangan.bulk-update'), ['selected_ids' => (string) $record->id])->assertForbidden();
+        $this->actingAs($supervisor)->post(route('dana-talangan.bulk-destroy'), ['selected_ids' => (string) $record->id])->assertForbidden();
+        $this->actingAs($supervisor)->post(route('dana-talangan.retry', $record))->assertForbidden();
     }
 
     public function test_assigned_scope_blocks_same_branch_other_project_dana_talangan_everywhere(): void

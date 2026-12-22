@@ -604,6 +604,8 @@ class DanaTalanganController extends Controller
 
     public function importStore(Request $request)
     {
+        abort_unless($request->user()->can('create', DanaTalangan::class), 403);
+
         return $this->traitImportStore($request);
     }
 
@@ -612,7 +614,7 @@ class DanaTalanganController extends Controller
         abort_unless($request->user()->hasPermission('bridge_fund.manage'), 403);
         $deleted = 0;
         $failed = 0;
-        foreach ($this->bulkRecords($request) as $record) {
+        foreach ($this->bulkRecords($request, 'delete') as $record) {
             try {
                 $service->delete($record, $request->user());
                 $deleted++;
@@ -630,7 +632,7 @@ class DanaTalanganController extends Controller
         abort_unless($request->user()->hasPermission('bridge_fund.manage'), 403);
         $status = $request->validate(['new_status' => 'required|in:belum_ditentukan,sanggup,tidak_sanggup,lunas'])['new_status'];
         $updated = 0;
-        foreach ($this->bulkRecords($request) as $record) {
+        foreach ($this->bulkRecords($request, 'update') as $record) {
             $record->update(['status' => $status, 'updated_by' => $request->user()->id]);
             $service->updated($record, $request->user());
             $updated++;
@@ -794,7 +796,7 @@ class DanaTalanganController extends Controller
         $data['id_transaksi'] = $application->id_transaksi;
     }
 
-    private function bulkRecords(Request $request)
+    private function bulkRecords(Request $request, string $ability)
     {
         $ids = array_filter(explode(',', $request->input('selected_ids', '')));
         if (empty($ids)) {
@@ -805,6 +807,7 @@ class DanaTalanganController extends Controller
         $records = DanaTalangan::visibleTo(Auth::user(), 'manage')->whereIn('id', $ids)->get();
         abort_unless($records->count() === count($ids), 403);
         foreach ($records as $record) {
+            abort_unless(Auth::user()->can($ability, $record), 403);
             abort_unless($this->workspaceAccess->canEditBranch(Auth::user(), (int) $record->branch_id), 403);
         }
 

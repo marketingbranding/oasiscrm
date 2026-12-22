@@ -38,7 +38,7 @@ class NavigationServiceTest extends TestCase
 
         $this->assertSame(['Dashboard', 'Tugas & Konten', 'Buku Saku Sales', 'Riwayat Tim', 'Antrean Lead', 'Changelog'], $this->labels($coordinator));
         $this->assertContains('Database', $this->labels($branchManager));
-        $this->assertNotContains('Pengeluaran', $this->labels($branchManager));
+        $this->assertContains('Pengeluaran', $this->labels($branchManager));
         $this->assertContains('User', $this->labels($branchManager));
         $this->assertNotContains('Cabang', $this->labels($branchManager));
         $this->assertNotContains('Proyek', $this->labels($branchManager));

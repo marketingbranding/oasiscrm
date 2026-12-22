@@ -1,7 +1,22 @@
 {
   "captured_at": "2026-11-20",
   "basis": "Database permission state before PRD v3 role merge",
+  "wp_2_45_note": "WP-2.45 does not alter the legacy admin/sas/sam/staff parity profiles; it narrows branch_manager and supervisor finance permissions and adds scoped expense input to the legacy admin mapping.",
   "permission_resolution": "User::hasPermission() reads primary role permissions only; supplemental role_user memberships do not grant permissions.",
+  "wp_2_45_target_permissions": {
+    "branch_manager": [
+      "bridge_fund.view", "bridge_fund.export", "bridge_fund.view_branch", "bridge_fund.export_branch",
+      "expenses.view", "expenses.export", "expenses.view_branch", "expenses.export_branch"
+    ],
+    "supervisor": [
+      "bridge_fund.view", "bridge_fund.export", "bridge_fund.view_assigned", "bridge_fund.export_assigned",
+      "expenses.view", "expenses.export", "expenses.view_assigned", "expenses.export_assigned"
+    ],
+    "admin": [
+      "expenses.view", "expenses.create", "expenses.update", "expenses.cancel", "expenses.export",
+      "expenses.view_branch", "expenses.manage_branch", "expenses.export_branch"
+    ]
+  },
   "users": {
     "admin": [
       {"id": 4, "primary_role": "admin", "supplemental_roles": []},

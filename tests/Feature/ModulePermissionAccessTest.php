@@ -108,7 +108,7 @@ class ModulePermissionAccessTest extends TestCase
         $this->actingAs($sales)->get(route('expenses.index'))->assertForbidden();
     }
 
-    public function test_branch_manager_expenses_and_categories_stay_forbidden(): void
+    public function test_wp245_branch_manager_can_view_expenses_but_not_manage_categories_or_other_branches(): void
     {
         $branch = $this->expenseBranch('Solo');
         $otherBranch = $this->expenseBranch('Pati');
@@ -117,19 +117,21 @@ class ModulePermissionAccessTest extends TestCase
         $otherCreator = $this->expenseUser('pusat', $otherBranch);
         $hidden = $this->expense(['branch' => $otherBranch, 'category' => $category, 'creator' => $otherCreator, 'description' => 'Biaya cabang lain']);
 
-        $this->actingAs($branchManager)->get(route('expenses.index'))->assertForbidden();
+        $this->actingAs($branchManager)->get(route('expenses.index'))->assertOk();
         $this->actingAs($branchManager)->get(route('expenses.show', $hidden))->assertForbidden();
         $this->actingAs($branchManager)->get(route('expense-categories.index'))->assertForbidden();
     }
 
-    public function test_admin_expense_routes_stay_forbidden(): void
+    public function test_wp245_admin_can_access_expense_routes_but_not_categories(): void
     {
         $branch = $this->expenseBranch('Admin Expense Branch');
         $admin = $this->expenseUser('admin', $branch);
 
-        foreach (['expenses.index', 'expenses.create', 'expenses.export', 'expense-categories.index'] as $routeName) {
-            $this->actingAs($admin)->get(route($routeName))->assertForbidden();
-        }
+        $this->actingAs($admin)->get(route('expenses.index'))->assertOk();
+        $this->actingAs($admin)->get(route('expenses.create'))->assertOk();
+        $this->actingAs($admin)->get(route('expenses.export'))->assertRedirect();
+
+        $this->actingAs($admin)->get(route('expense-categories.index'))->assertForbidden();
     }
 
     public function test_lead_source_show_keeps_redirect_behavior_and_controller_guard(): void

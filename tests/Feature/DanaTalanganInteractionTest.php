@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Imports\DanaTalanganImport;
 use App\Models\Branch;
 use App\Models\DanaTalangan;
+use App\Models\DanaTalanganPayment;
 use App\Models\LeadMaster;
 use App\Models\Permission;
 use App\Models\Role;
@@ -12,7 +13,9 @@ use App\Models\User;
 use App\Services\OptimisticLockService;
 use App\Support\DanaTalanganMoney;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\IOFactory;
@@ -630,6 +633,7 @@ class DanaTalanganInteractionTest extends TestCase
             'password_changed_at' => now(),
         ]);
         $supervisor->assignedProjects()->attach($project->id, ['is_primary' => true, 'is_active' => true]);
+        $supervisor->roles()->attach(Role::query()->where('slug', 'admin')->firstOrFail());
         $record = $this->makeRecord($branch, $admin);
         $record->update(['project_id' => $project->id, 'project_name' => $project->project_name]);
 
@@ -647,6 +651,38 @@ class DanaTalanganInteractionTest extends TestCase
         $this->actingAs($supervisor)->post(route('dana-talangan.bulk-update'), ['selected_ids' => (string) $record->id])->assertForbidden();
         $this->actingAs($supervisor)->post(route('dana-talangan.bulk-destroy'), ['selected_ids' => (string) $record->id])->assertForbidden();
         $this->actingAs($supervisor)->post(route('dana-talangan.retry', $record))->assertForbidden();
+
+        $import = $this->makeImportFile();
+        $this->actingAs($supervisor)->get(route('dana-talangan.import'))->assertForbidden();
+        $this->actingAs($supervisor)->post(route('dana-talangan.import-store'), ['file' => $import])->assertForbidden();
+
+        $paymentPayload = ['paid_at' => '2026-07-07', 'amount' => '10.00', 'is_verified' => '1'];
+        $payment = DanaTalanganPayment::create([
+            'dana_talangan_id' => $record->id,
+            'paid_at' => '2026-07-07',
+            'amount' => '10.00',
+            'is_verified' => true,
+            'created_by' => $admin->id,
+            'evidence_path' => 'dana-talangan/test-proof.pdf',
+        ]);
+        Storage::fake('local');
+        Storage::disk('local')->put('dana-talangan/test-proof.pdf', 'proof');
+        $this->actingAs($supervisor)->post(route('dana-talangan.payments.store', $record), $paymentPayload)->assertForbidden();
+        $this->actingAs($supervisor)->put(route('dana-talangan.payments.update', [$record, $payment]), $paymentPayload)->assertForbidden();
+        $this->actingAs($supervisor)->delete(route('dana-talangan.payments.destroy', [$record, $payment]))->assertForbidden();
+        $this->actingAs($supervisor)->get(route('dana-talangan.payments.evidence', [$record, $payment]))->assertOk();
+        $this->actingAs($supervisor)->getJson(route('dana-talangan.detail', $record))->assertOk();
+        $this->actingAs($supervisor)->get(route('dana-talangan.show', $record))->assertRedirect(route('dana-talangan.edit', $record));
+    }
+
+    private function makeImportFile(): UploadedFile
+    {
+        $spreadsheet = new Spreadsheet;
+        $spreadsheet->getActiveSheet()->fromArray([['Tanggal', 'Nama Konsumen'], ['2026-07-07', 'Import Ditolak']]);
+        $path = tempnam(sys_get_temp_dir(), 'dana-talangan-').'.xlsx';
+        (new Xlsx($spreadsheet))->save($path);
+
+        return new UploadedFile($path, 'dana-talangan.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', null, true);
     }
 
     public function test_assigned_scope_blocks_same_branch_other_project_dana_talangan_everywhere(): void

@@ -63,8 +63,10 @@ class ExpenseAccessTest extends TestCase
         $admin = $this->expenseUser('admin', $branch, 'Admin Cabang');
         $expense = $this->expense(compact('branch', 'project', 'category') + ['creator' => $pusat]);
 
-        $this->actingAs($admin)->get(route('expenses.show', $expense))
-            ->assertOk()->assertSee($expense->description);
+        $html = $this->actingAs($admin)->get(route('expenses.show', $expense))
+            ->assertOk()->assertSee($expense->description)->getContent();
+        $this->assertStringNotContainsString(route('expenses.edit', $expense), $html);
+        $this->assertStringNotContainsString(route('expenses.cancel', $expense), $html);
         $this->actingAs($admin)->get(route('expenses.edit', $expense))->assertForbidden();
         $this->actingAs($admin)->put(route('expenses.update', $expense), $this->validExpensePayload(
             $branch, $project, $category, ['expected_updated_at' => app(OptimisticLockService::class)->token($expense)],

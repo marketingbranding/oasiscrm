@@ -100,6 +100,7 @@ PRD sumber kebenaran: `docs/product/PRD_OASIS_CRM_V3.md` versi 3.3 (D30–D33)
 - Sumber komentar kini tersimpan di kolom `comments.source`; migrasi mengklasifikasikan komentar lama berbasis `user_id` (`human` bila terisi, `system` bila NULL) secara idempoten. Agregat tetap hanya menghitung `human` dan mengecualikan soft-delete.
 | WP-2.4 | 2 | Status peralihan cabang dan laporan paritas | Merged ke fase-2 pada `6479a081` | §9.3 |
 | WP-2.5 | 2 | Dana Talangan di OASIS dan cicilan | Paket A berjalan; desain disetujui | BR-42–BR-44 |
+| WP-2.45 | 2 | Akses Dana Talangan dan Pengeluaran untuk BM, SPV, dan Admin Cabang | Selesai implementasi di branch `wp-2-45-branch-fund-expense-access`; menunggu push, PR, dan CI | §4.4, BR-40, BR-42–BR-44 |
 | WP-2.6 | 2 | Kembali ke NUP di Workspace Konsumen | Merged ke fase-2 pada `657f0ac` | BR-20–BR-22 |
 | WP-2.7 | 2 | Penutup Fase 2: changelog, dokumentasi, verifikasi penuh | Selesai pada `prd-v3/wp-2.7-penutup-fase-2`; sisa: uji lebar HP oleh pemilik | Semua fase 2 |
 | WP-2.8 | 2 | Riwayat Tim: gabungan perubahan Lead dan agenda seluruh turunan | Merged ke fase-2 pada `395fcad` melalui merge `--no-ff`; review scope dan batas 92 hari selesai | BR-50–BR-52 |
@@ -559,6 +560,14 @@ Paket A branch migration state (`e574127`) menetapkan state cabang dan blokir in
 - Default state `sheet`; resolver read-only fallback tidak menulis; operator transition only.
 
 Tab dan hitungan Mundur di Workspace masih membaca `consumer_applications.transaction_status` mentah. Laporan paritas dan dashboard wajib memakai pemetaan kanonis per baris: `REJECT SLIK`/`REJECT BANK` dan status reject terkait → `MUNDUR`, status Ganti Nama/Kembali ke NUP → `DITUTUP`, dan status aktif → `LANJUT`; nilai tak dikenal masuk `needs_review`. Perbaikan harus menjaga laporan gabungan lintas cabang dan tidak mengubah kolom legacy sebagai efek samping.
+
+## WP-2.45 — Akses Dana Talangan dan Pengeluaran
+
+- Permission BM/SPV kini hanya memberi akses lihat dan ekspor sesuai scope cabang/proyek; permission tulis, sinkronisasi, dan scope yang lebih luas dicabut melalui migrasi idempoten dengan audit slug yang benar-benar dicabut.
+- Admin Cabang memperoleh input, ubah, batal beralasan, dan ekspor Pengeluaran dalam cabangnya. Catatan yang dibuat Superadmin atau role utama `pusat` tetap tidak dapat diubah/dibatalkan Admin Cabang tanpa `expenses.manage_all`.
+- Semua mutasi Dana Talangan, termasuk bulk, import, retry, dan cicilan, memeriksa policy serta scope record. UI tidak menampilkan kontrol mutasi untuk pengguna read-only.
+- Regresi mencakup permission legacy, batas cabang/proyek, endpoint proyek, ekspor, total, default form, keadaan SPV tanpa penugasan, catatan pusat, dan perilaku Pusat/Superadmin.
+- Tidak ada cutover produksi atau perubahan flag yang dijalankan oleh agent.
 
 ## WP-2.5 — Dana Talangan di OASIS
 

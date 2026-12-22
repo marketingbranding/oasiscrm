@@ -230,7 +230,7 @@ class PermissionCatalog
                 'organization.view', 'organization.move_user', 'organization.view_history',
                 ...$scoped($branchMonitoringModules, ['branch'], ['view', 'export']),
                 ...$scoped(['bridge_fund', 'expenses'], ['branch'], ['view', 'export']),
-                ...$scoped(['database', 'consumer_progress'], ['branch'], ['view', 'manage', 'export']),
+                ...$scoped(['work_planner', 'database', 'consumer_progress'], ['branch'], ['view', 'manage', 'export']),
                 ...$scoped(['database', 'consumer_progress'], ['branch'], ['sync']),
                 ...$comments,
             ],

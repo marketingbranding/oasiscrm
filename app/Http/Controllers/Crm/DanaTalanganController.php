@@ -219,8 +219,10 @@ class DanaTalanganController extends Controller
         $bridgeSetting = DanaTalanganBridgeSetting::where('spreadsheet_id', $spreadsheetId)->first();
         $canReview = $user->can('manageAll', DanaTalangan::class);
         $canSync = $canReview && config('oasis.spreadsheet_sync_enabled') && config('services.google_sheets.dana_talangan_bridge_enabled') && $bridgeSetting?->mode?->pullEnabled();
-        $canManage = $user->hasPermission('bridge_fund.manage');
-        $canExport = $user->hasPermission('bridge_fund.export');
+        $canManage = $user->can('create', DanaTalangan::class);
+        $canExport = $user->hasPermission('bridge_fund.export')
+            && $user->hasScopedPermission('bridge_fund', 'export')
+            && $allowedBranchIds !== [];
         $openReconciliationCount = $canReview ? DanaTalanganReconciliationItem::where('status', 'open')->count() : 0;
 
         $marketingSuggestionsByProject = $this->marketingSuggestionsByProject($formProjects);
@@ -459,6 +461,7 @@ class DanaTalanganController extends Controller
 
         $danaTalangan->load(['creator', 'payments' => fn ($query) => $query->latest('paid_at')])->loadCount('comments');
         $danaTalangan->setAttribute('payment_summary', app(DanaTalanganPaymentService::class)->summary($danaTalangan));
+        $danaTalangan->setAttribute('can_update', $user->can('update', $danaTalangan));
 
         return response()->json($danaTalangan);
     }
@@ -606,6 +609,8 @@ class DanaTalanganController extends Controller
 
     public function importStore(Request $request)
     {
+        abort_unless($request->user()->can('create', DanaTalangan::class), 403);
+
         return $this->traitImportStore($request);
     }
 
@@ -615,7 +620,7 @@ class DanaTalanganController extends Controller
         $deleted = 0;
         $failed = 0;
         $conflicts = 0;
-        foreach ($this->bulkRecords($request) as $record) {
+        foreach ($this->bulkRecords($request, 'delete') as $record) {
             try {
                 $service->delete($record, $request->user());
                 $deleted++;
@@ -652,8 +657,13 @@ class DanaTalanganController extends Controller
         abort_unless($request->user()->hasPermission('bridge_fund.manage'), 403);
         $status = $request->validate(['new_status' => 'required|in:belum_ditentukan,sanggup,tidak_sanggup,lunas'])['new_status'];
         $updated = 0;
-        foreach ($this->bulkRecords($request) as $record) {
-            $record->update(['status' => $status, 'updated_by' => $request->user()->id]);
+        foreach ($this->bulkRecords($request, 'update') as $record) {
+            $record->update([
+                'status' => $status,
+                'updated_by' => $request->user()->id,
+                'status_auto_lunas' => false,
+                'status_before_auto_lunas' => null,
+            ]);
             $service->updated($record, $request->user());
             $updated++;
         }
@@ -669,11 +679,7 @@ class DanaTalanganController extends Controller
         abort_unless($this->workspaceAccess->canEditBranch($user, $danaTalangan->branch_id), 403);
         $result = $service->retry($danaTalangan, $user);
 
-        $message = ($result['status'] ?? null) === 'deleted'
-            ? 'Data berhasil dihapus.'
-            : (($result['ok'] ?? false) ? 'Pengiriman ulang berhasil.' : 'Pengiriman ulang belum berhasil; periksa rekonsiliasi.');
-
-        return back()->with(($result['ok'] ?? false) ? 'success' : 'warning', $message);
+        return back()->with(($result['ok'] ?? false) ? 'success' : 'warning', ($result['ok'] ?? false) ? 'Pengiriman ulang berhasil.' : 'Pengiriman ulang belum berhasil; periksa rekonsiliasi.');
     }
 
     public function reconciliation(Request $request)
@@ -820,7 +826,7 @@ class DanaTalanganController extends Controller
         $data['id_transaksi'] = $application->id_transaksi;
     }
 
-    private function bulkRecords(Request $request)
+    private function bulkRecords(Request $request, string $ability)
     {
         $ids = array_filter(explode(',', $request->input('selected_ids', '')));
         if (empty($ids)) {
@@ -831,6 +837,7 @@ class DanaTalanganController extends Controller
         $records = DanaTalangan::visibleTo(Auth::user(), 'manage')->whereIn('id', $ids)->get();
         abort_unless($records->count() === count($ids), 403);
         foreach ($records as $record) {
+            abort_unless(Auth::user()->can($ability, $record), 403);
             abort_unless($this->workspaceAccess->canEditBranch(Auth::user(), (int) $record->branch_id), 403);
         }
 

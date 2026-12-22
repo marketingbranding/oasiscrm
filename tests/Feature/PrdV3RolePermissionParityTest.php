@@ -67,10 +67,13 @@ class PrdV3RolePermissionParityTest extends TestCase
                 'staff_type' => $staffType,
             ]);
             $expected = $snapshot['effective_permissions_by_primary_role'][$legacyRole];
+            if ($staffType === 'admin_cabang') {
+                $expected = array_merge($expected, $snapshot['wp_2_45_target_permissions']['admin']);
+            }
             if ($staffType === 'sales') {
                 $expected[] = 'consumer_progress.manage';
-                sort($expected);
             }
+            sort($expected);
             $actual = collect(PermissionCatalog::permissions())
                 ->pluck('slug')
                 ->filter(fn (string $permission): bool => $user->hasPermission($permission))

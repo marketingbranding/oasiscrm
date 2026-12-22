@@ -101,6 +101,8 @@ PRD sumber kebenaran: `docs/product/PRD_OASIS_CRM_V3.md` versi 3.3 (D30–D33)
 | WP-2.4 | 2 | Status peralihan cabang dan laporan paritas | Merged ke fase-2 pada `6479a081` | §9.3 |
 | WP-2.5 | 2 | Dana Talangan di OASIS dan cicilan | Paket A berjalan; desain disetujui | BR-42–BR-44 |
 | WP-2.42 | 2 | Penghapusan lokal Dana Talangan saat bridge mati atau OASIS menjadi sumber utama | Selesai implementasi; menunggu review dan CI. Bridge aktif tetap memakai pemeriksaan tombstone; sinkronisasi lama tidak menghidupkan kembali data soft-delete. | BR-42–BR-44; transisi sumber data per cabang |
+| WP-2.45 | 2 | Akses Dana Talangan dan Pengeluaran untuk BM, SPV, dan Admin Cabang | Selesai implementasi di branch `wp-2-45-branch-fund-expense-access`; menunggu push, PR, dan CI | §4.4, BR-40, BR-42-BR-44 |
+| WP-2.45.1 | 2 | Perbaikan hasil UAT staging PR #54 | Selesai implementasi; tombol Edit detail mengikuti policy, offset kolom beku menyesuaikan kolom centang, label ekspor mengikuti aksi, dan tulis Pengeluaran/Kategori ditolak saat impersonasi | WP-2.45 |
 | WP-2.6 | 2 | Kembali ke NUP di Workspace Konsumen | Merged ke fase-2 pada `657f0ac` | BR-20–BR-22 |
 | WP-2.7 | 2 | Penutup Fase 2: changelog, dokumentasi, verifikasi penuh | Selesai pada `prd-v3/wp-2.7-penutup-fase-2`; sisa: uji lebar HP oleh pemilik | Semua fase 2 |
 | WP-2.8 | 2 | Riwayat Tim: gabungan perubahan Lead dan agenda seluruh turunan | Merged ke fase-2 pada `395fcad` melalui merge `--no-ff`; review scope dan batas 92 hari selesai | BR-50–BR-52 |
@@ -569,6 +571,22 @@ Tab dan hitungan Mundur di Workspace masih membaca `consumer_applications.transa
 - Pesan hapus tunggal dan bulk tidak mengekspos istilah teknis `tombstone`/`remote`; kegagalan aktif bridge menyebut spreadsheet tidak dapat dihubungi.
 - Regresi: `DanaTalanganBridgeTest` (BR-42–BR-44: flag global, hapus lokal, sumber utama cabang, retry, dan active bridge), `DanaTalanganGoogleSyncTest` (UUID/fingerprint soft-delete), dan `DanaTalanganInteractionTest` (pesan tunggal/bulk dan scope existing).
 - Changelog: migrasi `2026_12_22_140000_add_wp242_dana_talangan_local_delete_changelog.php`.
+
+## WP-2.45 — Akses Dana Talangan dan Pengeluaran
+
+- Permission BM/SPV kini hanya memberi akses lihat dan ekspor sesuai scope cabang/proyek; permission tulis, sinkronisasi, dan scope yang lebih luas dicabut melalui migrasi idempoten dengan audit slug yang benar-benar dicabut.
+- Admin Cabang memperoleh input, ubah, batal beralasan, dan ekspor Pengeluaran dalam cabangnya. Catatan yang dibuat Superadmin atau role utama `pusat` tetap tidak dapat diubah/dibatalkan Admin Cabang tanpa `expenses.manage_all`.
+- Semua mutasi Dana Talangan, termasuk bulk, import, retry, dan cicilan, memeriksa policy serta scope record. UI tidak menampilkan kontrol mutasi untuk pengguna read-only.
+- Regresi mencakup permission legacy, batas cabang/proyek, endpoint proyek, ekspor, total, default form, keadaan SPV tanpa penugasan, catatan pusat, dan perilaku Pusat/Superadmin.
+- Tidak ada cutover produksi atau perubahan flag yang dijalankan oleh agent.
+
+### WP-2.45.1 - Perbaikan hasil UAT staging
+
+- Endpoint detail Dana Talangan mengirim `can_update` dari policy; modal memakai nilai itu sehingga tombol Edit hanya tampil untuk pengguna yang boleh mengubah record.
+- Tabel Dana Talangan memberi penanda `no-select-col` saat kolom centang tidak dirender; offset kolom No menjadi `0` dan kolom Nama menjadi `44px`. Tampilan pengguna yang boleh mengelola tidak berubah.
+- Label tombol menjadi `Export/Import`, `Export`, atau `Import` sesuai aksi yang tersedia.
+- Route tulis Pengeluaran dan Kategori Pengeluaran memakai `not.impersonating` setelah middleware permission.
+- Changelog: migrasi `2026_12_22_170000_add_wp2451_uat_changelog.php`.
 
 ## WP-2.5 — Dana Talangan di OASIS
 

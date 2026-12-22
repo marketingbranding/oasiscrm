@@ -1,8 +1,11 @@
 @props(['exportRoute' => '', 'importRoute' => '', 'params' => [], 'canExport' => true, 'canImport' => true])
+@php
+    $label = $canExport && $canImport ? 'Export/Import' : ($canExport ? 'Export' : 'Import');
+@endphp
 <div class="relative" x-data="{ exportOpen: false }" @click.outside="exportOpen = false">
     <button type="button" @click="exportOpen = !exportOpen"
             class="bg-white text-black px-4 py-1.5 text-sm font-[Helvetica] font-bold border-2 border-black rounded-none hover:bg-gray-100 flex items-center gap-1">
-        ↓ Export/Import
+        ↓ {{ $label }}
         <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
         </svg>

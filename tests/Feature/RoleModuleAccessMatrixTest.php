@@ -60,21 +60,58 @@ class RoleModuleAccessMatrixTest extends TestCase
         $this->assertTrue($this->user('superadmin')->hasPermission('feedback_reports.review'));
     }
 
-    public function test_admin_and_branch_manager_have_monitoring_only_buku_saku_without_pengeluaran_access(): void
+    public function test_wp245_catalog_matches_target_finance_permissions_for_bm_spv_and_admin(): void
     {
-        foreach (['admin', 'branch_manager'] as $roleSlug) {
+        $expected = [
+            'branch_manager' => [
+                'bridge_fund' => ['bridge_fund.view', 'bridge_fund.export', 'bridge_fund.view_branch', 'bridge_fund.export_branch'],
+                'expenses' => ['expenses.view', 'expenses.export', 'expenses.view_branch', 'expenses.export_branch'],
+            ],
+            'supervisor' => [
+                'bridge_fund' => ['bridge_fund.view', 'bridge_fund.export', 'bridge_fund.view_assigned', 'bridge_fund.export_assigned'],
+                'expenses' => ['expenses.view', 'expenses.export', 'expenses.view_assigned', 'expenses.export_assigned'],
+            ],
+            'admin' => [
+                'expenses' => ['expenses.view', 'expenses.create', 'expenses.update', 'expenses.cancel', 'expenses.export', 'expenses.view_branch', 'expenses.manage_branch', 'expenses.export_branch'],
+            ],
+        ];
+
+        foreach ($expected as $roleSlug => $modules) {
+            $catalog = collect(PermissionCatalog::rolePermissions()[$roleSlug] ?? []);
             $user = $this->user($roleSlug);
 
-            foreach (self::EXPENSE_PERMISSIONS as $permission) {
-                $this->assertFalse($user->hasPermission($permission), "{$roleSlug}: {$permission}");
-            }
+            foreach ($modules as $module => $permissions) {
+                foreach ($permissions as $permission) {
+                    $this->assertTrue($catalog->contains($permission), "Catalog {$roleSlug}: {$permission}");
+                    $this->assertTrue($user->hasPermission($permission), "Database {$roleSlug}: {$permission}");
+                }
 
-            foreach (self::SALES_MUTATION_PERMISSIONS as $permission) {
-                $this->assertFalse($user->hasPermission($permission), "{$roleSlug}: {$permission}");
+                foreach (PermissionCatalog::permissions() as $permission) {
+                    $slug = $permission['slug'];
+                    if (str_starts_with($slug, $module.'.') && ! in_array($slug, $permissions, true)) {
+                        $this->assertFalse($catalog->contains($slug), "Catalog {$roleSlug}: unexpected {$slug}");
+                        $this->assertFalse($user->hasPermission($slug), "Database {$roleSlug}: unexpected {$slug}");
+                    }
+                }
             }
+        }
+    }
 
-            $this->assertTrue($user->hasPermission('sales_pocketbook.view_branch'), $roleSlug);
-            $this->assertTrue($user->hasPermission('sales_pocketbook.export_branch'), $roleSlug);
+    public function test_admin_and_branch_manager_have_the_wp245_finance_access(): void
+    {
+        $admin = $this->user('admin');
+        $branchManager = $this->user('branch_manager');
+
+        foreach (['expenses.view', 'expenses.create', 'expenses.update', 'expenses.cancel', 'expenses.export', 'expenses.view_branch', 'expenses.manage_branch', 'expenses.export_branch'] as $permission) {
+            $this->assertTrue($admin->hasPermission($permission), "admin: {$permission}");
+        }
+
+        foreach (['bridge_fund.view', 'bridge_fund.export', 'bridge_fund.view_branch', 'bridge_fund.export_branch', 'expenses.view', 'expenses.export', 'expenses.view_branch', 'expenses.export_branch'] as $permission) {
+            $this->assertTrue($branchManager->hasPermission($permission), "branch_manager: {$permission}");
+        }
+
+        foreach (['bridge_fund.manage', 'bridge_fund.manage_branch', 'bridge_fund.sync_branch', 'expenses.create', 'expenses.update', 'expenses.cancel', 'expenses.manage_categories'] as $permission) {
+            $this->assertFalse($branchManager->hasPermission($permission), "branch_manager: {$permission}");
         }
     }
 

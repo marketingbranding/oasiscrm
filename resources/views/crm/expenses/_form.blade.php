@@ -5,7 +5,7 @@
 @endphp
 <form method="POST" action="{{ $action }}" x-data="expenseForm(@js([
     'branchId' => (string) old('branch_id', $initialBranchId),
-    'projectId' => $selectedProject,
+    'projectId' => old('project_id', $initialProjectId),
     'projects' => $projects->map(fn ($project) => ['id' => (string) $project->id, 'name' => $project->project_name.($project->is_active ? '' : ' (Tidak Aktif)')])->values(),
     'projectsUrl' => route('expenses.projects'),
 ]))" @submit="if (submitting) { $event.preventDefault() } else { submitting = true }" class="crm-section bg-white">
@@ -25,7 +25,7 @@
             <label class="mb-1 block font-[Helvetica] text-xs font-bold uppercase">Cabang <span class="text-[#c0392b]">*</span></label>
             <select name="branch_id" x-model="branchId" @change="loadProjects(true)" required class="{{ $field }}">
                 <option value="">— Pilih Cabang —</option>
-                @foreach($branches as $branch)<option value="{{ $branch->id }}">{{ $branch->name }}{{ $branch->is_active ? '' : ' (Tidak Aktif)' }}</option>@endforeach
+                @foreach($branches as $branch)<option value="{{ $branch->id }}" @selected((string) old('branch_id', $initialBranchId) === (string) $branch->id)>{{ $branch->name }}{{ $branch->is_active ? '' : ' (Tidak Aktif)' }}</option>@endforeach
             </select>
             @error('branch_id')<p class="mt-1 text-xs font-bold text-[#c0392b]">{{ $message }}</p>@enderror
         </div>

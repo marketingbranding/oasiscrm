@@ -161,7 +161,7 @@ class DanaTalanganService
             $locked = DanaTalangan::query()->lockForUpdate()->findOrFail($record->id);
             if (! hash_equals($snapshot['payload_hash'], $this->localPayloadHash($locked))) {
                 $locked->update(['sync_status' => 'pending_delete', 'last_sync_error' => 'Data berubah saat penghapusan spreadsheet.']);
-                throw new \DomainException('Data berubah saat penghapusan spreadsheet.');
+                throw new \DomainException('Data berubah saat penghapusan spreadsheet.', 409);
             }
             $locked->delete();
         });

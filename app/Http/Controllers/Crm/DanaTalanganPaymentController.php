@@ -16,6 +16,7 @@ class DanaTalanganPaymentController extends Controller
 {
     public function store(StoreDanaTalanganPaymentRequest $request, DanaTalangan $danaTalangan, DanaTalanganPaymentService $service): RedirectResponse
     {
+        abort_unless($request->user()->can('update', $danaTalangan), 403);
         $service->save($danaTalangan, $request->validated(), $request->user(), $request->file('evidence'));
 
         return back()->with('success', 'Pembayaran Dana Talangan berhasil dicatat.');
@@ -23,6 +24,7 @@ class DanaTalanganPaymentController extends Controller
 
     public function update(StoreDanaTalanganPaymentRequest $request, DanaTalangan $danaTalangan, DanaTalanganPayment $payment, DanaTalanganPaymentService $service): RedirectResponse
     {
+        abort_unless($request->user()->can('update', $danaTalangan), 403);
         abort_unless((int) $payment->dana_talangan_id === (int) $danaTalangan->id, 404);
         $service->save($danaTalangan, $request->validated(), $request->user(), $request->file('evidence'), $payment);
 
@@ -31,6 +33,7 @@ class DanaTalanganPaymentController extends Controller
 
     public function destroy(Request $request, DanaTalangan $danaTalangan, DanaTalanganPayment $payment, DanaTalanganPaymentService $service): RedirectResponse
     {
+        abort_unless($request->user()->can('update', $danaTalangan), 403);
         abort_unless((int) $payment->dana_talangan_id === (int) $danaTalangan->id, 404);
         $service->delete($payment, $request->user());
 

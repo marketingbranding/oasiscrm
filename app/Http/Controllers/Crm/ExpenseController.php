@@ -53,10 +53,19 @@ class ExpenseController extends Controller
             ->orderBy('project_name')
             ->get(['id', 'branch_id', 'project_name']);
         $categories = ExpenseCategory::orderBy('sort_order')->orderBy('name')->get(['id', 'name', 'is_active']);
-        $creators = User::whereHas('createdExpenses')->orderBy('name')->get(['id', 'name', 'is_active']);
+        $creatorFilters = $filters;
+        $creatorFilters['created_by'] = null;
+        $creators = User::query()
+            ->whereIn('id', $this->expenseFilters->query($creatorFilters, false)->select('created_by')->distinct())
+            ->orderBy('name')
+            ->get(['id', 'name', 'is_active']);
+        $emptyScopeMessage = $this->organizationScope->requiresProjectScope($request->user(), 'expenses')
+            && $this->organizationScope->projectIds($request->user(), 'expenses') === []
+            ? 'Belum ada proyek yang ditugaskan ke Anda. Hubungi pusat untuk penugasan proyek.'
+            : null;
 
         return view('crm.expenses.index', compact(
-            'expenses', 'filters', 'summary', 'branches', 'projects', 'categories', 'creators',
+            'expenses', 'filters', 'summary', 'branches', 'projects', 'categories', 'creators', 'emptyScopeMessage',
         ) + ['paymentMethods' => Expense::PAYMENT_METHODS]);
     }
 
@@ -243,23 +252,26 @@ class ExpenseController extends Controller
         if ($expense && ! $branches->contains('id', $expense->branch_id)) {
             $branches->push($expense->branch);
         }
+        $selectedBranchId = filled($branchId) ? (int) $branchId : ($branches->count() === 1 ? (int) $branches->first()->id : null);
         $categories = ExpenseCategory::where('is_active', true)->orderBy('sort_order')->orderBy('name')->get();
         if ($expense && ! $categories->contains('id', $expense->expense_category_id)) {
             $categories->push($expense->category);
         }
-        $projects = filled($branchId)
-            ? LeadMaster::where('branch_id', $branchId)->where('is_active', true)
+        $projects = filled($selectedBranchId)
+            ? LeadMaster::where('branch_id', $selectedBranchId)->where('is_active', true)
                 ->when($this->organizationScope->requiresProjectScope(request()->user(), 'expenses', 'manage'), fn ($query) => $query->whereIn('id', $this->organizationScope->projectIds(request()->user(), 'expenses', 'manage')))
                 ->orderBy('project_name')->get(['id', 'project_name', 'is_active'])
             : collect();
-        if ($expense && (int) $branchId === $expense->branch_id && $expense->project && ! $projects->contains('id', $expense->project_id)) {
+        if ($expense && (int) $selectedBranchId === $expense->branch_id && $expense->project && ! $projects->contains('id', $expense->project_id)) {
             $projects->push($expense->project);
         }
+        $initialProjectId = old('project_id', $expense?->project_id ?? ($projects->count() === 1 ? $projects->first()->id : null));
 
         return compact('expense', 'branches', 'categories', 'projects') + [
             'paymentMethods' => Expense::PAYMENT_METHODS,
             'optimisticToken' => $expense ? $this->optimisticLock->token($expense) : null,
-            'initialBranchId' => (string) ($branchId ?? ''),
+            'initialBranchId' => (string) ($selectedBranchId ?? ''),
+            'initialProjectId' => (string) ($initialProjectId ?? ''),
         ];
     }
 

@@ -37,10 +37,16 @@
     >
         <x-slot:actions>
             <x-crm.button href="{{ route('expenses.index') }}" variant="secondary">Kembali</x-crm.button>
-            @if($expense->status === \App\Models\Expense::STATUS_ACTIVE)
-                <x-crm.button href="{{ route('expenses.edit', $expense) }}" variant="secondary">Edit</x-crm.button>
-                <x-crm.button type="button" variant="danger" x-ref="cancelButton" @click="openCancel()">Batalkan</x-crm.button>
-            @endif
+            @can('update', $expense)
+                @if($expense->status === \App\Models\Expense::STATUS_ACTIVE)
+                    <x-crm.button href="{{ route('expenses.edit', $expense) }}" variant="secondary">Edit</x-crm.button>
+                @endif
+            @endcan
+            @can('cancel', $expense)
+                @if($expense->status === \App\Models\Expense::STATUS_ACTIVE)
+                    <x-crm.button type="button" variant="danger" x-ref="cancelButton" @click="openCancel()">Batalkan</x-crm.button>
+                @endif
+            @endcan
         </x-slot:actions>
     </x-crm.page-header>
 
@@ -72,6 +78,8 @@
         <div class="mt-4"><x-comments.panel commentable-type="expense" :commentable-id="$expense->id" :initial-count="$expense->comments_count" /></div>
     @endif
 
+    @can('cancel', $expense)
+    @if($expense->status === \App\Models\Expense::STATUS_ACTIVE)
     <div x-show="cancelOpen" x-cloak role="dialog" aria-modal="true" aria-labelledby="cancel-expense-title" class="fixed inset-0 z-[900] flex items-center justify-center bg-black/70 px-4" @keydown.escape.window="closeCancel()" @keydown.tab="trapCancelFocus($event)">
         <form method="POST" action="{{ route('expenses.cancel', $expense) }}" class="w-full max-w-lg border-2 border-black bg-white" @click.outside="closeCancel()" @submit="if (cancelling) { $event.preventDefault() } else { cancelling = true }">
             @csrf @method('PATCH')
@@ -81,5 +89,7 @@
             <div class="flex gap-2 border-t-2 border-black bg-gray-100 p-4"><button :disabled="cancelling" class="border-2 border-black bg-[#c0392b] px-4 py-2 font-bold text-white disabled:opacity-50">Konfirmasi Pembatalan</button><button type="button" @click="closeCancel()" class="border-2 border-black bg-white px-4 py-2 font-bold">Kembali</button></div>
         </form>
     </div>
+    @endif
+    @endcan
 </div>
 @endsection

@@ -161,7 +161,7 @@ Keterangan: **K** = kelola, **I** = input/ubah milik sendiri atau cakupannya, **
 | Rencana Harian Sales | K | L | L | L | L + koreksi | I | — | L | L | — | L |
 | NUP & Proses Penjualan | K | L | L | L | L | L (miliknya) | I | I (baru, D32) | — | I (ditugaskan) | L/I* |
 | Dana Talangan | K | L | L | L | L | — | I | — | — | I (ditugaskan) | L/I* |
-| Pengeluaran | K | L | L | L | — | — | — | — | — | I (ditugaskan) | I |
+| Pengeluaran | K | L | L | L | — | — | I (cabangnya) | — | — | I (ditugaskan) | I |
 | Tugas & Konten | K | L | L | L | L | L | I | — | — | I (miliknya) | I |
 | Proyek & Kavling | K | L | L | L | L | L | L | L | L | L | L |
 | Promo | K | L | L | L | L | L | I | — | — | — | I |

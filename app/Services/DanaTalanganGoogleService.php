@@ -166,7 +166,7 @@ class DanaTalanganGoogleService
                     $summary['inferred_projects']++;
                 }
 
-                $record = $syncId === '' ? null : DanaTalangan::withTrashed()->where('oasis_sync_id', $syncId)->first();
+                $record = $syncId === '' ? null : $deletedRecord;
                 if (! $record) {
                     $record = $this->findFingerprintMatch($data, $matchedLocalIds);
                 }

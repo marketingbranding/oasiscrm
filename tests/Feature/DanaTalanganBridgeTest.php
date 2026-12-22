@@ -536,7 +536,8 @@ class DanaTalanganBridgeTest extends TestCase
         try {
             $service->delete($record->fresh(), $actor);
             $this->fail('Concurrent edit must block delete.');
-        } catch (\DomainException) {
+        } catch (\DomainException $exception) {
+            $this->assertSame(409, $exception->getCode());
         }
         $this->assertDatabaseHas('dana_talangans', ['id' => $record->id, 'deleted_at' => null, 'nama_konsumen' => 'Concurrent', 'sync_status' => 'pending_delete']);
     }

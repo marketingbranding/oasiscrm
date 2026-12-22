@@ -25,12 +25,16 @@ class ExpensePolicy
 
     public function update(User $user, Expense $expense): bool
     {
-        return $user->hasPermission('expenses.update') && $this->withinScope($user, $expense, 'manage');
+        return $user->hasPermission('expenses.update')
+            && $this->canModifyCreatedExpense($user, $expense)
+            && $this->withinScope($user, $expense, 'manage');
     }
 
     public function cancel(User $user, Expense $expense): bool
     {
-        return $user->hasPermission('expenses.cancel') && $this->withinScope($user, $expense, 'manage');
+        return $user->hasPermission('expenses.cancel')
+            && $this->canModifyCreatedExpense($user, $expense)
+            && $this->withinScope($user, $expense, 'manage');
     }
 
     public function export(User $user): bool
@@ -51,6 +55,17 @@ class ExpensePolicy
     public function forceDelete(User $user, Expense $expense): bool
     {
         return false;
+    }
+
+    private function canModifyCreatedExpense(User $user, Expense $expense): bool
+    {
+        if ($user->hasPermission('expenses.manage_all')) {
+            return true;
+        }
+
+        $creator = $expense->creator()->with('role')->first();
+
+        return $creator !== null && ! $creator->isSuperadmin() && ! $creator->hasPrimaryRole('pusat');
     }
 
     private function withinScope(User $user, Expense $expense, string $action = 'view'): bool

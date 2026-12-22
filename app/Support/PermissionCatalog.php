@@ -268,7 +268,7 @@ class PermissionCatalog
                 'expenses.view', 'expenses.create', 'expenses.update', 'expenses.cancel', 'expenses.export',
                 'promo.manage',
                 ...$scoped($branchMonitoringModules, ['branch'], ['view', 'export']),
-                ...$scoped(['database', 'consumer_progress', 'bridge_fund', 'expenses'], ['branch'], ['view', 'manage', 'export']),
+                ...$scoped([...$branchMutableModules, 'expenses'], ['branch'], ['view', 'manage', 'export']),
                 ...$scoped(['database', 'consumer_progress', 'bridge_fund'], ['branch'], ['sync']),
                 ...$comments,
             ],

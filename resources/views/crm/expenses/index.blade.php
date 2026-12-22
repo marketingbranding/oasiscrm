@@ -76,9 +76,11 @@
     eyebrow="Keuangan"
     description="Pencatatan pengeluaran operasional per cabang dan proyek. Pembatalan tetap disimpan sebagai riwayat."
 >
+    @can('create', \App\Models\Expense::class)
     <x-slot:actions>
         <x-crm.button href="{{ route('expenses.create') }}" variant="primary" accent="expenses">Tambah Pengeluaran</x-crm.button>
     </x-slot:actions>
+    @endcan
 </x-crm.page-header>
 
 <div class="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
@@ -104,7 +106,9 @@
         </button>
     <x-slot:actions>
         <a href="{{ route('expenses.export', request()->query()) }}" class="border-2 border-black bg-white px-4 py-1.5 font-[Helvetica] text-sm font-bold hover:bg-gray-100">Ekspor XLSX</a>
+        @can('create', \App\Models\Expense::class)
         <a href="{{ route('expenses.create') }}" class="border-2 border-black bg-[#b3bd95] px-4 py-1.5 font-[Helvetica] text-sm font-bold hover:bg-[#9fac7d]">+ Tambah Pengeluaran</a>
+        @endcan
     </x-slot:actions>
 </x-crm.toolbar>
 
@@ -141,6 +145,10 @@
     </div>
 </div>
 
+@if($emptyScopeMessage)
+<div class="mb-4 border-2 border-black bg-[#fff3b0] px-4 py-3 text-sm font-bold">{{ $emptyScopeMessage }}</div>
+@endif
+
 <div class="crm-table-scroll">
     <table class="crm-data-table">
         <thead><tr>
@@ -162,7 +170,7 @@
                 <td>{{ $expense->expense_date->format('d/m/Y') }}</td><td>{{ $expense->branch?->name ?? '—' }}</td><td title="{{ $expense->project?->project_name ?? '—' }}">{{ $expense->project?->project_name ?? '—' }}</td><td title="{{ $expense->category?->name ?? '—' }}">{{ $expense->category?->name ?? '—' }}</td>
                 <td title="{{ $expense->description }}" class="max-w-[18rem] truncate">{{ $expense->description }}</td><td title="{{ $expense->vendor_name ?? '—' }}">{{ $expense->vendor_name ?? '—' }}</td><td>{{ $paymentMethods[$expense->payment_method] ?? '—' }}</td><td class="text-right font-bold">{{ $expense->formattedAmount() }}</td><td title="{{ $expense->creator?->name ?? '—' }}">{{ $expense->creator?->name ?? '—' }}</td>
                 <td><x-crm.status-badge :variant="$expense->status === \App\Models\Expense::STATUS_CANCELLED ? 'danger' : 'success'">{{ $expense->status === \App\Models\Expense::STATUS_CANCELLED ? 'Dibatalkan' : 'Aktif' }}</x-crm.status-badge></td>
-                <td class="crm-actions"><a href="{{ route('expenses.show', $expense) }}" class="font-bold underline">Lihat</a>@if(auth()->user()->hasPermission('comments.view')) <a href="{{ route('comments.thread', ['alias' => 'expense', 'id' => $expense->id]) }}" class="font-bold underline">Komentar ({{ $expense->comments_count }})</a>@endif @if($expense->status === \App\Models\Expense::STATUS_ACTIVE) <a href="{{ route('expenses.edit', $expense) }}" style="color:#0000ee;font-weight:bold;text-decoration:underline">Edit</a>@endif</td>
+                <td class="crm-actions"><a href="{{ route('expenses.show', $expense) }}" class="font-bold underline">Lihat</a>@if(auth()->user()->hasPermission('comments.view')) <a href="{{ route('comments.thread', ['alias' => 'expense', 'id' => $expense->id]) }}" class="font-bold underline">Komentar ({{ $expense->comments_count }})</a>@endif @can('update', $expense)<a href="{{ route('expenses.edit', $expense) }}" style="color:#0000ee;font-weight:bold;text-decoration:underline">Edit</a>@endcan</td>
             </tr>
         @empty<tr><td colspan="11"><x-crm.empty-state title="Belum ada pengeluaran pada periode ini." description="Ubah filter atau tambahkan pengeluaran baru jika transaksi sudah tersedia." /></td></tr>@endforelse
         </tbody>

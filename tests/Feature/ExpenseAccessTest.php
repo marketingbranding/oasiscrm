@@ -372,6 +372,61 @@ class ExpenseAccessTest extends TestCase
         }
     }
 
+    public function test_wp2451_expense_writes_are_rejected_during_impersonation(): void
+    {
+        $branch = $this->expenseBranch('Cabang Impersonasi');
+        $project = $this->expenseProject($branch, 'Proyek Impersonasi');
+        $category = $this->expenseCategory();
+        $actor = $this->expenseUser('superadmin', $branch, 'Aktor Impersonasi');
+        $target = $this->expenseUser('superadmin', $branch, 'Target Impersonasi');
+        $expense = $this->expense(compact('branch', 'project', 'category') + ['creator' => $target]);
+
+        $this->actingAs($target)->withSession(['impersonation.original_user_id' => $actor->id]);
+
+        $this->post(route('expenses.store'), $this->validExpensePayload(
+            $branch, $project, $category, ['description' => 'Tidak boleh dibuat'],
+        ))->assertForbidden();
+        $this->put(route('expenses.update', $expense), $this->validExpensePayload(
+            $branch, $project, $category, [
+                'description' => 'Tidak boleh diubah',
+                'expected_updated_at' => app(OptimisticLockService::class)->token($expense),
+            ],
+        ))->assertForbidden();
+        $this->patch(route('expenses.cancel', $expense), [
+            'cancellation_reason' => 'Tidak boleh dibatalkan saat impersonasi.',
+            'expected_updated_at' => app(OptimisticLockService::class)->token($expense),
+        ])->assertForbidden();
+        $this->post(route('expense-categories.store'), ['name' => 'Kategori Terlarang', 'sort_order' => 8])
+            ->assertForbidden();
+        $this->put(route('expense-categories.update', $category), ['name' => 'Kategori Diubah Terlarang', 'sort_order' => 2])
+            ->assertForbidden();
+        $this->patch(route('expense-categories.toggle', $category))->assertForbidden();
+
+        $this->assertDatabaseMissing('expenses', ['description' => 'Tidak boleh dibuat']);
+        $this->assertDatabaseMissing('expenses', ['description' => 'Tidak boleh diubah']);
+        $this->assertDatabaseHas('expenses', ['id' => $expense->id, 'status' => 'active', 'description' => 'Biaya operasional pengujian']);
+        $this->assertDatabaseMissing('expense_categories', ['name' => 'Kategori Terlarang']);
+        $this->assertDatabaseHas('expense_categories', ['id' => $category->id, 'name' => 'Operasional Test']);
+
+        $this->flushSession();
+
+        $this->post(route('expenses.store'), $this->validExpensePayload(
+            $branch, $project, $category, ['description' => 'Boleh dibuat'],
+        ))->assertRedirect();
+        $this->put(route('expenses.update', $expense), $this->validExpensePayload(
+            $branch, $project, $category, [
+                'description' => 'Boleh diubah',
+                'expected_updated_at' => app(OptimisticLockService::class)->token($expense->fresh()),
+            ],
+        ))->assertRedirect(route('expenses.show', $expense));
+        $this->post(route('expense-categories.store'), ['name' => 'Kategori Boleh', 'sort_order' => 8])
+            ->assertRedirect();
+
+        $this->assertDatabaseHas('expenses', ['description' => 'Boleh dibuat']);
+        $this->assertDatabaseHas('expenses', ['id' => $expense->id, 'description' => 'Boleh diubah']);
+        $this->assertDatabaseHas('expense_categories', ['name' => 'Kategori Boleh']);
+    }
+
     public function test_expenses_have_no_destroy_route_or_permanent_delete_capability(): void
     {
         $expense = $this->expense();

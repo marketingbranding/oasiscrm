@@ -302,6 +302,12 @@ class ImpersonationTest extends TestCase
             'roles.update' => 'PUT',
             'roles.permissions.update' => 'PUT',
             'sales-leads.stage.update' => 'PATCH',
+            'expenses.store' => 'POST',
+            'expenses.update' => 'PUT',
+            'expenses.cancel' => 'PATCH',
+            'expense-categories.store' => 'POST',
+            'expense-categories.update' => 'PUT',
+            'expense-categories.toggle' => 'PATCH',
         ];
 
         foreach ($contracts as $name => $method) {

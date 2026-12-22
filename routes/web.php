@@ -467,20 +467,20 @@ Route::middleware(['auth', 'active', 'verified', 'password.changed', 'operationa
 
     Route::middleware('permission:expenses.manage_categories')->group(function () {
         Route::get('pengeluaran/kategori', [ExpenseCategoryController::class, 'index'])->name('expense-categories.index');
-        Route::post('pengeluaran/kategori', [ExpenseCategoryController::class, 'store'])->name('expense-categories.store');
-        Route::put('pengeluaran/kategori/{expenseCategory}', [ExpenseCategoryController::class, 'update'])->name('expense-categories.update');
-        Route::patch('pengeluaran/kategori/{expenseCategory}/toggle', [ExpenseCategoryController::class, 'toggle'])->name('expense-categories.toggle');
+        Route::post('pengeluaran/kategori', [ExpenseCategoryController::class, 'store'])->middleware('not.impersonating')->name('expense-categories.store');
+        Route::put('pengeluaran/kategori/{expenseCategory}', [ExpenseCategoryController::class, 'update'])->middleware('not.impersonating')->name('expense-categories.update');
+        Route::patch('pengeluaran/kategori/{expenseCategory}/toggle', [ExpenseCategoryController::class, 'toggle'])->middleware('not.impersonating')->name('expense-categories.toggle');
     });
 
     Route::get('pengeluaran', [ExpenseController::class, 'index'])->middleware('permission:expenses.view')->name('expenses.index');
     Route::get('pengeluaran/create', [ExpenseController::class, 'create'])->middleware('permission:expenses.create')->name('expenses.create');
-    Route::post('pengeluaran', [ExpenseController::class, 'store'])->middleware('permission:expenses.create')->name('expenses.store');
+    Route::post('pengeluaran', [ExpenseController::class, 'store'])->middleware(['permission:expenses.create', 'not.impersonating'])->name('expenses.store');
     Route::get('pengeluaran/projects', [ExpenseController::class, 'projects'])->middleware('permission:expenses.view')->name('expenses.projects');
     Route::get('pengeluaran/export', [ExpenseController::class, 'export'])->middleware('permission:expenses.export')->name('expenses.export');
     Route::get('pengeluaran/{expense}', [ExpenseController::class, 'show'])->middleware('permission:expenses.view')->name('expenses.show');
     Route::get('pengeluaran/{expense}/edit', [ExpenseController::class, 'edit'])->middleware('permission:expenses.update')->name('expenses.edit');
-    Route::put('pengeluaran/{expense}', [ExpenseController::class, 'update'])->middleware('permission:expenses.update')->name('expenses.update');
-    Route::patch('pengeluaran/{expense}/cancel', [ExpenseController::class, 'cancel'])->middleware('permission:expenses.cancel')->name('expenses.cancel');
+    Route::put('pengeluaran/{expense}', [ExpenseController::class, 'update'])->middleware(['permission:expenses.update', 'not.impersonating'])->name('expenses.update');
+    Route::patch('pengeluaran/{expense}/cancel', [ExpenseController::class, 'cancel'])->middleware(['permission:expenses.cancel', 'not.impersonating'])->name('expenses.cancel');
 
     Route::middleware('role:superadmin')->group(function () {
         Route::resource('changelogs', ChangelogController::class)->except('index');

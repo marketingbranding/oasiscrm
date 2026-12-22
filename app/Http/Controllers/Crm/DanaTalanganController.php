@@ -461,6 +461,7 @@ class DanaTalanganController extends Controller
 
         $danaTalangan->load(['creator', 'payments' => fn ($query) => $query->latest('paid_at')])->loadCount('comments');
         $danaTalangan->setAttribute('payment_summary', app(DanaTalanganPaymentService::class)->summary($danaTalangan));
+        $danaTalangan->setAttribute('can_update', $user->can('update', $danaTalangan));
 
         return response()->json($danaTalangan);
     }

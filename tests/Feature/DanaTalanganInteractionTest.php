@@ -816,6 +816,37 @@ class DanaTalanganInteractionTest extends TestCase
         $this->actingAs($supervisor)->get(route('dana-talangan.show', $record))->assertRedirect(route('dana-talangan.edit', $record));
     }
 
+    public function test_wp2451_detail_can_update_and_frozen_offsets_follow_edit_rights(): void
+    {
+        [$branch, $admin] = $this->makeBranchAndUser();
+        $project = $this->makeProject($branch);
+        $record = $this->makeRecord($branch, $admin);
+        $record->update(['project_id' => $project->id, 'project_name' => $project->project_name]);
+        $branchManager = User::factory()->create([
+            'role_id' => Role::query()->where('slug', 'branch_manager')->value('id'),
+            'branch_id' => $branch->id,
+            'password_changed_at' => now(),
+        ]);
+        $supervisor = User::factory()->create([
+            'role_id' => Role::query()->where('slug', 'supervisor')->value('id'),
+            'branch_id' => $branch->id,
+            'password_changed_at' => now(),
+        ]);
+        $supervisor->assignedProjects()->attach($project->id, ['is_primary' => true, 'is_active' => true]);
+
+        foreach ([$branchManager, $supervisor] as $viewer) {
+            $this->actingAs($viewer)->getJson(route('dana-talangan.detail', $record))
+                ->assertOk()->assertJsonPath('can_update', false);
+            $html = $this->actingAs($viewer)->get(route('dana-talangan.index'))->assertOk()->getContent();
+            $this->assertMatchesRegularExpression('/<table class="[^"]*no-select-col/', $html);
+        }
+
+        $this->actingAs($admin)->getJson(route('dana-talangan.detail', $record))
+            ->assertOk()->assertJsonPath('can_update', true);
+        $adminHtml = $this->actingAs($admin)->get(route('dana-talangan.index'))->assertOk()->getContent();
+        $this->assertDoesNotMatchRegularExpression('/<table class="[^"]*no-select-col/', $adminHtml);
+    }
+
     private function makeImportFile(): UploadedFile
     {
         $spreadsheet = new Spreadsheet;

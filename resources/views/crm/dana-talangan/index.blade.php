@@ -254,7 +254,7 @@
     </div>
 
     <div class="hidden md:block crm-table-scroll">
-        <table class="crm-data-table dana-table" :class="{ frozen: tableFrozen }">
+        <table class="crm-data-table dana-table {{ $canManage ? '' : 'no-select-col' }}" :class="{ frozen: tableFrozen }">
             <thead>
                 <tr>
                     @if($canManage)<th class="crm-select-col"><input type="checkbox" id="select-all" class="cursor-pointer"></th>@endif
@@ -651,6 +651,14 @@
     left: 88px;
     box-shadow: 3px 0 0 #000;
     background-clip: padding-box;
+}
+.dana-table.frozen.no-select-col th.crm-row-num,
+.dana-table.frozen.no-select-col td.crm-row-num {
+    left: 0;
+}
+.dana-table.frozen.no-select-col th.name-col,
+.dana-table.frozen.no-select-col td.name-col {
+    left: 44px;
 }
 .dana-table.frozen thead th.crm-select-col { z-index: 15; }
 .dana-table.frozen thead th.crm-row-num { z-index: 14; }

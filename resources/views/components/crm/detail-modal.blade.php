@@ -73,7 +73,7 @@
                     <div class="flex gap-2">
                         @if($commentableType && auth()->user()->hasPermission('comments.view'))<a :href="@js(url('/comments/thread/'.$commentableType)) + '/' + task.id" class="bg-white text-[#0000ee] px-3 py-1 text-xs font-mono font-bold border border-black underline">Komentar (<span x-text="task.comments_count || 0"></span>)</a>@endif
                         <button @click="close()" class="bg-white text-black px-3 py-1 text-xs font-mono font-bold border border-black hover:bg-gray-100">Tutup</button>
-                        <a :href="editUrl" class="bg-[#b3bd95] text-black px-3 py-1 text-xs font-mono font-bold border border-black hover:bg-[#9eaa7a]">Edit</a>
+                        <a x-show="task.can_update !== false" :href="editUrl" class="bg-[#b3bd95] text-black px-3 py-1 text-xs font-mono font-bold border border-black hover:bg-[#9eaa7a]">Edit</a>
                     </div>
                 </div>
             </div>

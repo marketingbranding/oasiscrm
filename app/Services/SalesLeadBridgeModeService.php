@@ -19,23 +19,25 @@ class SalesLeadBridgeModeService
             : ($mode !== null ? SalesLeadBridgeMode::from($mode) : SalesLeadBridgeMode::Off);
     }
 
+    public function isLegacySyncEnabled(): bool
+    {
+        return (bool) config('oasis.spreadsheet_sync_enabled')
+            && (bool) config('services.google_sheets.sales_lead_sync_enabled');
+    }
+
     public function isPushEnabled(Branch $branch): bool
     {
-        return config('oasis.spreadsheet_sync_enabled')
-            && config('services.google_sheets.sales_lead_sync_enabled')
-            && $this->mode($branch)->pushEnabled();
+        return $this->isLegacySyncEnabled() && $this->mode($branch)->pushEnabled();
     }
 
     public function isPullEnabled(Branch $branch): bool
     {
-        return config('oasis.spreadsheet_sync_enabled')
-            && config('services.google_sheets.sales_lead_sync_enabled')
-            && $this->mode($branch)->pullEnabled();
+        return $this->isLegacySyncEnabled() && $this->mode($branch)->pullEnabled();
     }
 
     public function setMode(Branch $branch, SalesLeadBridgeMode $mode, ?User $actor = null): SalesLeadBridgeSetting
     {
-        if ($mode !== SalesLeadBridgeMode::Off && (! config('oasis.spreadsheet_sync_enabled') || ! config('services.google_sheets.sales_lead_sync_enabled'))) {
+        if ($mode !== SalesLeadBridgeMode::Off && ! $this->isLegacySyncEnabled()) {
             throw new \DomainException('Sinkronisasi Google Sheets Lead Sales sedang dinonaktifkan.');
         }
 

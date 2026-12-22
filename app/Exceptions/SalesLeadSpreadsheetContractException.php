@@ -57,9 +57,9 @@ class SalesLeadSpreadsheetContractException extends RuntimeException
         return new self("Kolom metadata OASIS pada tab {$sheetName} tidak aman untuk diprovisikan.");
     }
 
-    public static function inspectionFailed(): self
+    public static function inspectionFailed(?\Throwable $previous = null): self
     {
-        return new self('Kontrak spreadsheet cabang tidak dapat diperiksa.');
+        return new self('Kontrak spreadsheet cabang tidak dapat diperiksa.', 0, $previous);
     }
 
     public static function invalidOperationId(): self

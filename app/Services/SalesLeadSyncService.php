@@ -220,8 +220,13 @@ class SalesLeadSyncService
             }
 
             $syncLead = filled($row['oasis_sync_id'] ?? null)
-                ? SalesLead::query()->where('branch_id', $branch->id)->where('external_sync_id', $row['oasis_sync_id'])->first()
+                ? SalesLead::withTrashed()->where('branch_id', $branch->id)->where('external_sync_id', $row['oasis_sync_id'])->first()
                 : null;
+            if ($syncLead?->trashed()) {
+                $this->issue($branch, $syncLead, 'lead', $identity, 'remote_row_for_deleted_lead', $this->deletedLeadMetadata($row), $operationUuid, $summary);
+
+                continue;
+            }
             $externalLead = SalesLead::query()->where('branch_id', $branch->id)->where('external_lead_id', $idLead)->first();
             if ($syncLead && $externalLead && ! $syncLead->is($externalLead)) {
                 $this->issue($branch, null, 'lead', $identity, 'lead_identity_conflict', ['id_lead' => $idLead], $operationUuid, $summary);
@@ -389,6 +394,11 @@ class SalesLeadSyncService
             ['sales_lead_id' => $lead?->id, 'operation_uuid' => $operationUuid, 'status' => 'open', 'metadata' => $metadata, 'resolved_by' => null, 'resolved_at' => null],
         );
         $summary['unresolved']++;
+    }
+
+    private function deletedLeadMetadata(array $row): array
+    {
+        return ['remote_row_number' => $row['_row_number'] ?? null];
     }
 
     private function rowIdentity(string $sheet, array $row): string

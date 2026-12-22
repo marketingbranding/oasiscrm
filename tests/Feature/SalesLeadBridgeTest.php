@@ -107,6 +107,48 @@ class SalesLeadBridgeTest extends TestCase
         $bridge->tombstone($lead, $sales);
     }
 
+    public function test_wp30c6_delete_soft_deletes_and_logs_when_legacy_sync_is_disabled(): void
+    {
+        config(['oasis.spreadsheet_sync_enabled' => false]);
+        [$branch, $project, $sales, $lead] = $this->context('DormantLocalDelete');
+        $bridge = Mockery::mock(SalesLeadBridgeService::class);
+        $bridge->shouldNotReceive('tombstone');
+        $service = new SalesLeadService(app(PhoneNormalizationService::class), app(SalesLeadLifecycleService::class), app(SalesLeadBridgeModeService::class), $bridge);
+        $lead->update(['remote_target_branch_id' => $branch->id, 'last_synced_at' => now(), 'sync_status' => 'synced']);
+
+        $service->delete($lead->fresh(), $sales);
+
+        $this->assertSoftDeleted('sales_leads', ['id' => $lead->id]);
+        $this->assertDatabaseHas('activity_log', [
+            'subject_type' => SalesLead::class,
+            'subject_id' => $lead->id,
+            'event' => 'deleted',
+        ]);
+    }
+
+    public function test_wp30c6_pending_delete_can_be_deleted_again_when_legacy_sync_is_disabled(): void
+    {
+        config(['services.google_sheets.sales_lead_sync_enabled' => false]);
+        [$branch, $project, $sales, $lead] = $this->context('PendingLocalDelete');
+        $lead->update(['remote_target_branch_id' => $branch->id, 'last_synced_at' => now(), 'sync_status' => 'pending_delete']);
+        $service = new SalesLeadService(app(PhoneNormalizationService::class), app(SalesLeadLifecycleService::class), app(SalesLeadBridgeModeService::class), Mockery::mock(SalesLeadBridgeService::class));
+
+        $service->delete($lead->fresh(), $sales);
+
+        $this->assertSoftDeleted('sales_leads', ['id' => $lead->id]);
+    }
+
+    public function test_wp30c6_delete_still_rejects_consumer_link_when_legacy_sync_is_disabled(): void
+    {
+        config(['oasis.spreadsheet_sync_enabled' => false]);
+        [$branch, $project, $sales, $lead] = $this->context('LinkedLocalDelete');
+        $lead->update(['linked_consumer_reference' => 'consumer-1', 'remote_target_branch_id' => $branch->id, 'last_synced_at' => now()]);
+        $service = new SalesLeadService(app(PhoneNormalizationService::class), app(SalesLeadLifecycleService::class), app(SalesLeadBridgeModeService::class), Mockery::mock(SalesLeadBridgeService::class));
+
+        $this->expectException(\DomainException::class);
+        $service->delete($lead->fresh(), $sales);
+    }
+
     public function test_push_appends_updates_is_idempotent_and_binds_target_on_failure(): void
     {
         [$branch, $project, $sales, $lead] = $this->context('Push');
@@ -393,6 +435,22 @@ class SalesLeadBridgeTest extends TestCase
         $this->assertNotNull($lead->fresh());
     }
 
+    public function test_wp30c6_pull_does_not_recreate_soft_deleted_lead_without_remote_tombstone(): void
+    {
+        [$branch, $project, $sales, $lead] = $this->context('DeletedPull');
+        $this->enable($branch, 'bidirectional');
+        $lead->delete();
+        $row = $this->row($lead, 'REMOTE-DELETED');
+        $row['oasis_deleted_at'] = '';
+
+        $result = $this->pullBridge($branch, $project, $sales, [$row])->pull($branch);
+
+        $this->assertSame(0, SalesLead::query()->count());
+        $this->assertNotNull(SalesLead::withTrashed()->find($lead->id));
+        $this->assertSame(0, $result['summary']['claimed']);
+        $this->assertGreaterThanOrEqual(1, $result['summary']['unresolved']);
+    }
+
     public function test_delete_tombstones_before_soft_delete_and_failure_keeps_pending(): void
     {
         [$branch, $project, $sales, $lead] = $this->context('Delete');
@@ -415,7 +473,9 @@ class SalesLeadBridgeTest extends TestCase
         try {
             $service->delete($failed, $salesTwo);
             $this->fail('Delete should fail.');
-        } catch (\DomainException) {
+        } catch (\DomainException $exception) {
+            $this->assertStringNotContainsString('tombstone', strtolower($exception->getMessage()));
+            $this->assertStringNotContainsString('remote', strtolower($exception->getMessage()));
         }
         $this->assertDatabaseHas('sales_leads', ['id' => $failed->id, 'deleted_at' => null, 'sync_status' => 'pending_delete']);
 

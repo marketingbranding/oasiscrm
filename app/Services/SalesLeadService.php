@@ -306,7 +306,7 @@ class SalesLeadService
                 unset($data['current_status']);
             }
             if (($locked->remote_target_branch_id !== null || $locked->delivery_attempted_at !== null || $locked->last_synced_at !== null) && (int) $locked->branch_id !== (int) $data['branch_id']) {
-                throw new \DomainException('Lead yang sudah memiliki tujuan remote tidak dapat dipindahkan ke cabang lain.');
+                throw new \DomainException('Lead yang sudah dikirim ke spreadsheet tidak dapat dipindahkan ke cabang lain.');
             }
 
             $data['lead_stage'] = $locked->lead_stage;
@@ -411,6 +411,24 @@ class SalesLeadService
             return [$candidate, (bool) $requiresTombstone, $this->deleteFingerprint($candidate)];
         });
 
+        if ($requiresTombstone && ! ($this->bridgeModes ?? app(SalesLeadBridgeModeService::class))->isLegacySyncEnabled()) {
+            DB::transaction(function () use ($candidate): void {
+                $current = SalesLead::query()->lockForUpdate()->findOrFail($candidate->id);
+                if ($current->consumerLinks()->exists() || $current->consumer_converted_at !== null || filled($current->linked_consumer_reference)) {
+                    throw new \DomainException('Lead berubah setelah pemeriksaan dan tidak dapat dihapus.');
+                }
+                $current->logSalesActivity('deleted', [
+                    'branch_id' => $current->branch_id,
+                    'project_id' => $current->project_id,
+                    'sales_user_id' => $current->sales_user_id,
+                    'reason' => 'Spreadsheet lama tidak ditandai karena sinkronisasi dinonaktifkan.',
+                ]);
+                $current->delete();
+            });
+
+            return;
+        }
+
         if ($requiresTombstone) {
             try {
                 if ($this->bridge === null) {
@@ -420,18 +438,18 @@ class SalesLeadService
             } catch (Throwable $exception) {
                 report($exception);
                 SalesLead::query()->whereKey($candidate->id)->update(['sync_status' => 'pending_delete', 'delete_pending_at' => now(), 'last_sync_error' => 'Tombstone spreadsheet gagal.']);
-                throw new \DomainException('Lead belum dapat dihapus karena tombstone spreadsheet gagal.');
+                throw new \DomainException('Lead belum dapat dihapus karena penandaan spreadsheet gagal.');
             }
         }
 
         DB::transaction(function () use ($candidate, $expectedFingerprint): void {
             $current = SalesLead::query()->lockForUpdate()->findOrFail($candidate->id);
             if ($current->consumerLinks()->exists() || $current->consumer_converted_at !== null || filled($current->linked_consumer_reference)) {
-                throw new \DomainException('Lead berubah setelah tombstone dan tidak dapat dihapus.');
+                throw new \DomainException('Lead berubah setelah penandaan spreadsheet dan tidak dapat dihapus.');
             }
             if (! hash_equals($expectedFingerprint, $this->deleteFingerprint($current))) {
                 $current->update(['sync_status' => 'pending_delete', 'delete_pending_at' => now(), 'last_sync_error' => 'Lead berubah setelah tombstone.']);
-                throw new \DomainException('Lead berubah setelah tombstone dan tidak dapat dihapus.');
+                throw new \DomainException('Lead berubah setelah penandaan spreadsheet dan tidak dapat dihapus.');
             }
             $current->logSalesActivity('deleted', ['branch_id' => $current->branch_id, 'project_id' => $current->project_id, 'sales_user_id' => $current->sales_user_id]);
             $current->delete();

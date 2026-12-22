@@ -139,6 +139,14 @@ class AppSettingCatalog
                 'description' => 'Nama boleh dikirim ke penyedia AI; data pribadi lain tetap disaring (BR-70).',
                 'rules' => ['boolean'],
             ],
+            'project_lead_push.enabled' => [
+                'group' => 'spreadsheet',
+                'type' => 'boolean',
+                'default' => false,
+                'label' => 'Kirim lead ke file proyek',
+                'description' => 'Saklar global kirim lead OASIS satu arah ke tab Lead file spreadsheet proyek (WP-3.0c). Tetap perlu saklar per proyek aktif dan defaultnya mati.',
+                'rules' => ['boolean'],
+            ],
             'sales_target.default_inhouse' => [
                 'group' => 'target_lead',
                 'type' => 'integer',

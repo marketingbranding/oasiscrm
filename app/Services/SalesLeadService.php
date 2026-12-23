@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\SalesLeadStatus;
+use App\Models\LeadMaster;
 use App\Models\SalesLead;
 use App\Models\SalesLeadStageHistory;
 use App\Models\User;
@@ -10,6 +11,7 @@ use App\Policies\SalesLeadPolicy;
 use App\Support\FeatureFlag;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -311,7 +313,7 @@ class SalesLeadService
 
             $data['lead_stage'] = $locked->lead_stage;
             unset($data['lead_stage_changed_at']);
-            $changedFields = array_keys(array_filter($data, fn ($value, $key) => $locked->{$key} != $value, ARRAY_FILTER_USE_BOTH));
+            $changedFields = array_keys(array_filter($data, fn ($value, $key) => $this->fieldChanged($locked, (string) $key, $value), ARRAY_FILTER_USE_BOTH));
             $data['normalized_phone'] = $this->phones->normalize($data['phone'] ?? null);
             unset($data['lead_source_id'], $data['source_name_snapshot']);
             $previousStatus = $locked->current_status;
@@ -322,6 +324,9 @@ class SalesLeadService
                 $data['current_status_source_id'] = (string) $actor->id;
             }
             $data['updated_by'] = $actor->id;
+            $previousLeadDate = $locked->lead_date?->toDateString();
+            $previousProjectId = (int) $locked->project_id;
+            $previousProjectName = LeadMaster::query()->find($previousProjectId)?->project_name;
 
             $data['sync_status'] = $locked->last_synced_at ? 'pending_update' : 'pending_create';
             $data['last_sync_error'] = null;
@@ -338,7 +343,7 @@ class SalesLeadService
                     (string) Str::uuid(),
                 );
             }
-            $locked->logSalesActivity('updated', $this->activityContext($locked) + ['changed_fields' => $changedFields]);
+            $locked->logSalesActivity('updated', $this->activityContext($locked) + ['changed_fields' => $changedFields] + $this->fieldChangeLogProperties($locked, $data, $previousLeadDate, $previousProjectId, $previousProjectName));
 
             return $locked->fresh();
         });
@@ -518,6 +523,51 @@ class SalesLeadService
                 'current_status' => 'Status sistem tidak dapat diisi dari data lead. Gunakan aksi siklus lead yang sesuai.',
             ]);
         }
+    }
+
+    private function fieldChanged(SalesLead $lead, string $key, mixed $value): bool
+    {
+        if ($key === 'lead_date') {
+            $newDate = $value instanceof CarbonInterface
+                ? $value->toDateString()
+                : (filled($value) ? Carbon::parse((string) $value)->toDateString() : null);
+
+            return $lead->lead_date?->toDateString() !== $newDate;
+        }
+
+        return $lead->{$key} != $value;
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function fieldChangeLogProperties(SalesLead $lead, array $data, ?string $previousLeadDate, int $previousProjectId, ?string $previousProjectName): array
+    {
+        $properties = [];
+
+        $newLeadDate = isset($data['lead_date'])
+            ? ($data['lead_date'] instanceof CarbonInterface ? $data['lead_date']->toDateString() : Carbon::parse((string) $data['lead_date'])->toDateString())
+            : $previousLeadDate;
+        if ($previousLeadDate !== null && $newLeadDate !== null && $previousLeadDate !== $newLeadDate) {
+            $properties['lead_date_from'] = $previousLeadDate;
+            $properties['lead_date_to'] = $newLeadDate;
+        }
+
+        $newProjectId = isset($data['project_id']) ? (int) $data['project_id'] : $previousProjectId;
+        if ($newProjectId !== $previousProjectId) {
+            $properties['project_id_from'] = $previousProjectId;
+            $properties['project_id_to'] = $newProjectId;
+            $newProjectName = LeadMaster::query()->find($newProjectId)?->project_name;
+            if ($previousProjectName !== null) {
+                $properties['project_name_from'] = $previousProjectName;
+            }
+            if ($newProjectName !== null) {
+                $properties['project_name_to'] = $newProjectName;
+            }
+        }
+
+        return $properties;
     }
 
     private function activityContext(SalesLead $lead): array

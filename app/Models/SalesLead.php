@@ -155,6 +155,11 @@ class SalesLead extends Model
         return $this->hasMany(SalesLeadStageHistory::class);
     }
 
+    public function leadChangeActivities(): MorphMany
+    {
+        return $this->morphMany(ActivityLog::class, 'subject')->where('event', 'updated')->latest('id');
+    }
+
     public function latestStatusHistory(): HasOne
     {
         return $this->hasOne(SalesLeadStatusHistory::class)->ofMany([
@@ -407,7 +412,7 @@ class SalesLead extends Model
                 default => 'Lead Buku Saku diperbarui',
             },
             // Deliberately limited to identifiers and stage metadata; never persist lead PII here.
-            'properties' => array_intersect_key($properties, array_flip(['branch_id', 'project_id', 'sales_user_id', 'stage', 'stage_label', 'changed_fields', 'reason'])),
+            'properties' => array_intersect_key($properties, array_flip(['branch_id', 'project_id', 'sales_user_id', 'stage', 'stage_label', 'changed_fields', 'reason', 'lead_date_from', 'lead_date_to', 'project_id_from', 'project_id_to', 'project_name_from', 'project_name_to'])),
         ]);
     }
 }

@@ -103,7 +103,9 @@ PRD sumber kebenaran: `docs/product/PRD_OASIS_CRM_V3.md` versi 3.3 (D30–D33)
 | WP-2.42 | 2 | Penghapusan lokal Dana Talangan saat bridge mati atau OASIS menjadi sumber utama | Selesai implementasi; menunggu review dan CI. Bridge aktif tetap memakai pemeriksaan tombstone; sinkronisasi lama tidak menghidupkan kembali data soft-delete. | BR-42–BR-44; transisi sumber data per cabang |
 | WP-2.45 | 2 | Akses Dana Talangan dan Pengeluaran untuk BM, SPV, dan Admin Cabang | Selesai implementasi di branch `wp-2-45-branch-fund-expense-access`; menunggu push, PR, dan CI | §4.4, BR-40, BR-42-BR-44 |
 | WP-2.45.1 | 2 | Perbaikan hasil UAT staging PR #54 | Selesai implementasi; tombol Edit detail mengikuti policy, offset kolom beku menyesuaikan kolom centang, label ekspor mengikuti aksi, dan tulis Pengeluaran/Kategori ditolak saat impersonasi | WP-2.45 |
-| WP-2.42.1 | 2 | Hotfix: tambah Dana Talangan error 500 setelah data tersimpan | Selesai implementasi di branch `wp-2-42-1-dana-talangan-store-fix`; menunggu PR dan CI | BR-42–BR-44 |
+<| WP-2.42.1 | 2 | Hotfix: tambah Dana Talangan error 500 setelah data tersimpan | Selesai implementasi di branch `wp-2-42-1-dana-talangan-store-fix`; menunggu PR dan CI | BR-42–BR-44 |
+| WP-2.46 | 2 | Ubah lead oleh sales: tidak bergeser sendiri, perubahan tanggal/proyek tercatat | Selesai implementasi di branch `wp-2-46-sales-lead-edit`; menunggu PR dan CI. Form tambah lead tidak diubah. | BR-04 |
+| WP-2.46.2 | 2 | Formulir ubah lead: promo tersimpan tidak boleh ditolak, nama bulan riwayat bahasa Indonesia | Selesai implementasi di branch `wp-2-46-sales-lead-edit`; menunggu PR dan CI | WP-2.46 |
 | WP-2.6 | 2 | Kembali ke NUP di Workspace Konsumen | Merged ke fase-2 pada `657f0ac` | BR-20–BR-22 |
 | WP-2.7 | 2 | Penutup Fase 2: changelog, dokumentasi, verifikasi penuh | Selesai pada `prd-v3/wp-2.7-penutup-fase-2`; sisa: uji lebar HP oleh pemilik | Semua fase 2 |
 | WP-2.8 | 2 | Riwayat Tim: gabungan perubahan Lead dan agenda seluruh turunan | Merged ke fase-2 pada `395fcad` melalui merge `--no-ff`; review scope dan batas 92 hari selesai | BR-50–BR-52 |
@@ -589,12 +591,34 @@ Tab dan hitungan Mundur di Workspace masih membaca `consumer_applications.transa
 - Route tulis Pengeluaran dan Kategori Pengeluaran memakai `not.impersonating` setelah middleware permission.
 - Changelog: migrasi `2026_12_22_170000_add_wp2451_uat_changelog.php`.
 
-### WP-2.42.1 - Hotfix tambah Dana Talangan error 500
+<### WP-2.42.1 - Hotfix tambah Dana Talangan error 500
 
 - Penyebab: `DanaTalanganController::store()` memanggil `app(DanaTalanganBridgeModeService::class)` tanpa import `App\Services\DanaTalanganBridgeModeService`, sehingga redirect gagal dengan 500 setelah data tersimpan bila `dana_talangan_bridge_enabled` bernilai true. Import ditambahkan.
 - Pesan setelah simpan selalu success "Data dana talangan berhasil ditambahkan.", termasuk saat push tidak aktif; teks "bridge belum aktif" tidak lagi ditampilkan ke admin. Tidak ada alur simpan, izin, bridge, atau data yang berubah.
 - Tes WP-2.42.1 mencakup `bridge_enabled=true` dengan mode OFF dan dengan mode `push_only` (servis bridge di-mock, tanpa panggilan jaringan); keduanya menuntut redirect ke index dan tepat satu data tersimpan. Sebelum perbaikan, keduanya gagal 500 dengan exception yang sama seperti produksi.
 - Changelog: migrasi `2026_12_22_190000_add_wp2421_dana_talangan_store_changelog.php`.
+
+### WP-2.46 - Ubah lead oleh sales tidak bergeser sendiri
+
+- Langkah A terbukti dengan tes yang gagal di `origin/main`: lead sales di proyek tambahan bertanggal 10 hari lalu bergeser ke tanggal hari ini saat hanya nama diubah (PUT `sales-leads.update`).
+- `SalesLeadRequest::prepareForValidation()` untuk sales yang mengubah lead kini memakai `lead_date`/`project_id` terkirim, atau nilai tersimpan bila tidak dikirim. `branch_id` diturunkan dari proyek terpilih. Jalur tambah lead untuk sales tidak diubah.
+- Validasi proyek untuk sales yang mengubah lead kembali seperti `origin/main`: proyek harus aktif dan dapat diakses, dan pemilik harus berpenugasan aktif. Sales dengan penugasan berakhir mendapat 403 pada halaman ubah, PUT form biasa, PUT JSON, dan aksi tahap; data lead tidak berubah (WP-2.46.1 membatalkan kelonggaran WP-2.46 awal). Aturan lead tersinkron tidak pindah cabang, lead UTJ/Gugur (V3) tidak bisa diubah sales, dan promo terhadap proyek/tanggal terpilih tetap berlaku.
+- `SalesLeadPolicy::update` persis seperti `origin/main` (WP-2.46.1): tidak ada pemendekan jalur sales; `git diff origin/main -- app/Policies/SalesLeadPolicy.php` kosong.
+- `SalesLeadService::update` membandingkan `lead_date` sebagai tanggal `Y-m-d` (tidak lagi Carbon vs string) dan mencatat hanya nilai lama/baru `lead_date` dan proyek (id + nama) pada `activity_log` lewat `lead_date_from/to` dan `project_id_from/to`, `project_name_from/to`. Nama, nomor HP, dan catatan tidak masuk log.
+- Detail lead (HP dan laptop) menampilkan entri perubahan tanggal/proyek urut waktu bersama riwayat tahap, dengan nama pengubah dan jam, dibatasi izin buka lead yang sudah ada (`viewSiteVisit`). Relasi `leadChangeActivities` dimuat eager dengan `causer` di controller (tanpa N+1). Perubahan lama tanpa nilai sebelumnya tidak ditampilkan.
+- Form ubah dan modal ubah menampilkan proyek sebagai teks bila hanya ada satu proyek.
+- Changelog: migrasi `2026_12_22_180000_add_wp246_sales_lead_edit_changelog.php`.
+
+### WP-2.46.2 - Promo tersimpan pada formulir ubah lead
+
+- Penyebab: `<option class="hidden">{{ $lead->id_promo }} (historis)</option>` pada `edit.blade.php` tidak punya atribut `value`, sehingga teks label "… (historis)" yang terkirim dan ditolak validasi promo. Opsi itu dihapus; promo tersimpan sudah masuk daftar opsi lewat parameter `$current` pada `PromoOptionService::availableForBranchAndDate()`, termasuk promo yang sudah kedaluwarsa.
+- Opsi promo yang dirender `x-for` kini memakai `:selected="option === promo"` agar promo tersimpan benar-benar terpilih setelah opsi dirender; lead berpromo tidak lagi diam-diam terkirim sebagai "No Promo". Pola sama dipakai pada form lead koordinator. Modal ubah di `index.blade.php` tidak diubah karena nilai promo yang dikirim berasal dari state Alpine (`edit.id_promo`), bukan dari nilai select.
+- Nama bulan pada baris riwayat perubahan tanggal lead memakai bahasa Indonesia (`13 Des 2026`, `Agu`, `Mei`, `Okt`) lewat `App\Support\IndonesianDateFormatter`; locale aplikasi tidak diubah.
+- Validasi promo di server tidak dilonggarkan: label "No Promo (historis)" tetap ditolak.
+- Bukti browser lokal (halaman ubah, tunggu 2 detik): lead "No Promo" → `No Promo`; promo aktif → `Promo Verifikasi Aktif`; promo kedaluwarsa → `Promo Verifikasi Kedaluwarsa`; tidak ada teks "(historis)" pada select promo.
+- Tes: `tests/Feature/SalesLeadEditWP246Test.php` (5 tes WP-2.46.2).
+- Changelog: migrasi `2026_12_22_200000_add_wp2462_lead_promo_form_changelog.php`.
+- Temuan (dicatat, tidak dikerjakan): menambah blok `@php` kedua di `lead-detail.blade.php` merusak kompilasi Blade untuk `@php(...)` sebaris yang sudah ada (bagian halaman hilang); perhitungan riwayat desktop ditempatkan di blok `@php` atas yang sudah ada. Perapihan pola `@php(...)` sebaris di file itu disarankan sebagai pekerjaan terpisah.
 
 ## WP-2.5 — Dana Talangan di OASIS
 

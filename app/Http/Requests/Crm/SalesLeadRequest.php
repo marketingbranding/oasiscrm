@@ -67,14 +67,26 @@ abstract class SalesLeadRequest extends FormRequest
         }
         if ($this->user()?->isSales()) {
             $data['sales_user_id'] = $this->user()->id;
-            $data['branch_id'] = $this->user()->branch_id;
-            $data['lead_date'] = $this->isQuickSalesCreate() && $this->filled('lead_date')
-                ? $this->input('lead_date')
-                : today()->toDateString();
-            $project = $this->isQuickSalesCreate() && $this->isValidDateInput($data['lead_date'])
-                ? app(SalesAgendaProjectResolver::class)->resolve($this->user(), $data['lead_date'])
-                : app(SalesAgendaProjectResolver::class)->resolve($this->user(), today()->toDateString());
-            $data['project_id'] = $project?->id;
+            $lead = $this->lead();
+            if ($lead !== null) {
+                $data['lead_date'] = $this->filled('lead_date')
+                    ? $this->input('lead_date')
+                    : $lead->lead_date?->toDateString();
+                $projectId = $this->filled('project_id')
+                    ? $this->integer('project_id')
+                    : (int) $lead->project_id;
+                $data['project_id'] = $projectId;
+                $data['branch_id'] = LeadMaster::find($projectId)?->branch_id ?? $lead->branch_id;
+            } else {
+                $data['branch_id'] = $this->user()->branch_id;
+                $data['lead_date'] = $this->isQuickSalesCreate() && $this->filled('lead_date')
+                    ? $this->input('lead_date')
+                    : today()->toDateString();
+                $project = $this->isQuickSalesCreate() && $this->isValidDateInput($data['lead_date'])
+                    ? app(SalesAgendaProjectResolver::class)->resolve($this->user(), $data['lead_date'])
+                    : app(SalesAgendaProjectResolver::class)->resolve($this->user(), today()->toDateString());
+                $data['project_id'] = $project?->id;
+            }
         }
         if (! $this->lead() && ! $this->exists('current_status')) {
             $data['current_status'] = SalesLeadStatus::NoResponse->value;

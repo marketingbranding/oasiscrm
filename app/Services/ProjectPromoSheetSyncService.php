@@ -56,11 +56,12 @@ class ProjectPromoSheetSyncService
             'unchanged' => 0,
             'removed' => 0,
             'warnings' => [],
+            'merges' => [],
             'error' => null,
         ];
 
         try {
-            ['entries' => $entries, 'warnings' => $warnings] = $this->readEntries($spreadsheet);
+            $read = $this->readEntries($spreadsheet);
         } catch (Throwable $exception) {
             $summary['error'] = $this->message($exception);
             if (! $dryRun) {
@@ -70,11 +71,26 @@ class ProjectPromoSheetSyncService
             return $summary;
         }
 
-        if ($entries === []) {
+        $warnings = $read['warnings'];
+        $summary['merges'] = $read['merges'];
+
+        if ($read['entries'] === []) {
             $warnings[] = 'Tab Promo terbaca tetapi belum berisi promo.';
         }
 
-        $summary = [...$summary, ...$this->apply($spreadsheet, $entries, $dryRun)];
+        try {
+            $applied = $this->apply($spreadsheet, $read['entries'], $dryRun, $read['name_errors'] === 0);
+        } catch (Throwable $exception) {
+            $summary['error'] = 'Gagal menyimpan promo: '.trim(mb_substr($exception->getMessage(), 0, 200));
+            $summary['warnings'] = $warnings;
+            if (! $dryRun) {
+                $spreadsheet->forceFill(['promo_sync_error' => $summary['error']])->save();
+            }
+
+            return $summary;
+        }
+
+        $summary = [...$summary, ...$applied];
         $summary['warnings'] = $warnings;
         $summary['ok'] = $summary['error'] === null;
 
@@ -89,7 +105,7 @@ class ProjectPromoSheetSyncService
     }
 
     /**
-     * @return array{entries: list<array<string,mixed>>, warnings: list<string>}
+     * @return array{entries: list<array<string,mixed>>, warnings: list<string>, merges: list<string>, name_errors: int}
      */
     private function readEntries(ProjectSpreadsheet $spreadsheet): array
     {
@@ -129,7 +145,7 @@ class ProjectPromoSheetSyncService
      * @param  list<array<string,mixed>>  $entries
      * @return array{created:int,updated:int,unchanged:int,removed:int}
      */
-    private function apply(ProjectSpreadsheet $spreadsheet, array $entries, bool $dryRun): array
+    private function apply(ProjectSpreadsheet $spreadsheet, array $entries, bool $dryRun, bool $allowRemoval): array
     {
         $existing = ProjectPromo::query()
             ->where('lead_master_id', $spreadsheet->lead_master_id)
@@ -141,7 +157,7 @@ class ProjectPromoSheetSyncService
         $now = now();
         $projectId = (int) $spreadsheet->lead_master_id;
 
-        $work = function () use ($entries, $existing, $projectId, &$counts, &$seen, $now): void {
+        $work = function () use ($entries, $existing, $projectId, $allowRemoval, &$counts, &$seen, $now): void {
             foreach ($entries as $entry) {
                 $seen[] = $entry['name_normalized'];
                 $promo = $existing->get($entry['name_normalized']);
@@ -171,7 +187,7 @@ class ProjectPromoSheetSyncService
                 $counts['unchanged']++;
             }
 
-            if ($entries !== []) {
+            if ($entries !== [] && $allowRemoval) {
                 foreach ($existing as $promo) {
                     if ($promo->removed_at === null && ! in_array($promo->name_normalized, $seen, true)) {
                         $promo->forceFill(['removed_at' => $now, 'updated_at' => $now])->save();
@@ -182,7 +198,7 @@ class ProjectPromoSheetSyncService
         };
 
         if ($dryRun) {
-            $this->countOnly($entries, $existing, $counts);
+            $this->countOnly($entries, $existing, $counts, $allowRemoval);
 
             return $counts;
         }
@@ -209,7 +225,7 @@ class ProjectPromoSheetSyncService
      * @param  Collection<string,ProjectPromo>  $existing
      * @param  array<string,int>  $counts
      */
-    private function countOnly(array $entries, $existing, array &$counts): void
+    private function countOnly(array $entries, $existing, array &$counts, bool $allowRemoval): void
     {
         $seen = [];
         foreach ($entries as $entry) {
@@ -223,7 +239,7 @@ class ProjectPromoSheetSyncService
                 $counts['unchanged']++;
             }
         }
-        if ($entries !== []) {
+        if ($entries !== [] && $allowRemoval) {
             $counts['removed'] = $existing->filter(
                 fn (ProjectPromo $promo): bool => $promo->removed_at === null && ! in_array($promo->name_normalized, $seen, true),
             )->count();

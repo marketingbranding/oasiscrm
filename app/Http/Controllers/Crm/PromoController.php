@@ -53,10 +53,24 @@ class PromoController extends Controller
 
         $promos = $query->orderBy('branch_id')->orderBy('name')->paginate(25)->withQueryString();
 
-        $tab = $request->input('tab') === 'branch' ? 'branch' : 'project';
-        $projects = $this->workspace->accessibleProjects($user)
+        $legacyFilters = $request->filled('branch_id')
+            || $request->filled('status')
+            || $request->filled('validity')
+            || $request->filled('search');
+        $requestedTab = $request->input('tab');
+        $tab = match (true) {
+            $requestedTab === 'branch' => 'branch',
+            $requestedTab === 'project' => 'project',
+            $legacyFilters => 'branch',
+            default => 'project',
+        };
+
+        $projects = $this->workspace->accessibleProjectsQuery($user)
             ->whereIn('branch_id', $branches->pluck('id')->all())
-            ->values();
+            ->whereHas('spreadsheet', fn ($query) => $query->where('is_active', true))
+            ->with(['branch', 'spreadsheet'])
+            ->orderBy('project_name')
+            ->get();
 
         $selectedProject = null;
         if ($request->filled('project_id')) {
@@ -116,7 +130,7 @@ class PromoController extends Controller
             $this->audit($request, $promo, 'promo_created', ['attributes' => $promo->only(['branch_id', 'code', 'name', 'start_date', 'end_date', 'description', 'is_active'])]);
         });
 
-        return redirect()->route('promos.index')->with('success', 'Promo berhasil ditambahkan.');
+        return redirect()->route('promos.index', ['tab' => 'branch'])->with('success', 'Promo berhasil ditambahkan.');
     }
 
     public function edit(Request $request, Promo $promo): View
@@ -135,7 +149,7 @@ class PromoController extends Controller
             $this->audit($request, $lockedPromo, 'promo_updated', ['before' => $before, 'after' => $lockedPromo->fresh()->only(array_keys($before))]);
         });
 
-        return redirect()->route('promos.index')->with('success', 'Promo berhasil diperbarui.');
+        return redirect()->route('promos.index', ['tab' => 'branch'])->with('success', 'Promo berhasil diperbarui.');
     }
 
     public function toggle(Request $request, Promo $promo): RedirectResponse

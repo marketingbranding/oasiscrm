@@ -220,6 +220,172 @@ class ProjectPromoSyncWp249Test extends TestCase
         $this->assertSame(0, ProjectPromo::where('lead_master_id', $second->id)->count());
     }
 
+    public function test_name_column_error_keeps_saved_promos_and_skips_removal(): void
+    {
+        $branch = $this->branch('Solo', 'SLO');
+        $project = $this->project($branch, 'Proyek Satu');
+        $spreadsheet = $this->spreadsheet($project, 'SHEET-1');
+        $saved = $this->promo($project, 'Promo Lama');
+
+        $this->fakeGoogle(['SHEET-1' => ['Promo' => [
+            self::HEADERS,
+            ['#REF!', '#N/A', '', '', ''],
+            ['A-2', 'Promo Baru', '', '', ''],
+        ]]]);
+
+        $this->artisan('oasis:project-promos:sync')->assertExitCode(0);
+
+        $this->assertNull($saved->fresh()->removed_at, 'Nama error tidak boleh membuat promo lama dianggap hilang.');
+        $this->assertNotNull($this->promoNamed($project, 'Promo Baru')->id);
+        $this->assertStringContainsString('Nama Promo berisi nilai error', $spreadsheet->fresh()->promo_sync_error);
+    }
+
+    public function test_id_column_error_keeps_promo_with_blank_code(): void
+    {
+        $branch = $this->branch('Solo', 'SLO');
+        $project = $this->project($branch, 'Proyek Satu');
+        $spreadsheet = $this->spreadsheet($project, 'SHEET-1');
+
+        $this->fakeGoogle(['SHEET-1' => ['Promo' => [
+            self::HEADERS,
+            ['#N/A', 'Promo Tanpa Kode', '', '', ''],
+        ]]]);
+
+        $this->artisan('oasis:project-promos:sync')->assertExitCode(0);
+
+        $promo = $this->promoNamed($project, 'Promo Tanpa Kode');
+        $this->assertNull($promo->code);
+        $this->assertStringContainsString('ID Promo berisi nilai error', $spreadsheet->fresh()->promo_sync_error);
+    }
+
+    public function test_save_failure_only_aborts_that_project_and_the_next_project_still_syncs(): void
+    {
+        $branch = $this->branch('Solo', 'SLO');
+        $failing = $this->project($branch, 'Proyek Gagal');
+        $healthy = $this->project($branch, 'Proyek Sehat');
+        $failingSheet = $this->spreadsheet($failing, 'SHEET-FAIL');
+        $this->spreadsheet($healthy, 'SHEET-OK');
+
+        $this->fakeGoogle([
+            'SHEET-FAIL' => ['Promo' => [self::HEADERS, ['A-1', 'Promo Gagal', '', '', '']]],
+            'SHEET-OK' => ['Promo' => [self::HEADERS, ['A-2', 'Promo Sehat', '', '', '']]],
+        ]);
+
+        ProjectPromo::creating(function (ProjectPromo $promo) use ($failing): void {
+            if ((int) $promo->lead_master_id === $failing->id) {
+                throw new \RuntimeException('simulasi gagal simpan');
+            }
+        });
+
+        try {
+            $this->artisan('oasis:project-promos:sync')->assertExitCode(1);
+        } finally {
+            ProjectPromo::flushEventListeners();
+        }
+
+        $this->assertSame(0, ProjectPromo::where('lead_master_id', $failing->id)->count());
+        $this->assertStringContainsString('Gagal menyimpan promo', $failingSheet->fresh()->promo_sync_error);
+        $this->assertNotNull($this->promoNamed($healthy, 'Promo Sehat')->id, 'Proyek berikutnya harus tetap berhasil.');
+    }
+
+    public function test_duplicate_merges_appear_only_in_command_output_not_page_warning(): void
+    {
+        $branch = $this->branch('Solo', 'SLO');
+        $project = $this->project($branch, 'Proyek Satu');
+        $spreadsheet = $this->spreadsheet($project, 'SHEET-1');
+
+        $this->fakeGoogle(['SHEET-1' => ['Promo' => [
+            self::HEADERS,
+            ['A-1', 'Promo Kembar', '11 Agustus 2026', '31 Desember 2026', 'Keterangan lama'],
+            ['A-2', 'promo kembar', '1 Juli 2026', '', 'Keterangan baru'],
+        ]]]);
+
+        $this->artisan('oasis:project-promos:sync')
+            ->expectsOutputToContain('[gabung]')
+            ->assertExitCode(0);
+
+        $promo = $this->promoNamed($project, 'Promo Kembar');
+        $this->assertSame('2026-07-01', $promo->start_date->toDateString());
+        $this->assertNull($promo->end_date);
+        $this->assertSame('Keterangan baru', $promo->description);
+        $this->assertNull($spreadsheet->fresh()->promo_sync_error);
+
+        $this->actingAs($this->user('superadmin', $branch))->get(route('promos.index'))
+            ->assertOk()
+            ->assertDontSee('kembar, digabung')
+            ->assertDontSee('kembar dengan baris');
+    }
+
+    public function test_multi_line_description_is_rendered_with_line_breaks(): void
+    {
+        $branch = $this->branch('Solo', 'SLO');
+        $project = $this->project($branch, 'Proyek Satu');
+        $this->spreadsheet($project, 'SHEET-1');
+        $promo = $this->promo($project, 'Promo Multi Baris');
+        $promo->update(['description' => "Baris satu\nBaris dua"]);
+
+        $this->actingAs($this->user('superadmin', $branch))->get(route('promos.index'))
+            ->assertOk()
+            ->assertSee('white-space: pre-line', false)
+            ->assertSee("Baris satu\nBaris dua", false);
+    }
+
+    public function test_legacy_filter_urls_open_the_branch_tab_and_plain_url_opens_the_project_tab(): void
+    {
+        $branch = $this->branch('Solo', 'SLO');
+        $user = $this->user('admin', $branch, true);
+
+        foreach ([['branch_id' => $branch->id], ['status' => 'active'], ['validity' => 'current'], ['search' => 'x']] as $filters) {
+            $html = $this->actingAs($user)->get(route('promos.index', $filters))->assertOk()->getContent();
+            $this->assertMatchesRegularExpression('/tab=branch"[^>]*aria-current="page"/', $html);
+            $this->assertDoesNotMatchRegularExpression('/tab=project"[^>]*aria-current="page"/', $html);
+        }
+
+        $html = $this->actingAs($user)->get(route('promos.index'))->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('/tab=project"[^>]*aria-current="page"/', $html);
+        $this->assertDoesNotMatchRegularExpression('/tab=branch"[^>]*aria-current="page"/', $html);
+    }
+
+    public function test_branch_promo_actions_return_to_branch_tab(): void
+    {
+        $branch = $this->branch('Solo', 'SLO');
+        $project = $this->project($branch, 'Proyek Satu');
+        $this->spreadsheet($project, 'SHEET-1');
+        $user = $this->user('admin', $branch, true);
+        $promo = Promo::create(['branch_id' => $branch->id, 'code' => 'BR-1', 'name' => 'Promo Cabang', 'is_active' => true]);
+        $payload = ['branch_id' => $branch->id, 'name' => 'Promo Baru', 'start_date' => '2026-01-01', 'end_date' => '2026-12-31', 'is_active' => true];
+        $expected = route('promos.index', ['tab' => 'branch']);
+
+        $this->actingAs($user)->post(route('promos.store'), $payload)->assertRedirect($expected);
+        $this->actingAs($user)->put(route('promos.update', $promo), $payload)->assertRedirect($expected);
+        $this->actingAs($user)->get(route('promos.create'))->assertOk()->assertSee('tab=branch', false);
+        $this->actingAs($user)->get(route('promos.edit', $promo))->assertOk()->assertSee('tab=branch', false);
+        $this->actingAs($user)->get(route('promos.import.create'))->assertOk()->assertSee('tab=branch', false);
+    }
+
+    public function test_project_list_only_includes_projects_with_active_spreadsheet(): void
+    {
+        $branch = $this->branch('Solo', 'SLO');
+        $withSheet = $this->project($branch, 'Proyek Berfile');
+        $inactiveSheet = $this->project($branch, 'Proyek File Mati');
+        $withoutSheet = $this->project($branch, 'Proyek Tanpa File');
+        $this->spreadsheet($withSheet, 'SHEET-1');
+        $this->spreadsheet($inactiveSheet, 'SHEET-2')->update(['is_active' => false]);
+
+        $user = $this->user('superadmin', $branch);
+        $this->actingAs($user)->get(route('promos.index'))
+            ->assertOk()
+            ->assertSee('Tampilkan juga yang akan datang dan sudah berakhir')
+            ->assertSee('Proyek Berfile')
+            ->assertDontSee('Proyek File Mati')
+            ->assertDontSee('Proyek Tanpa File');
+
+        ProjectSpreadsheet::query()->update(['is_active' => false]);
+        $this->actingAs($user)->get(route('promos.index'))
+            ->assertOk()
+            ->assertSee('masih memakai promo per cabang');
+    }
+
     private function fakeGoogle(array $tablesBySpreadsheet, array $failures = []): void
     {
         $google = Mockery::mock(GoogleSheetsApiService::class);

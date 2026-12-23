@@ -11,11 +11,11 @@
 <section aria-labelledby="promo-project-title" @if($tab !== 'project') hidden @endif>
     <h2 id="promo-project-title" class="mb-2 text-base font-bold">Promo per proyek (hanya lihat)</h2>
     @if($projects->isEmpty())
-        <x-crm.empty-state title="Belum ada proyek dalam akses Anda." description="Hubungi admin cabang bila proyek seharusnya tersedia." />
+        <x-crm.empty-state title="Belum ada proyek dengan spreadsheet aktif dalam akses Anda." description="Proyek yang belum punya spreadsheet aktif masih memakai promo per cabang pada tab Per cabang (OASIS)." />
     @else
         <form method="GET" action="{{ route('promos.index') }}"><input type="hidden" name="tab" value="project"><x-crm.toolbar>
             <x-crm.field label="Proyek" for="project-promo-project"><select id="project-promo-project" name="project_id" class="crm-control">@foreach($projects as $project)<option value="{{ $project->id }}" @selected($selectedProject?->id === $project->id)>{{ $project->project_name }} — {{ $project->branch?->name }}</option>@endforeach</select></x-crm.field>
-            <label class="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" name="semua" value="1" @checked($showAllProjectPromos)> Tampilkan juga yang belum dan sudah berakhir</label>
+            <label class="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" name="semua" value="1" @checked($showAllProjectPromos)> Tampilkan juga yang akan datang dan sudah berakhir</label>
             <x-crm.button type="submit" variant="secondary">Terapkan</x-crm.button>
         </x-crm.toolbar></form>
 
@@ -36,7 +36,7 @@
             <tr>
                 <td><span class="block font-bold">{{ $promo->name }}</span>@if(filled($promo->code))<span class="block font-mono text-xs">{{ $promo->code }}</span>@endif</td>
                 <td>{{ $promo->start_date?->format('d/m/Y') ?? 'Tanpa batas' }} – {{ $promo->end_date?->format('d/m/Y') ?? 'Tanpa batas' }}</td>
-                <td>{{ $promo->description ?? '—' }}</td>
+                <td style="white-space: pre-line">{{ $promo->description ?? '—' }}</td>
                 <td><x-crm.status-badge :variant="match($promo->statusOn()) { 'upcoming' => 'warning', 'expired' => 'inactive', default => 'success' }">{{ $promo->statusLabel() }}</x-crm.status-badge></td>
             </tr>
         @empty

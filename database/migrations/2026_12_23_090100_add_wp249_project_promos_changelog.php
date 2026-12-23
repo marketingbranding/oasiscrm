@@ -15,7 +15,7 @@ return new class extends Migration
                 ['version' => null, 'title' => self::CHANGELOG_TITLE],
                 [
                     'category' => 'added',
-                    'description' => 'Menu Promo memiliki tab "Per proyek (dari spreadsheet)" yang menampilkan nama promo, periode, keterangan, dan status setiap proyek. Daftar dibaca dari tab Promo pada file spreadsheet proyek, diperbarui terjadwal, dan hanya bisa dilihat. Promo yang hilang dari spreadsheet ditandai berakhir, tidak dihapus.',
+                    'description' => 'Menu Promo memiliki tab "Per proyek (dari spreadsheet)" yang hanya menampilkan proyek berfile spreadsheet aktif, dengan nama promo, periode, keterangan multi-baris, dan status. Daftar dibaca dari tab Promo file proyek dan hanya bisa dilihat. Baris yang Nama Promo-nya error dilewati; error pada ID Promo, tanggal, atau keterangan membuat kolom itu kosong tanpa membuang promonya, dan semua hal yang perlu diperbaiki tampil sebagai peringatan pada halaman. Nama promo kembar digabung memakai Tanggal Mulai paling awal dan Tanggal Selesai paling akhir; penggabungan hanya dilaporkan oleh perintah sinkron. Promo yang hilang dari spreadsheet ditandai berakhir, tidak dihapus, kecuali saat pembacaan menemukan error nama. Setelah tambah, ubah, atau impor promo cabang, halaman kembali ke tab "Per cabang".',
                     'created_by' => null,
                     'created_at' => now(),
                     'updated_at' => now(),

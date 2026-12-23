@@ -29,13 +29,14 @@ class SyncProjectPromos extends Command
         }
 
         $this->table(
-            ['Proyek', 'Baru', 'Berubah', 'Tetap', 'Hilang', 'Peringatan', 'Status'],
+            ['Proyek', 'Baru', 'Berubah', 'Tetap', 'Hilang', 'Gabung', 'Peringatan', 'Status'],
             array_map(fn (array $project): array => [
                 $project['project_name'],
                 $project['created'],
                 $project['updated'],
                 $project['unchanged'],
                 $project['removed'],
+                count($project['merges']),
                 count($project['warnings']),
                 $project['error'] === null ? 'OK' : $project['error'],
             ], $projects),
@@ -44,6 +45,9 @@ class SyncProjectPromos extends Command
         foreach ($projects as $project) {
             foreach ($project['warnings'] as $warning) {
                 $this->line("  {$project['project_name']}: {$warning}");
+            }
+            foreach ($project['merges'] as $merge) {
+                $this->line("  {$project['project_name']}: [gabung] {$merge}");
             }
         }
 

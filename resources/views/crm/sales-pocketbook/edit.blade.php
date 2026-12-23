@@ -51,8 +51,8 @@
             <select id="edit-lead-promo" class="sales-input" name="promo_name" x-model="promo" data-promo-select>
                 <template x-for="option in promoOptions" :key="option"><option :value="option" :selected="option === promo" x-text="option"></option></template>
             </select>
-            <p x-show="promoOptionsLoading" x-cloak class="crm-field-hint">Memuat daftar promo...</p>
-            <p x-show="promoOptionsError" x-cloak class="crm-field-hint text-red-700" x-text="promoOptionsError"></p>
+            <p x-show="promoOptionsLoading" x-cloak class="crm-field-hint" aria-live="polite">Memuat daftar promo...</p>
+            <p x-show="promoOptionsError" x-cloak class="crm-field-hint text-red-700" aria-live="polite" x-text="promoOptionsError"></p>
             <p x-show="!promoOptionsLoading && !promoOptionsError && promoSummary(promo)" x-cloak class="crm-field-hint whitespace-pre-line" x-text="promoSummary(promo)"></p>
         </x-crm.field>
         @php

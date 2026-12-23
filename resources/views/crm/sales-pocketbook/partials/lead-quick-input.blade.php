@@ -92,12 +92,12 @@
                     </div>
                 </fieldset>
                 @if($promoOptionsEndpoint ?? null)
-                    <fieldset class="sales-lead-form-group" x-data="salesPromoPicker(@js($promoOptionsEndpoint), @js(['project' => (string) $selectedProjectId, 'promo' => old('promo_name', old('id_promo')), 'date' => $leadDate]))" x-show="promoOptions.length || promoOptionsError" x-cloak>
+                    <fieldset class="sales-lead-form-group" x-data="salesPromoPicker(@js($promoOptionsEndpoint), @js(['project' => (string) $selectedProjectId, 'promo' => old('promo_name', old('id_promo')), 'date' => $leadDate]))" x-show="promoHasChoices() || promoOptionsError" x-cloak>
                         <legend>Promo</legend>
                         <div class="sales-lead-form-grid">
-                            <label><span class="sales-lead-label">Promo (opsional)</span><select name="id_promo" x-model="promo"><template x-for="option in promoOptions" :key="option"><option :value="option" x-text="option"></option></template></select>
-                                <span x-show="promoOptionsLoading" class="crm-field-hint">Memuat daftar promo...</span>
-                                <span x-show="promoOptionsError" class="crm-field-hint text-red-700" x-text="promoOptionsError"></span>
+                            <label><span class="sales-lead-label">Promo (opsional)</span><select name="id_promo" x-model="promo"><template x-for="option in promoOptions" :key="option"><option :value="option" :selected="option === promo" x-text="option"></option></template></select>
+                                <span x-show="promoOptionsLoading" class="crm-field-hint" aria-live="polite">Memuat daftar promo...</span>
+                                <span x-show="promoOptionsError" class="crm-field-hint text-red-700" aria-live="polite" x-text="promoOptionsError"></span>
                                 <span x-show="!promoOptionsLoading && !promoOptionsError && promoSummary(promo)" class="crm-field-hint whitespace-pre-line" x-text="promoSummary(promo)"></span>
                                 @error('promo_name')<p class="sales-lead-field-error">{{ $message }}</p>@enderror
                             </label>
@@ -105,7 +105,7 @@
                     </fieldset>
                 @endif
             </div>
-            <div class="sales-lead-form-actions"><button name="submit_action" value="save" class="crm-button crm-button--primary crm-button--md" data-accent="sales" x-bind:disabled="submitting"><span x-show="!submitting" class="sales-lead-save-label"><span class="sales-lead-save-line" x-show="projectName || @js($saveProjectName !== '')">Simpan ke</span><span class="sales-lead-save-line sales-lead-save-project" x-show="projectName || @js($saveProjectName !== '')" x-text="projectName || @js($saveProjectName)"></span><span class="sr-only">Simpan ke {{ $saveProjectName }}</span><span class="sales-lead-save-line" x-show="!projectName && @js($saveProjectName === '')">Simpan</span></span><span x-show="submitting" x-cloak>Menyimpan...</span></button><button name="submit_action" value="add_another" class="crm-button crm-button--secondary crm-button--md" x-bind:disabled="submitting"><span x-show="!submitting">Simpan &amp; Tambah Lagi</span><span x-show="submitting" x-cloak>Menyimpan...</span></button><span class="sr-only" aria-live="polite" x-text="submitting ? 'Lead sedang disimpan.' : ''"></span></div>
+            <div class="sales-lead-form-actions"><button name="submit_action" value="save" class="crm-button crm-button--primary crm-button--md" data-accent="sales" x-bind:disabled="submitting" x-bind:aria-label="projectName ? `Simpan ke ${projectName}` : @js($multipleProjectChoices ? 'Simpan ke '.$saveProjectName : 'Simpan')"><span x-show="!submitting" class="sales-lead-save-label" aria-hidden="true">@if($multipleProjectChoices)<span class="sales-lead-save-line" x-show="projectName || @js($saveProjectName !== '')">Simpan ke</span><span class="sales-lead-save-line sales-lead-save-project" x-show="projectName || @js($saveProjectName !== '')" x-text="projectName || @js($saveProjectName)"></span>@else<span class="sales-lead-save-line">Simpan</span>@endif</span><span x-show="submitting" x-cloak>Menyimpan...</span></button><button name="submit_action" value="add_another" class="crm-button crm-button--secondary crm-button--md" x-bind:disabled="submitting"><span x-show="!submitting">Simpan &amp; Tambah Lagi</span><span x-show="submitting" x-cloak>Menyimpan...</span></button><span class="sr-only" aria-live="polite" x-text="submitting ? 'Lead sedang disimpan.' : ''"></span></div>
         </form>
     </details>
 @endif

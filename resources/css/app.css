@@ -7913,7 +7913,7 @@ body.sales-personal-page .sales-lead-form-group label.sales-lead-project-option 
 /* WP-2.50: label tombol simpan menampilkan "Simpan ke" + nama proyek dalam dua baris di HP */
 .sales-lead-save-label { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; min-width: 0; max-width: 100%; line-height: 1.15; }
 .sales-lead-save-line { display: block; max-width: 100%; }
-.sales-lead-save-project { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sales-lead-save-project { overflow-wrap: anywhere; white-space: normal; }
 @media (max-width: 480px) {
     .sales-lead-form-actions { grid-template-columns: minmax(0, 1fr) !important; }
 }

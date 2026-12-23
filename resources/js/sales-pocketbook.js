@@ -10,7 +10,31 @@ function promoOptionState() {
         promoOptionsLoading: false,
         promoOptionsError: '',
         promoRequestId: 0,
+        promoLoadedKey: null,
         promo: NO_PROMO,
+
+        beginPromoRefresh(project, date, currentPromo, preserveOnFailure = false) {
+            const key = `${project}|${date}`;
+            const isInitialLoad = this.promoLoadedKey === null;
+            const changed = !isInitialLoad && this.promoLoadedKey !== key;
+
+            if (changed) {
+                this.promoOptions = [NO_PROMO];
+                this.promoDetails = {};
+                this.promo = NO_PROMO;
+            }
+
+            return { key, changed, currentPromo, preserveOnFailure };
+        },
+
+        finishPromoRefresh(data, context) {
+            if (data) {
+                this.promoLoadedKey = context.key;
+                return this.promoOptions.includes(context.currentPromo) ? context.currentPromo : NO_PROMO;
+            }
+
+            return context.changed || !context.preserveOnFailure ? NO_PROMO : this.promo;
+        },
 
         async requestPromoOptions(endpoint, project, date, leadId = null) {
             const requestId = ++this.promoRequestId;
@@ -88,13 +112,15 @@ function salesPromoPickerState(endpoint, initial = {}) {
                 this.promoOptions = [NO_PROMO];
                 this.promoDetails = {};
                 this.promoOptionsLoading = false;
+                this.promoLoadedKey = null;
                 this.promo = NO_PROMO;
 
                 return;
             }
 
+            const context = this.beginPromoRefresh(this.project, this.date, this.promo);
             const data = await this.requestPromoOptions(this.endpoint, this.project, this.date, this.leadId || null);
-            if (data && !this.promoOptions.includes(this.promo)) this.promo = NO_PROMO;
+            this.promo = this.finishPromoRefresh(data, context);
         },
     };
 }
@@ -199,13 +225,15 @@ export default function registerSalesPocketbook(Alpine) {
                 this.promoRequestId++;
                 this.promoOptions = [NO_PROMO];
                 this.promoDetails = {};
+                this.promoLoadedKey = null;
                 this.promo = NO_PROMO;
 
                 return;
             }
 
+            const context = this.beginPromoRefresh(this.project, this.leadDate, this.promo, Boolean(this.promoLeadId));
             const data = await this.requestPromoOptions(this.promoOptionsEndpoint, this.project, this.leadDate, this.promoLeadId || null);
-            if (data && !this.promoOptions.includes(this.promo)) this.promo = NO_PROMO;
+            this.promo = this.finishPromoRefresh(data, context);
         },
 
         setSubmitting(event) {

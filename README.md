@@ -31,7 +31,7 @@ Versions come from the manifests and lockfiles:
 - Composer and npm.
 - SQLite for local development by default in `config/database.php` and for PHPUnit `:memory:` tests.
 - MySQL for production deployments documented in `.env.example` and `HOSTINGER_DEPLOYMENT.md`.
-- PhpSpreadsheet `^5.8` for XLSX workflows. OpenSpout is installed but unused by current application code.
+- PhpSpreadsheet `^5.8` for XLSX workflows. OpenSpout is not used or installed.
 - `google/apiclient ^2.19` for Google Sheets and Google Script integrations.
 - SortableJS for Work Planner interactions.
 

@@ -126,13 +126,6 @@ class SalesLeadService
         return $lead;
     }
 
-    /**
-     * Normalize the request fields that define a create operation before the
-     * idempotency lookup and before persistence.
-     *
-     * @param  array<string, mixed>  $data
-     * @return array<string, mixed>
-     */
     private function promoIdForUpdate(mixed $value, SalesLead $lead): ?string
     {
         $promo = trim((string) $value);
@@ -152,6 +145,13 @@ class SalesLeadService
         return $promo === '' || $promo === PromoOptionService::NO_PROMO ? null : $promo;
     }
 
+    /**
+     * Normalize the request fields that define a create operation before the
+     * idempotency lookup and before persistence.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
     private function prepareCreateData(array $data, User $actor): array
     {
         $this->prepareV3Stage($data);

@@ -6,6 +6,7 @@ use App\Models\ActivityLog;
 use App\Models\AppSetting;
 use App\Models\Branch;
 use App\Models\LeadMaster;
+use App\Models\Promo;
 use App\Models\Role;
 use App\Models\SalesCoordinatorSales;
 use App\Models\SalesLead;
@@ -315,6 +316,116 @@ class SalesLeadEditWP246Test extends TestCase
         $this->actingAs($sales)->putJson(route('sales-leads.update', $lead), $payload)->assertForbidden();
 
         $this->assertSame('Nama Lama', $lead->fresh()->customer_name);
+    }
+
+    public function test_wp2462_edit_form_promo_select_has_no_historical_option_and_lists_stored_promo(): void
+    {
+        Carbon::setTestNow('2026-12-13 10:30:00');
+        [$branch, , $projectB, $sales] = $this->salesContext();
+        Promo::create(['branch_id' => $branch->id, 'name' => 'Promo Aktif 2026', 'is_active' => true]);
+        Promo::create([
+            'branch_id' => $branch->id,
+            'name' => 'Promo Kedaluwarsa',
+            'is_active' => true,
+            'start_date' => '2026-01-01',
+            'end_date' => '2026-06-30',
+        ]);
+
+        foreach (['No Promo', 'Promo Aktif 2026', 'Promo Kedaluwarsa'] as $storedPromo) {
+            $lead = $this->lead($sales, $projectB, '2026-12-10');
+            $lead->update(['id_promo' => $storedPromo]);
+
+            $html = $this->actingAs($sales)->get(route('sales-leads.edit', $lead))->assertOk()->getContent();
+
+            $this->assertSame(1, preg_match('/<select id="edit-lead-promo".*?<\/select>/s', $html, $matches), 'Select promo tidak ditemukan pada halaman ubah.');
+            $this->assertStringNotContainsString('(historis)', $matches[0]);
+            $this->assertStringNotContainsString('class="hidden"', $matches[0]);
+            $this->assertStringContainsString($storedPromo, $html, 'Promo tersimpan tidak ada di daftar opsi halaman ubah.');
+        }
+    }
+
+    public function test_wp2462_name_change_keeps_stored_promo_for_no_promo_active_and_expired(): void
+    {
+        Carbon::setTestNow('2026-12-13 10:30:00');
+        [$branch, , $projectB, $sales] = $this->salesContext();
+        Promo::create(['branch_id' => $branch->id, 'name' => 'Promo Aktif 2026', 'is_active' => true]);
+        Promo::create([
+            'branch_id' => $branch->id,
+            'name' => 'Promo Kedaluwarsa',
+            'is_active' => true,
+            'start_date' => '2026-01-01',
+            'end_date' => '2026-06-30',
+        ]);
+
+        foreach (['No Promo', 'Promo Aktif 2026', 'Promo Kedaluwarsa'] as $storedPromo) {
+            $lead = $this->lead($sales, $projectB, '2026-12-10');
+            $lead->update(['id_promo' => $storedPromo]);
+
+            $payload = $this->payload($lead, $projectB, '2026-12-10', 'Nama Baru '.$storedPromo);
+            $payload['promo_name'] = $storedPromo;
+
+            $this->actingAs($sales)->put(route('sales-leads.update', $lead), $payload)
+                ->assertRedirect()
+                ->assertSessionHasNoErrors();
+
+            $this->assertSame('Nama Baru '.$storedPromo, $lead->fresh()->customer_name);
+            $this->assertSame($storedPromo, $lead->fresh()->id_promo);
+        }
+    }
+
+    public function test_wp2462_lead_without_promo_can_still_be_saved(): void
+    {
+        Carbon::setTestNow('2026-12-13 10:30:00');
+        [, , $projectB, $sales] = $this->salesContext();
+        $lead = $this->lead($sales, $projectB, '2026-12-10');
+
+        $payload = $this->payload($lead, $projectB, '2026-12-10', 'Nama Tanpa Promo');
+        $payload['promo_name'] = '';
+
+        $this->actingAs($sales)->put(route('sales-leads.update', $lead), $payload)
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame('Nama Tanpa Promo', $lead->fresh()->customer_name);
+        $this->assertTrue(blank($lead->fresh()->id_promo));
+    }
+
+    public function test_wp2462_server_still_rejects_historical_promo_label(): void
+    {
+        Carbon::setTestNow('2026-12-13 10:30:00');
+        [, , $projectB, $sales] = $this->salesContext();
+        $lead = $this->lead($sales, $projectB, '2026-12-10');
+        $lead->update(['id_promo' => 'No Promo']);
+
+        $payload = $this->payload($lead, $projectB, '2026-12-10', 'Nama Ditolak');
+        $payload['promo_name'] = 'No Promo (historis)';
+
+        $this->actingAs($sales)->put(route('sales-leads.update', $lead), $payload)
+            ->assertSessionHasErrors('promo_name');
+
+        $this->assertSame('Nama Lama', $lead->fresh()->customer_name);
+        $this->assertSame('No Promo', $lead->fresh()->id_promo);
+    }
+
+    public function test_wp2462_history_month_names_use_indonesian(): void
+    {
+        Carbon::setTestNow('2026-12-13 10:30:00');
+        [, , $projectB, $sales] = $this->salesContext();
+        $lead = $this->lead($sales, $projectB, '2026-05-02');
+
+        foreach (['2026-08-05', '2026-10-09', '2026-12-13'] as $nextDate) {
+            $this->actingAs($sales)->putJson(route('sales-leads.update', $lead), $this->payload($lead->fresh(), $projectB, $nextDate, 'Nama Lama'))
+                ->assertOk();
+        }
+
+        $html = $this->actingAs($sales)->get(route('sales-leads.show', $lead))->assertOk()->getContent();
+
+        $this->assertStringContainsString('2 Mei 2026', $html);
+        $this->assertStringContainsString('5 Agu 2026', $html);
+        $this->assertStringContainsString('9 Okt 2026', $html);
+        $this->assertStringContainsString('13 Des 2026', $html);
+        $this->assertStringNotContainsString('13 Dec 2026', $html);
+        $this->assertStringNotContainsString('9 Oct 2026', $html);
     }
 
     private function scopedUser(string $slug, Branch $branch, string $name, ?User $supervisor = null): User

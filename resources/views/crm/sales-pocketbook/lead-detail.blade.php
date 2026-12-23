@@ -47,7 +47,7 @@
         if (filled($properties['lead_date_from'] ?? null) && filled($properties['lead_date_to'] ?? null)) {
             $entries[] = [
                 'date' => $activity->created_at,
-                'label' => 'Tanggal lead diubah dari '.\Carbon\Carbon::parse($properties['lead_date_from'])->translatedFormat('d M Y').' ke '.\Carbon\Carbon::parse($properties['lead_date_to'])->translatedFormat('d M Y'),
+                'label' => 'Tanggal lead diubah dari '.\App\Support\IndonesianDateFormatter::shortDate(\Carbon\Carbon::parse($properties['lead_date_from'])).' ke '.\App\Support\IndonesianDateFormatter::shortDate(\Carbon\Carbon::parse($properties['lead_date_to'])),
                 'detail' => $actorName ? 'oleh '.$actorName : null,
             ];
         }

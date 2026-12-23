@@ -49,8 +49,7 @@
         @endforeach
         <x-crm.field label="Nama Promo" for="edit-lead-promo" :error="$errors->first('promo_name')">
             <select id="edit-lead-promo" class="sales-input" name="promo_name" x-model="promo">
-                <template x-for="option in promoOptions" :key="option"><option :value="option" x-text="option"></option></template>
-                @if(filled($lead->id_promo))<option class="hidden">{{ $lead->id_promo }} (historis)</option>@endif
+                <template x-for="option in promoOptions" :key="option"><option :value="option" :selected="option === promo" x-text="option"></option></template>
             </select>
         </x-crm.field>
         @php

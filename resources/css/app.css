@@ -7915,5 +7915,41 @@ body.sales-personal-page .sales-lead-form-group label.sales-lead-project-option 
 .sales-lead-save-line { display: block; max-width: 100%; }
 .sales-lead-save-project { overflow-wrap: anywhere; white-space: normal; }
 @media (max-width: 480px) {
-    .sales-lead-form-actions { grid-template-columns: minmax(0, 1fr) !important; }
+    body.sales-personal-page .sales-lead-entry-panel[open] > .sales-lead-entry-form .sales-lead-form-actions {
+        grid-template-columns: minmax(0, 1fr) !important;
+    }
+
+    body.sales-personal-page .sales-lead-entry-panel[open] > .sales-lead-entry-form .sales-lead-entry-scroll {
+        padding-bottom: calc(146px + env(safe-area-inset-bottom)) !important;
+    }
+}
+
+.sales-lead-promo-field {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+}
+
+.sales-lead-promo-field > label {
+    min-width: 0;
+}
+
+.sales-lead-promo-field .sales-lead-label {
+    text-transform: none;
+}
+
+.sales-lead-promo-hint {
+    display: grid;
+    gap: 2px;
+    color: var(--oasis-text);
+    font: 400 13px/1.4 var(--oasis-font-data);
+    white-space: pre-line;
+}
+
+.sales-lead-promo-hint strong {
+    font-weight: 700;
+}
+
+.sales-lead-promo-end {
+    color: var(--oasis-text-muted);
 }

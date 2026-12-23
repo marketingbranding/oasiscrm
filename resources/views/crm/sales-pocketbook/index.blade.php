@@ -292,9 +292,9 @@
                     <div x-show="!duplicatePending && duplicates.length" x-cloak class="sales-pocketbook-duplicate-result"><strong>Peringatan duplikat, lead tetap dapat disimpan.</strong><template x-for="item in duplicates" :key="item.id"><div x-text="`${item.sales} / ${item.branch} / ${item.project} / ${item.date}`"></div></template></div>
                 </div>
             </x-crm.field>
-            <x-crm.field label="Sumber Lead" for="quick-lead-source" required :error="$errors->first('source')"><select id="quick-lead-source" class="sales-input" name="source" x-model="source" required><option value="">Pilih sumber</option><template x-for="option in sheetOptions.source" :key="option"><option :value="option" x-text="option"></option></template></select><p x-show="historicalSource" x-cloak class="mt-1 text-xs text-amber-800">Nilai sebelumnya “<span x-text="historicalSource"></span>” tidak tersedia lagi. Pilih sumber aktif sebelum menyimpan.</p></x-crm.field>
-            <x-crm.field label="Kanal Masuk" for="quick-lead-platform" required :error="$errors->first('platform')"><select id="quick-lead-platform" class="sales-input" name="platform" x-model="platform" required><option value="">Pilih kanal</option><template x-if="platform && !sheetOptions.channel.includes(platform)"><option :value="platform" x-text="platform"></option></template><template x-for="option in sheetOptions.channel" :key="option"><option :value="option" x-text="option"></option></template></select></x-crm.field>
-            <x-crm.field label="Aktivitas Lead" for="quick-lead-campaign" required :error="$errors->first('campaign_name')"><select id="quick-lead-campaign" class="sales-input" name="campaign_name" x-model="campaignName" required><option value="">Pilih aktivitas</option><template x-if="campaignName && !sheetOptions.activity.includes(campaignName)"><option :value="campaignName" x-text="campaignName"></option></template><template x-for="option in sheetOptions.activity" :key="option"><option :value="option" x-text="option"></option></template></select></x-crm.field>
+            <x-crm.field label="Sumber Lead" for="quick-lead-source" required :error="$errors->first('source')"><select id="quick-lead-source" class="sales-input" name="source" x-model="source" required><option value="">Pilih sumber</option><template x-for="option in sheetOptions.source" :key="option"><option :value="option" :selected="option === source" x-text="option"></option></template></select><p x-show="historicalSource" x-cloak class="mt-1 text-xs text-amber-800">Nilai sebelumnya “<span x-text="historicalSource"></span>” tidak tersedia lagi. Pilih sumber aktif sebelum menyimpan.</p></x-crm.field>
+            <x-crm.field label="Kanal Masuk" for="quick-lead-platform" required :error="$errors->first('platform')"><select id="quick-lead-platform" class="sales-input" name="platform" x-model="platform" required><option value="">Pilih kanal</option><template x-if="platform && !sheetOptions.channel.includes(platform)"><option :value="platform" selected x-text="`(historis) ${platform}`"></option></template><template x-for="option in sheetOptions.channel" :key="option"><option :value="option" :selected="option === platform" x-text="option"></option></template></select></x-crm.field>
+            <x-crm.field label="Aktivitas Lead" for="quick-lead-campaign" required :error="$errors->first('campaign_name')"><select id="quick-lead-campaign" class="sales-input" name="campaign_name" x-model="campaignName" required><option value="">Pilih aktivitas</option><template x-if="campaignName && !sheetOptions.activity.includes(campaignName)"><option :value="campaignName" selected x-text="`(historis) ${campaignName}`"></option></template><template x-for="option in sheetOptions.activity" :key="option"><option :value="option" :selected="option === campaignName" x-text="option"></option></template></select></x-crm.field>
             <template x-if="promoHasChoices() || promoOptionsError">
                 <x-crm.field label="Promo" for="quick-lead-promo" :error="$errors->first('promo_name')"><select id="quick-lead-promo" class="sales-input" name="id_promo" x-model="promo"><template x-for="option in promoOptions" :key="option"><option :value="option" :selected="option === promo" x-text="option"></option></template></select><p x-show="promoOptionsLoading" x-cloak class="crm-field-hint" aria-live="polite">Memuat daftar promo...</p><p x-show="promoOptionsError" x-cloak class="crm-field-hint text-red-700" aria-live="polite" x-text="promoOptionsError"></p><p x-show="!promoOptionsLoading && !promoOptionsError && promoSummary(promo)" x-cloak class="crm-field-hint whitespace-pre-line" x-text="promoSummary(promo)"></p></x-crm.field>
             </template>
@@ -419,9 +419,9 @@
                 <x-crm.field label="Tanggal Lead" for="modal-lead-date" required><x-crm.date-field id="modal-lead-date" name="lead_date" x-ref="leadEditDate" x-model="edit.lead_date" @change="edit.lead_date = $event.target.value; loadLeadPromoOptions()" :max="today('Asia/Jakarta')->toDateString()" required /></x-crm.field>
                 <x-crm.field label="Nama Calon Konsumen" for="modal-lead-name" required><input id="modal-lead-name" x-ref="leadEditName" class="sales-input" name="customer_name" x-model="edit.customer_name" required></x-crm.field>
                 <x-crm.field label="No. WhatsApp / Telepon" for="modal-lead-phone" required hint="Peringatan duplikat tidak mencegah penyimpanan."><input id="modal-lead-phone" class="sales-input" name="phone" x-model="edit.phone" required @blur="checkPhone($event.target.value, edit.id)" x-bind:aria-busy="duplicatePending" aria-describedby="modal-lead-phone-hint modal-lead-duplicate-status"><div id="modal-lead-duplicate-status" class="sales-pocketbook-duplicate-status" aria-live="polite" aria-atomic="true"><p x-show="duplicatePending" x-cloak>Memeriksa nomor duplikat...</p><div x-show="!duplicatePending && duplicates.length" x-cloak class="sales-pocketbook-duplicate-result"><strong>Peringatan duplikat, lead tetap dapat disimpan.</strong><template x-for="item in duplicates" :key="item.id"><div x-text="`${item.sales} / ${item.branch} / ${item.project} / ${item.date}`"></div></template></div></div></x-crm.field>
-                <x-crm.field label="Sumber Lead" for="modal-lead-source" required><select id="modal-lead-source" class="sales-input" name="source" x-model="edit.source" required><option value="">Pilih sumber</option><template x-for="option in leadOptions.source" :key="option"><option :value="option" x-text="option"></option></template></select><p x-show="edit.historical_source" x-cloak class="mt-1 text-xs text-amber-800">Nilai sebelumnya “<span x-text="edit.historical_source"></span>” tidak tersedia lagi. Pilih sumber aktif sebelum menyimpan.</p></x-crm.field>
-                <x-crm.field label="Kanal Masuk" for="modal-lead-platform" required><select id="modal-lead-platform" class="sales-input" name="platform" x-model="edit.platform" required><template x-for="option in leadOptions.channel" :key="option"><option :value="option" x-text="option"></option></template></select></x-crm.field>
-                <x-crm.field label="Aktivitas Lead" for="modal-lead-campaign" required><select id="modal-lead-campaign" class="sales-input" name="campaign_name" x-model="edit.campaign_name" required><template x-for="option in leadOptions.activity" :key="option"><option :value="option" x-text="option"></option></template></select></x-crm.field>
+                <x-crm.field label="Sumber Lead" for="modal-lead-source" required><select id="modal-lead-source" class="sales-input" name="source" x-model="edit.source" required><option value="">Pilih sumber</option><template x-for="option in leadOptions.source" :key="option"><option :value="option" :selected="option === edit.source" x-text="option"></option></template></select><p x-show="edit.historical_source" x-cloak class="mt-1 text-xs text-amber-800">Nilai sebelumnya “<span x-text="edit.historical_source"></span>” tidak tersedia lagi. Pilih sumber aktif sebelum menyimpan.</p></x-crm.field>
+                <x-crm.field label="Kanal Masuk" for="modal-lead-platform" required><select id="modal-lead-platform" class="sales-input" name="platform" x-model="edit.platform" required><template x-if="edit.platform && !leadOptions.channel.includes(edit.platform)"><option :value="edit.platform" selected x-text="`(historis) ${edit.platform}`"></option></template><template x-for="option in leadOptions.channel" :key="option"><option :value="option" :selected="option === edit.platform" x-text="option"></option></template></select></x-crm.field>
+                <x-crm.field label="Aktivitas Lead" for="modal-lead-campaign" required><select id="modal-lead-campaign" class="sales-input" name="campaign_name" x-model="edit.campaign_name" required><template x-if="edit.campaign_name && !leadOptions.activity.includes(edit.campaign_name)"><option :value="edit.campaign_name" selected x-text="`(historis) ${edit.campaign_name}`"></option></template><template x-for="option in leadOptions.activity" :key="option"><option :value="option" :selected="option === edit.campaign_name" x-text="option"></option></template></select></x-crm.field>
                 <template x-if="promoOptions.length || promoOptionsError"><x-crm.field label="Promo" for="modal-lead-promo"><select id="modal-lead-promo" class="sales-input" name="id_promo" x-model="edit.id_promo"><template x-for="option in promoOptions" :key="option"><option :value="option" :selected="option === edit.id_promo" x-text="option"></option></template></select><p x-show="promoOptionsLoading" x-cloak class="crm-field-hint" aria-live="polite">Memuat daftar promo...</p><p x-show="promoOptionsError" x-cloak class="crm-field-hint text-red-700" aria-live="polite" x-text="promoOptionsError"></p><p x-show="!promoOptionsLoading && !promoOptionsError && promoSummary(edit.id_promo)" x-cloak class="crm-field-hint whitespace-pre-line" x-text="promoSummary(edit.id_promo)"></p></x-crm.field></template>
                 <template x-if="edit.stage_v3_enabled"><div class="crm-field"><span class="crm-field-label">Tahap Lead</span><div class="crm-field-control"><span class="block border border-gray-400 bg-gray-100 px-3 py-2 text-sm font-bold" x-text="edit.lead_stage_label + ' (ubah lewat aksi tahap atau Koreksi Data)'"></span></div></div></template><template x-if="!edit.stage_v3_enabled && edit.status_manual"><x-crm.field label="Status Lead" for="modal-lead-status"><select id="modal-lead-status" class="sales-input" name="current_status" x-model="edit.current_status"><option value="no_response">No Respon</option><option value="discussion">Diskusi</option><option value="face_to_face">Tatap Muka</option><option value="site_visit">Cek Lokasi</option></select></x-crm.field></template><template x-if="!edit.stage_v3_enabled && !edit.status_manual"><div class="crm-field"><span id="modal-lead-status-label" class="crm-field-label">Status Lead</span><div class="crm-field-control"><span class="block border border-gray-400 bg-gray-100 px-3 py-2 text-sm font-bold" aria-labelledby="modal-lead-status-label" x-text="edit.current_status_label"></span></div></div></template>
                 <x-crm.field label="Cabang" for="modal-lead-branch" required><select id="modal-lead-branch" class="sales-input" name="branch_id" x-model="edit.branch_id" @change="editBranchChanged()" required>@foreach($branches as $branch)<option value="{{ $branch->id }}">{{ $branch->name }}</option>@endforeach</select></x-crm.field>
@@ -516,7 +516,8 @@ window.salesPocketbook = function salesPocketbook() {
             this.editOriginalProject = ''
             this.editOriginalPromo = ''
             this.duplicatePending = false
-            this.edit = structuredClone(this.leadCache[lead.id] || lead)
+            const leadData = this.leadCache[lead.id] || lead
+            this.edit = JSON.parse(JSON.stringify(leadData))
             this.edit.token = this.leadTokens[lead.id] || this.edit.token
             if (!this.edit.id_promo) this.edit.id_promo = 'No Promo'
             this.editOriginalProject = String(this.edit.project_id || '')
@@ -610,6 +611,7 @@ window.salesPocketbook = function salesPocketbook() {
             try { return text ? JSON.parse(text) : {} } catch (_) { return { message: response.ok ? '' : `Server mengembalikan respons tidak valid (${response.status}).` } }
         },
         async saveLeadEdit(event) {
+            const form = event.currentTarget
             this.leadSaving = true
             this.leadValidationError = ''
             try {
@@ -621,14 +623,14 @@ window.salesPocketbook = function salesPocketbook() {
                         lead_date: this.edit.lead_date, customer_name: this.edit.customer_name,
                         phone: this.edit.phone, source: this.edit.source, platform: this.edit.platform, campaign_name: this.edit.campaign_name,
                         id_promo: this.edit.id_promo,
-                         ...(this.edit.stage_v3_enabled ? { lead_stage: this.edit.lead_stage } : { current_status: this.edit.status_manual ? this.edit.current_status : null }),
+                        ...(this.edit.stage_v3_enabled ? { lead_stage: this.edit.lead_stage } : { current_status: this.edit.status_manual ? this.edit.current_status : null }),
                         notes: this.edit.notes, linked_consumer_reference: this.edit.linked_consumer_reference,
-                        expected_updated_at: this.edit.token, presence_session_key: event.currentTarget.elements.presence_session_key?.value || null,
+                        expected_updated_at: this.edit.token, presence_session_key: form.elements.presence_session_key?.value || null,
                     }),
                 })
                 const data = await this.responseData(response)
                 if (response.status === 409) {
-                    window.dispatchEvent(new CustomEvent('oasis-conflict', { detail: { response: data, context: { form: event.currentTarget } } }))
+                    window.dispatchEvent(new CustomEvent('oasis-conflict', { detail: { response: data, context: { form } } }))
                     return
                 }
                 if (!response.ok) {
@@ -640,26 +642,42 @@ window.salesPocketbook = function salesPocketbook() {
                     else window.oasisToast(message, 'error')
                     return
                 }
-                this.edit.token = data.updated_at
-                this.edit.source = data.lead.source
-                this.edit.platform = data.lead.platform
-                this.edit.campaign_name = data.lead.campaign_name
-                this.edit.id_promo = data.lead.id_promo
-                this.edit.current_status = data.lead.current_status
-                this.edit.current_status_label = data.lead.current_status_label
-                this.leadTokens[this.edit.id] = data.updated_at
-                this.leadCache[this.edit.id] = structuredClone(this.edit)
-                document.querySelectorAll(`[data-lead-id="${this.edit.id}"]`).forEach(group => { group.dataset.token = data.updated_at })
-                document.querySelectorAll(`[data-lead-row="${this.edit.id}"], [data-lead-card="${this.edit.id}"]`).forEach(container => {
-                    const values = { name: data.lead.customer_name, phone: data.lead.phone || '—', project: data.lead.project, assignment: `${data.lead.branch} / ${data.lead.sales}`, source: data.lead.source, date: data.lead.lead_date.split('-').reverse().join('/') }
-                    Object.entries(values).forEach(([field, value]) => container.querySelector(`[data-lead-field="${field}"]`)?.replaceChildren(document.createTextNode(value || '—')))
-                })
-                const activityTime = document.querySelector(`[data-lead-activity-time="${this.edit.id}"][data-activity-stage=""]`)
-                if (activityTime) {
-                    activityTime.dataset.leadBaseline = `${data.lead.lead_date.split('-').reverse().join('/')} 00:00`
-                    activityTime.textContent = activityTime.dataset.leadBaseline
+
+                const leadId = this.edit.id
+                const savedEdit = {
+                    ...this.edit,
+                    token: data.updated_at,
+                    lead_date: data.lead.lead_date,
+                    customer_name: data.lead.customer_name,
+                    phone: data.lead.phone,
+                    source: data.lead.source,
+                    platform: data.lead.platform,
+                    campaign_name: data.lead.campaign_name,
+                    id_promo: data.lead.id_promo,
+                    current_status: data.lead.current_status,
+                    current_status_label: data.lead.current_status_label,
+                    lead_stage: data.lead.lead_stage,
+                    lead_stage_label: data.lead.lead_stage_label,
                 }
-                document.dispatchEvent(new CustomEvent('oasis-presence-saved'))
+                this.edit = savedEdit
+                this.leadTokens[leadId] = data.updated_at
+                this.leadCache[leadId] = { ...savedEdit }
+
+                try {
+                    document.querySelectorAll(`[data-lead-id="${leadId}"]`).forEach(group => { group.dataset.token = data.updated_at })
+                    document.querySelectorAll(`[data-lead-row="${leadId}"], [data-lead-card="${leadId}"]`).forEach(container => {
+                        const values = { name: data.lead.customer_name, phone: data.lead.phone || '—', project: data.lead.project, assignment: `${data.lead.branch} / ${data.lead.sales}`, source: data.lead.source, date: data.lead.lead_date.split('-').reverse().join('/') }
+                        Object.entries(values).forEach(([field, value]) => container.querySelector(`[data-lead-field="${field}"]`)?.replaceChildren(document.createTextNode(value || '—')))
+                    })
+                    const activityTime = document.querySelector(`[data-lead-activity-time="${leadId}"][data-activity-stage=""]`)
+                    if (activityTime) {
+                        activityTime.dataset.leadBaseline = `${data.lead.lead_date.split('-').reverse().join('/')} 00:00`
+                        activityTime.textContent = activityTime.dataset.leadBaseline
+                    }
+                    document.dispatchEvent(new CustomEvent('oasis-presence-saved'))
+                } catch (_) {
+                    // The server update and cache/token state are already committed.
+                }
                 this.closeLeadModal(true)
                 if (data.lead.current_status === 'site_visit') this.$nextTick(() => this.$dispatch('oasis:modal-open', { name: this.edit.site_visit_modal }))
                 window.oasisToast(data.message || 'Lead berhasil diperbarui.')

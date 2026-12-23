@@ -804,3 +804,11 @@ Aturan penting: tidak ada tebakan nama saja, tidak ada approval berlapis, flag t
 2. Mulai WP-1.1 hanya setelah log diterima.
 3. Sebelum WP-1.1, tambah migrasi additive, tes migrasi data lama, dan changelog idempoten.
 4. Setelah setiap paket: focused tests, `vendor/bin/pint --dirty --test`, `git diff --check`, `npm run build` bila frontend berubah, lalu `graphify update .`.
+
+## WP-2.52 — Perbaikan modal ubah lead
+
+- Status: implementasi selesai di branch `wp-2-52-lead-modal-origin`.
+- Modal ubah lead mempertahankan nilai state pada select dinamis, menampilkan kanal dan aktivitas historis sebagai opsi bernilai asli, serta menyimpan cache polos bersama token baru setelah respons server berhasil.
+- Kegagalan pembaruan tampilan pasca-simpan tidak lagi dianggap sebagai kegagalan server.
+- Tes: assertion markup modal/quick form, JSON update, dan optimistic lock tetap tercakup dalam suite terkait.
+- Changelog idempoten: `2026_12_23_000001_fix_sales_lead_edit_modal_changelog.php`.

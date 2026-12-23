@@ -53,6 +53,23 @@ class CollaborationUiTest extends TestCase
         $this->assertStringNotContainsString("alert('Status gagal diperbarui", $planner);
     }
 
+    public function test_wp252_lead_edit_selects_preserve_state_and_historical_values(): void
+    {
+        $salesPocketbook = file_get_contents(resource_path('views/crm/sales-pocketbook/index.blade.php'));
+
+        foreach (['modal-lead-source', 'modal-lead-platform', 'modal-lead-campaign', 'quick-lead-source', 'quick-lead-platform', 'quick-lead-campaign'] as $selectId) {
+            $this->assertStringContainsString($selectId, $salesPocketbook);
+        }
+
+        $this->assertStringContainsString(':selected="option === edit.source"', $salesPocketbook);
+        $this->assertStringContainsString('`(historis) ${edit.platform}`', $salesPocketbook);
+        $this->assertStringContainsString('`(historis) ${edit.campaign_name}`', $salesPocketbook);
+        $this->assertStringContainsString('const form = event.currentTarget', $salesPocketbook);
+        $this->assertStringContainsString('context: { form }', $salesPocketbook);
+        $this->assertStringContainsString('this.leadCache[leadId] = { ...savedEdit }', $salesPocketbook);
+        $this->assertStringNotContainsString('structuredClone(this.edit)', $salesPocketbook);
+    }
+
     public function test_global_toast_supports_flash_types_and_runtime_events(): void
     {
         $layout = file_get_contents(resource_path('views/layouts/crm.blade.php'));

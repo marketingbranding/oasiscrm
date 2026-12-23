@@ -22,6 +22,7 @@ use App\Models\Kavling;
 use App\Models\LeadMaster;
 use App\Models\User;
 use App\Services\CollaborationNotificationService;
+use App\Services\DanaTalanganBridgeModeService;
 use App\Services\DanaTalanganBridgeService;
 use App\Services\DanaTalanganOptionService;
 use App\Services\DanaTalanganPaymentService;
@@ -279,7 +280,7 @@ class DanaTalanganController extends Controller
         $service->create($data, $user);
 
         return redirect()->route('dana-talangan.index')
-            ->with(config('services.google_sheets.dana_talangan_bridge_enabled') && app(DanaTalanganBridgeModeService::class)->isPushEnabled() ? 'success' : 'warning', config('services.google_sheets.dana_talangan_bridge_enabled') && app(DanaTalanganBridgeModeService::class)->isPushEnabled() ? 'Data dana talangan berhasil ditambahkan.' : 'Data dana talangan tersimpan lokal; bridge belum aktif.');
+            ->with(config('services.google_sheets.dana_talangan_bridge_enabled') && app(DanaTalanganBridgeModeService::class)->isPushEnabled() ? 'success' : 'success', config('services.google_sheets.dana_talangan_bridge_enabled') && app(DanaTalanganBridgeModeService::class)->isPushEnabled() ? 'Data dana talangan berhasil ditambahkan.' : 'Data dana talangan berhasil ditambahkan.');
     }
 
     public function edit(DanaTalangan $danaTalangan)

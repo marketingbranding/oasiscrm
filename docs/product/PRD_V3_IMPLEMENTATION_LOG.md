@@ -103,6 +103,7 @@ PRD sumber kebenaran: `docs/product/PRD_OASIS_CRM_V3.md` versi 3.3 (D30–D33)
 | WP-2.42 | 2 | Penghapusan lokal Dana Talangan saat bridge mati atau OASIS menjadi sumber utama | Selesai implementasi; menunggu review dan CI. Bridge aktif tetap memakai pemeriksaan tombstone; sinkronisasi lama tidak menghidupkan kembali data soft-delete. | BR-42–BR-44; transisi sumber data per cabang |
 | WP-2.45 | 2 | Akses Dana Talangan dan Pengeluaran untuk BM, SPV, dan Admin Cabang | Selesai implementasi di branch `wp-2-45-branch-fund-expense-access`; menunggu push, PR, dan CI | §4.4, BR-40, BR-42-BR-44 |
 | WP-2.45.1 | 2 | Perbaikan hasil UAT staging PR #54 | Selesai implementasi; tombol Edit detail mengikuti policy, offset kolom beku menyesuaikan kolom centang, label ekspor mengikuti aksi, dan tulis Pengeluaran/Kategori ditolak saat impersonasi | WP-2.45 |
+| WP-2.42.1 | 2 | Hotfix: tambah Dana Talangan error 500 setelah data tersimpan | Selesai implementasi di branch `wp-2-42-1-dana-talangan-store-fix`; menunggu PR dan CI | BR-42–BR-44 |
 | WP-2.6 | 2 | Kembali ke NUP di Workspace Konsumen | Merged ke fase-2 pada `657f0ac` | BR-20–BR-22 |
 | WP-2.7 | 2 | Penutup Fase 2: changelog, dokumentasi, verifikasi penuh | Selesai pada `prd-v3/wp-2.7-penutup-fase-2`; sisa: uji lebar HP oleh pemilik | Semua fase 2 |
 | WP-2.8 | 2 | Riwayat Tim: gabungan perubahan Lead dan agenda seluruh turunan | Merged ke fase-2 pada `395fcad` melalui merge `--no-ff`; review scope dan batas 92 hari selesai | BR-50–BR-52 |
@@ -587,6 +588,13 @@ Tab dan hitungan Mundur di Workspace masih membaca `consumer_applications.transa
 - Label tombol menjadi `Export/Import`, `Export`, atau `Import` sesuai aksi yang tersedia.
 - Route tulis Pengeluaran dan Kategori Pengeluaran memakai `not.impersonating` setelah middleware permission.
 - Changelog: migrasi `2026_12_22_170000_add_wp2451_uat_changelog.php`.
+
+### WP-2.42.1 - Hotfix tambah Dana Talangan error 500
+
+- Penyebab: `DanaTalanganController::store()` memanggil `app(DanaTalanganBridgeModeService::class)` tanpa import `App\Services\DanaTalanganBridgeModeService`, sehingga redirect gagal dengan 500 setelah data tersimpan bila `dana_talangan_bridge_enabled` bernilai true. Import ditambahkan.
+- Pesan setelah simpan selalu success "Data dana talangan berhasil ditambahkan.", termasuk saat push tidak aktif; teks "bridge belum aktif" tidak lagi ditampilkan ke admin. Tidak ada alur simpan, izin, bridge, atau data yang berubah.
+- Tes WP-2.42.1 mencakup `bridge_enabled=true` dengan mode OFF dan dengan mode `push_only` (servis bridge di-mock, tanpa panggilan jaringan); keduanya menuntut redirect ke index dan tepat satu data tersimpan. Sebelum perbaikan, keduanya gagal 500 dengan exception yang sama seperti produksi.
+- Changelog: migrasi `2026_12_22_190000_add_wp2421_dana_talangan_store_changelog.php`.
 
 ## WP-2.5 — Dana Talangan di OASIS
 

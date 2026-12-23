@@ -150,21 +150,17 @@ abstract class SalesLeadRequest extends FormRequest
                 return;
             }
 
-            $salesKeepsStoredProject = $user->isSales()
-                && $this->lead() !== null
-                && (int) $this->integer('project_id') === (int) $this->lead()->project_id;
-
             if (! $access->canViewBranch($user, $branchId)) {
                 $validator->errors()->add('branch_id', 'Cabang tidak dapat diakses.');
             }
-            if (! $project || (! $salesKeepsStoredProject && (! $project->is_active || (int) $project->branch_id !== $branchId || ! $access->canAccessProject($user, $project)))) {
+            if (! $project || ! $project->is_active || (int) $project->branch_id !== $branchId || ! $access->canAccessProject($user, $project)) {
                 $validator->errors()->add('project_id', 'Proyek aktif harus berada di cabang yang dipilih dan dapat diakses.');
             }
             $ownerCanViewBranch = $owner && ($access->canViewBranch($owner, $branchId)
                 || ($historicalOwnerEdit && $access->canViewHistoricalBranch($owner, $branchId)));
             if (! $owner || ! $owner->is_active || ! $owner->isSales() || ! $ownerCanViewBranch) {
                 $validator->errors()->add('sales_user_id', 'Sales aktif harus berada di cabang yang dipilih.');
-            } elseif (! $salesKeepsStoredProject && ! $owner->assignedProjects()
+            } elseif (! $owner->assignedProjects()
                 ->whereKey($this->integer('project_id'))
                 ->wherePivot('is_active', true)
                 ->where(fn ($query) => $query->whereNull('project_user.assignment_start_date')->orWhereDate('project_user.assignment_start_date', '<=', $this->assignmentValidationDate()))

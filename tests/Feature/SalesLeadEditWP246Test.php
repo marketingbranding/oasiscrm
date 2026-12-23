@@ -133,18 +133,28 @@ class SalesLeadEditWP246Test extends TestCase
         $this->assertSame('2026-07-10', $lead->fresh()->lead_date->toDateString());
     }
 
-    public function test_wp246_sales_ended_assignment_still_saves_when_project_unchanged(): void
+    public function test_wp2461_sales_with_ended_assignment_gets_forbidden_everywhere_and_lead_unchanged(): void
     {
         Carbon::setTestNow('2026-07-20 09:00:00');
         [, , $projectB, $sales] = $this->salesContext();
         $sales->assignedProjects()->updateExistingPivot($projectB->id, ['assignment_end_date' => '2026-07-19']);
         $lead = $this->lead($sales, $projectB, '2026-07-10');
+        $payload = $this->payload($lead, $projectB, '2026-07-10', 'Nama Setelah Penugasan Berakhir');
 
-        $this->actingAs($sales)->putJson(route('sales-leads.update', $lead), $this->payload($lead, $projectB, '2026-07-10', 'Nama Setelah Penugasan Berakhir'))
-            ->assertOk();
+        $this->actingAs($sales)->get(route('sales-leads.edit', $lead))->assertForbidden();
+        $this->actingAs($sales)->put(route('sales-leads.update', $lead), $payload)->assertForbidden();
+        $this->actingAs($sales)->putJson(route('sales-leads.update', $lead), $payload)->assertForbidden();
+        $this->actingAs($sales)->patchJson(route('sales-leads.stage.update', $lead), [
+            'stage' => 'contacted_at',
+            'action' => 'set',
+            'timestamp' => '2026-07-20 09:00:00',
+            'expected_updated_at' => app(OptimisticLockService::class)->token($lead),
+        ])->assertForbidden();
 
-        $this->assertSame('Nama Setelah Penugasan Berakhir', $lead->fresh()->customer_name);
+        $this->assertSame('Nama Lama', $lead->fresh()->customer_name);
         $this->assertSame($projectB->id, $lead->fresh()->project_id);
+        $this->assertSame('2026-07-10', $lead->fresh()->lead_date->toDateString());
+        $this->assertNull($lead->fresh()->contacted_at);
     }
 
     public function test_wp246_date_and_project_history_visible_to_authorized_viewers_only(): void

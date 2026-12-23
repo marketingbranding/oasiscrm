@@ -122,9 +122,6 @@ class SalesLeadController extends Controller
         if ($historicalOwnerEdit && $salesLead->project !== null && ! $projects->contains('id', $salesLead->project_id)) {
             $projects->prepend($salesLead->project);
         }
-        if ($user->isSales() && $salesLead->project !== null && ! $projects->contains('id', $salesLead->project_id)) {
-            $projects->prepend($salesLead->project);
-        }
 
         return view('crm.sales-pocketbook.edit', [
             'lead' => $salesLead,

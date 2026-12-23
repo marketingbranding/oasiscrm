@@ -798,6 +798,15 @@ class ProjectLeadPushWp30cTest extends TestCase
         $this->assertSame([], $this->fake->appends);
     }
 
+    public function test_wp250_push_writes_project_promo_name_exactly_as_sheet(): void
+    {
+        $this->lead(['id_promo' => 'Promo Merdeka']);
+
+        $this->push();
+
+        $this->assertSame('Promo Merdeka', $this->fake->tables['Lead'][1][1]);
+    }
+
     private function setGlobalToggle(bool $enabled): void
     {
         AppSetting::query()->updateOrCreate(

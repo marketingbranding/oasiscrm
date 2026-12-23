@@ -133,14 +133,13 @@ class SalesLeadController extends Controller
             'sources' => SalesLeadMasterData::SOURCES,
             'channels' => SalesLeadMasterData::CHANNELS,
             'activities' => SalesLeadMasterData::ACTIVITIES,
-            'promos' => $this->promoOptions->availableForBranchAndDate(
-                (int) $salesLead->project->branch_id,
-                $salesLead->lead_date,
-                $salesLead->id_promo,
-            ),
-            'promoOptionsEndpoint' => $user->hasPrimaryRole('sales_coordinator')
-                ? route('coordinator-leads.promo-options', ['project' => 'PROJECT_ID', 'lead_id' => $salesLead->id])
-                : null,
+            'promos' => $salesLead->project
+                ? $this->promoOptions->namesForProject($salesLead->project, $salesLead->lead_date, $salesLead)
+                : collect([PromoOptionService::NO_PROMO]),
+            'promoOptionsEndpoint' => route('sales-leads.promo-options', [
+                'project' => 'PROJECT_ID',
+                'lead_id' => $salesLead->id,
+            ]),
         ]);
     }
 

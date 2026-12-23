@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Crm;
 
 use App\Http\Controllers\Controller;
 use App\Models\Branch;
+use App\Models\LeadMaster;
 use App\Models\SalesLead;
 use App\Services\CoordinatorLeadTeamService;
 use App\Services\OrganizationScopeService;
@@ -17,6 +18,51 @@ use Illuminate\Http\Request;
 
 class SalesLeadOptionController extends Controller
 {
+    /**
+     * Satu jalur pilihan promo per proyek dan tanggal lead.
+     */
+    public function promos(
+        Request $request,
+        LeadMaster $project,
+        WorkspaceAccessService $access,
+        CoordinatorLeadTeamService $coordinatorTeam,
+        PromoOptionService $promoOptions,
+    ): JsonResponse {
+        $user = $request->user();
+        abort_unless($project->is_active && $access->canAccessProject($user, $project), 403);
+
+        $data = $request->validate([
+            'date' => ['required', 'date_format:Y-m-d'],
+            'lead_id' => ['nullable', 'integer'],
+        ]);
+
+        $lead = isset($data['lead_id']) ? SalesLead::findOrFail($data['lead_id']) : null;
+        if ($lead !== null) {
+            $this->authorize('update', $lead);
+        } else {
+            $this->authorize('create', SalesLead::class);
+        }
+
+        if ($user->hasPrimaryRole('sales_coordinator')
+            && ! $coordinatorTeam->currentSalesQuery($user)
+                ->whereHas('assignedProjects', fn ($query) => $query->whereKey($project->id))
+                ->exists()) {
+            abort(403);
+        }
+
+        $options = $promoOptions->optionsForProject($project, $data['date'], $lead);
+
+        return response()->json([
+            'options' => $options->pluck('name')->values()->all(),
+            'details' => $options->mapWithKeys(fn (array $option): array => [
+                $option['name'] => [
+                    'description' => $option['description'],
+                    'end_date' => $option['end_date'],
+                ],
+            ])->all(),
+        ]);
+    }
+
     public function __invoke(
         Request $request,
         Branch $branch,

@@ -3,7 +3,7 @@
     $selectedProjectId = (string) old('project_id', $defaultProjectId);
     $selectedProject = $salesProjectChoices->firstWhere('id', (int) $selectedProjectId);
     $multipleProjectChoices = $salesProjectChoices->count() > 1;
-    $saveLabel = $multipleProjectChoices && $selectedProject ? 'Simpan ke '.$selectedProject->project_name : 'Simpan';
+    $saveProjectName = $selectedProject?->project_name ?? '';
     $leadDateMax = today('Asia/Jakarta')->toDateString();
 @endphp
 @if(request('tab') === 'leads' && auth()->user()->can('create', \App\Models\SalesLead::class))
@@ -83,6 +83,19 @@
                         @foreach(['platform' => ['Kanal Masuk', \App\Support\SalesLeadMasterData::CHANNELS], 'campaign_name' => ['Aktivitas Lead', \App\Support\SalesLeadMasterData::ACTIVITIES]] as $name => [$label, $options])
                             <label><span class="sales-lead-label">{{ $label }} <span class="sales-required-mark" aria-hidden="true">*</span></span><select name="{{ $name }}" required><option value="">Pilih {{ strtolower($label) }}</option>@foreach($options as $option)<option value="{{ $option }}" @selected(old($name) === $option)>{{ $option }}</option>@endforeach</select></label>
                         @endforeach
+                        @if($promoOptionsEndpoint ?? null)
+                            <div class="sales-lead-promo-field" x-data="salesPromoPicker(@js($promoOptionsEndpoint), @js(['project' => (string) $selectedProjectId, 'promo' => old('promo_name', old('id_promo')), 'date' => $leadDate]))" x-show="promoHasChoices() || promoOptionsError" x-cloak>
+                                <label><span class="sales-lead-label">Promo (opsional)</span><select name="id_promo" x-model="promo"><template x-for="option in promoOptions" :key="option"><option :value="option" :selected="option === promo" x-text="option"></option></template></select></label>
+                                <span x-show="promoOptionsLoading" class="crm-field-hint" aria-live="polite">Memuat daftar promo...</span>
+                                <span x-show="promoOptionsError" class="crm-field-hint text-red-700" aria-live="polite" x-text="promoOptionsError"></span>
+                                <span x-show="!promoOptionsLoading && !promoOptionsError && promo && promo !== 'No Promo'" class="sales-lead-promo-hint" aria-live="polite">
+                                    <strong x-text="promo"></strong>
+                                    <span x-show="promoDescription(promo)" x-text="promoDescription(promo)"></span>
+                                    <span x-show="promoDetails?.[promo]?.end_date" class="sales-lead-promo-end">Berakhir: <span x-text="promoDetails?.[promo]?.end_date ? promoDetails[promo].end_date.split('-').reverse().join('/') : ''"></span></span>
+                                </span>
+                                @error('promo_name')<p class="sales-lead-field-error">{{ $message }}</p>@enderror
+                            </div>
+                        @endif
                         @if(\App\Support\FeatureFlag::enabledForBranch('lead_stages_v3', auth()->user()->branch_id))
                             <input type="hidden" name="lead_stage" value="{{ old('lead_stage', 'lead_baru') }}">
                         @else
@@ -92,7 +105,7 @@
                     </div>
                 </fieldset>
             </div>
-            <div class="sales-lead-form-actions"><button name="submit_action" value="save" class="crm-button crm-button--primary crm-button--md" data-accent="sales" x-bind:disabled="submitting"><span x-show="!submitting" x-text="projectName ? 'Simpan ke ' + projectName : @js($saveLabel)">{{ $saveLabel }}</span><span x-show="submitting" x-cloak>Menyimpan...</span></button><button name="submit_action" value="add_another" class="crm-button crm-button--secondary crm-button--md" x-bind:disabled="submitting"><span x-show="!submitting">Simpan &amp; Tambah Lagi</span><span x-show="submitting" x-cloak>Menyimpan...</span></button><span class="sr-only" aria-live="polite" x-text="submitting ? 'Lead sedang disimpan.' : ''"></span></div>
+            <div class="sales-lead-form-actions"><button name="submit_action" value="save" class="crm-button crm-button--primary crm-button--md" data-accent="sales" x-bind:disabled="submitting" x-bind:aria-label="projectName ? `Simpan ke ${projectName}` : @js($multipleProjectChoices ? 'Simpan ke '.$saveProjectName : 'Simpan')"><span x-show="!submitting" class="sales-lead-save-label" aria-hidden="true">@if($multipleProjectChoices)<span class="sales-lead-save-line" x-show="projectName || @js($saveProjectName !== '')">Simpan ke</span><span class="sales-lead-save-line sales-lead-save-project" x-show="projectName || @js($saveProjectName !== '')" x-text="projectName || @js($saveProjectName)"></span>@else<span class="sales-lead-save-line">Simpan</span>@endif</span><span x-show="submitting" x-cloak>Menyimpan...</span></button><button name="submit_action" value="add_another" class="crm-button crm-button--secondary crm-button--md" x-bind:disabled="submitting"><span x-show="!submitting">Simpan &amp; Tambah Lagi</span><span x-show="submitting" x-cloak>Menyimpan...</span></button><span class="sr-only" aria-live="polite" x-text="submitting ? 'Lead sedang disimpan.' : ''"></span></div>
         </form>
     </details>
 @endif

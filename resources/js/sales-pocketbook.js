@@ -1,11 +1,162 @@
 import { lockBodyScroll, unlockBodyScroll } from './body-scroll-lock';
 
+const NO_PROMO = 'No Promo';
+const PROMO_LOAD_ERROR = 'Daftar promo belum bisa dimuat. Lead tetap bisa disimpan.';
+
+function promoOptionState() {
+    return {
+        promoOptions: [NO_PROMO],
+        promoDetails: {},
+        promoOptionsLoading: false,
+        promoOptionsError: '',
+        promoRequestId: 0,
+        promoRequestController: null,
+        promoLoadedKey: null,
+        promoProject: null,
+        promoOriginProject: '',
+        promoOriginValue: '',
+        promo: NO_PROMO,
+
+        beginPromoRefresh(project, date, preserveOnFailure = false, originProject = this.promoOriginProject, originValue = this.promoOriginValue) {
+            const key = `${project}|${date}`;
+            const sameOriginProject = preserveOnFailure && String(project) === String(originProject);
+            const projectChanged = this.promoProject !== null && this.promoProject !== String(project);
+            this.promoProject = String(project);
+
+            if (projectChanged) {
+                this.promo = sameOriginProject && originValue ? originValue : NO_PROMO;
+            }
+            if (projectChanged || (this.promoLoadedKey !== null && this.promoLoadedKey !== key)) {
+                this.promoOptions = [...new Set([NO_PROMO, this.promo])];
+                this.promoDetails = {};
+                this.promoLoadedKey = null;
+            }
+
+            return { key, sameOriginProject, originValue };
+        },
+
+        finishPromoRefresh(result, context) {
+            if (result.status === 'stale') return result;
+
+            if (result.status === 'success') {
+                this.promoLoadedKey = context.key;
+                if (!this.promoOptions.includes(this.promo)) this.promo = NO_PROMO;
+            } else {
+                const kept = context.sameOriginProject && context.originValue ? context.originValue : NO_PROMO;
+                if (this.promo !== NO_PROMO) this.promo = kept;
+                this.promoOptions = [...new Set([NO_PROMO, kept])];
+                this.promoDetails = {};
+                this.promoLoadedKey = null;
+            }
+
+            return { ...result, promo: this.promo };
+        },
+
+        async requestPromoOptions(endpoint, project, date, leadId = null) {
+            this.promoRequestController?.abort();
+            const requestId = ++this.promoRequestId;
+            const controller = new AbortController();
+            this.promoRequestController = controller;
+            this.promoOptionsLoading = true;
+            this.promoOptionsError = '';
+            try {
+                const url = new URL(endpoint.replace('PROJECT_ID', project), window.location.origin);
+                url.searchParams.set('date', date);
+                if (leadId) url.searchParams.set('lead_id', leadId);
+                const response = await fetch(url, { signal: controller.signal, headers: { Accept: 'application/json' } });
+                if (!response.ok) throw new Error();
+                const data = await response.json();
+                if (requestId !== this.promoRequestId) return { status: 'stale' };
+                this.promoOptions = Array.isArray(data.options) && data.options.length ? data.options : [NO_PROMO];
+                this.promoDetails = data.details || {};
+                return { status: 'success', data };
+            } catch (_) {
+                if (requestId !== this.promoRequestId) return { status: 'stale' };
+                this.promoOptionsError = PROMO_LOAD_ERROR;
+                return { status: 'error' };
+            } finally {
+                if (requestId === this.promoRequestId) {
+                    this.promoOptionsLoading = false;
+                    this.promoRequestController = null;
+                }
+            }
+        },
+
+        promoDescription(name) {
+            return name && name !== NO_PROMO ? (this.promoDetails?.[name]?.description || '') : '';
+        },
+
+        promoSummary(name) {
+            if (!name || name === NO_PROMO) return '';
+            const detail = this.promoDetails?.[name] || {};
+            const lines = [name];
+            if (detail.description) lines.push(detail.description);
+            if (detail.end_date) lines.push(`Berakhir: ${detail.end_date.split('-').reverse().join('/')}`);
+
+            return lines.join('\n');
+        },
+
+        promoHasChoices() {
+            return this.promoOptions.some((option) => option !== NO_PROMO);
+        },
+    };
+}
+
+function salesPromoPickerState(endpoint, initial = {}) {
+    return {
+        ...promoOptionState(),
+        endpoint: endpoint || '',
+        project: String(initial.project || ''),
+        date: String(initial.date || ''),
+        leadId: String(initial.leadId || ''),
+        promo: initial.promo || NO_PROMO,
+
+        init() {
+            const form = this.$root.closest('form');
+            const sync = () => {
+                const project = form?.querySelector('[name="project_id"]:checked')?.value
+                    ?? form?.querySelector('[name="project_id"]')?.value
+                    ?? '';
+                const date = form?.querySelector('[name="lead_date"]')?.value ?? '';
+                if (project === this.project && date === this.date) return;
+                this.project = project;
+                this.date = date;
+                this.refresh();
+            };
+            form?.addEventListener('change', sync);
+            form?.addEventListener('input', sync);
+            this.refresh();
+        },
+
+        async refresh() {
+            if (!this.endpoint || !this.project || !this.date) {
+                this.promoRequestController?.abort();
+                this.promoRequestId++;
+                this.promoProject = '';
+                this.promoOptions = [NO_PROMO];
+                this.promoDetails = {};
+                this.promoOptionsLoading = false;
+                this.promoLoadedKey = null;
+                this.promo = NO_PROMO;
+
+                return;
+            }
+
+            const context = this.beginPromoRefresh(this.project, this.date);
+            const result = await this.requestPromoOptions(this.endpoint, this.project, this.date, this.leadId || null);
+            this.finishPromoRefresh(result, context);
+        },
+    };
+}
+
 export default function registerSalesPocketbook(Alpine) {
+    window.oasisPromoOptions = promoOptionState;
     if (typeof window.salesPocketbook === 'function') {
         Alpine.data('salesPocketbook', window.salesPocketbook);
     }
 
     Alpine.data('salesCascade', (projects, salesUsers, initial = {}) => ({
+        ...promoOptionState(),
         projects,
         salesUsers,
         submitting: false,
@@ -14,16 +165,19 @@ export default function registerSalesPocketbook(Alpine) {
         sales: String(initial.sales || ''),
         optionsEndpoint: initial.optionsEndpoint || '',
         promoOptionsEndpoint: initial.promoOptionsEndpoint || '',
+        promoLeadId: String(initial.promoLeadId || ''),
+        promoOriginProject: String(initial.promoOriginProject || initial.project || ''),
+        promoOriginValue: String(initial.promoOriginValue || initial.promo || ''),
         leadDate: String(initial.leadDate || ''),
         sheetOptions: { promo: initial.promos || [], source: [], channel: [], activity: [], project: [], sales: [], status: [] },
-        promoOptions: initial.promos || [],
+        promoOptions: initial.promos || [NO_PROMO],
         optionsLoading: false,
         optionsError: '',
         source: String(initial.source || ''),
         historicalSource: '',
         platform: String(initial.platform || ''),
         campaignName: String(initial.campaignName || ''),
-        promo: String(initial.promo || ''),
+        promo: String(initial.promo || NO_PROMO),
         v3AllBranches: Boolean(initial.v3AllBranches),
         v3Branches: (initial.v3Branches || []).map(String),
 
@@ -33,6 +187,7 @@ export default function registerSalesPocketbook(Alpine) {
 
         init() {
             if (this.optionsEndpoint && this.branch) this.loadSheetOptions();
+            if (this.promoOptionsEndpoint && this.project && this.leadDate) this.loadPromoOptions();
         },
 
         projectVisible(id) {
@@ -73,7 +228,6 @@ export default function registerSalesPocketbook(Alpine) {
                 }
                 if (this.platform && !this.sheetOptions.channel.includes(this.platform)) this.platform = '';
                 if (this.campaignName && !this.sheetOptions.activity.includes(this.campaignName)) this.campaignName = '';
-                if (this.promo && !this.sheetOptions.promo.includes(this.promo)) this.promo = '';
             } catch (_) {
                 this.optionsError = 'Pilihan spreadsheet cabang belum dapat dimuat.';
                 this.sheetOptions = { promo: [], source: [], channel: [], activity: [], project: [], sales: [], status: [] };
@@ -92,13 +246,22 @@ export default function registerSalesPocketbook(Alpine) {
         },
 
         async loadPromoOptions() {
-            if (!this.project || !this.leadDate) return;
-            const url = new URL(this.promoOptionsEndpoint.replace('PROJECT_ID', this.project), window.location.origin);
-            url.searchParams.set('date', this.leadDate);
-            const response = await fetch(url, { headers: { Accept: 'application/json' } });
-            if (!response.ok) return;
-            this.promoOptions = (await response.json()).options;
-            if (!this.promoOptions.includes(this.promo)) this.promo = 'No Promo';
+            if (!this.promoOptionsEndpoint) return;
+            if (!this.project || !this.leadDate) {
+                this.promoRequestController?.abort();
+                this.promoRequestId++;
+                this.promoProject = '';
+                this.promoOptions = [NO_PROMO];
+                this.promoDetails = {};
+                this.promoLoadedKey = null;
+                this.promo = NO_PROMO;
+
+                return;
+            }
+
+            const context = this.beginPromoRefresh(this.project, this.leadDate, Boolean(this.promoLeadId));
+            const result = await this.requestPromoOptions(this.promoOptionsEndpoint, this.project, this.leadDate, this.promoLeadId || null);
+            if (result.status !== 'stale') this.promo = this.finishPromoRefresh(result, context).promo;
         },
 
         setSubmitting(event) {
@@ -111,6 +274,8 @@ export default function registerSalesPocketbook(Alpine) {
             this.submitting = true;
         },
     }));
+
+    Alpine.data('salesPromoPicker', salesPromoPickerState);
 
     Alpine.data('salesLeadDateFilter', (period, dateFrom, dateTo, userId) => ({
         period,

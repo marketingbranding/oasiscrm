@@ -126,6 +126,25 @@ class SalesLeadService
         return $lead;
     }
 
+    private function promoIdForUpdate(mixed $value, SalesLead $lead): ?string
+    {
+        $promo = trim((string) $value);
+        if ($promo !== '' && $promo !== PromoOptionService::NO_PROMO) {
+            $normalize = static fn (?string $name): string => (string) Str::of($name ?? '')->lower()->squish();
+
+            return $normalize($promo) === $normalize($lead->id_promo) ? $lead->id_promo : $promo;
+        }
+
+        return $lead->id_promo === PromoOptionService::NO_PROMO ? PromoOptionService::NO_PROMO : null;
+    }
+
+    private function promoId(mixed $value): ?string
+    {
+        $promo = trim((string) $value);
+
+        return $promo === '' || $promo === PromoOptionService::NO_PROMO ? null : $promo;
+    }
+
     /**
      * Normalize the request fields that define a create operation before the
      * idempotency lookup and before persistence.
@@ -136,7 +155,7 @@ class SalesLeadService
     private function prepareCreateData(array $data, User $actor): array
     {
         $this->prepareV3Stage($data);
-        $data['id_promo'] = $data['promo_name'] ?? null;
+        $data['id_promo'] = $this->promoId($data['promo_name'] ?? null);
         unset($data['promo_name']);
         $data['normalized_phone'] = $this->phones->normalize($data['phone'] ?? null);
         unset($data['lead_source_id']);
@@ -302,7 +321,7 @@ class SalesLeadService
         $updated = DB::transaction(function () use ($lead, $data, $actor): SalesLead {
             $locked = SalesLead::query()->lockForUpdate()->findOrFail($lead->id);
             $this->assertHistoricalImmutableFields($locked, $data, $actor);
-            $data['id_promo'] = $data['promo_name'] ?? null;
+            $data['id_promo'] = $this->promoIdForUpdate($data['promo_name'] ?? null, $locked);
             unset($data['promo_name']);
             if (blank($data['current_status'] ?? null)) {
                 unset($data['current_status']);

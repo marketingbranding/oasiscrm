@@ -14,6 +14,7 @@ use App\Models\SalesLeadLifecycleSyncStatus;
 use App\Models\User;
 use App\Services\LeadAttentionService;
 use App\Services\OrganizationScopeService;
+use App\Services\PromoOptionService;
 use App\Services\SalesDailyReminderService;
 use App\Services\SalesLeadSearchService;
 use App\Services\SalesLeadSheetOptionService;
@@ -362,6 +363,10 @@ class SalesPocketbookController extends Controller
             'periodType' => $periodType,
             'cascadeProjects' => $cascadeProjects,
             'cascadeSales' => $cascadeSales,
+            'promos' => ($defaultProject ?? $projects->first())
+                ? app(PromoOptionService::class)->namesForProject($defaultProject ?? $projects->first(), old('lead_date', now()->toDateString()))
+                : collect([PromoOptionService::NO_PROMO]),
+            'promoOptionsEndpoint' => route('sales-leads.promo-options', ['project' => 'PROJECT_ID']),
             'dailyReminder' => $dailyReminder,
             'syncBranch' => $syncBranch,
             'canLifecycleSync' => $canLifecycleSync,

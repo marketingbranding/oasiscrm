@@ -155,6 +155,9 @@ class SalesLeadCreateWp247Test extends TestCase
         $this->assertStringNotContainsString('value="'.$projectB->id.'" required checked', $html);
         $this->assertStringContainsString('Proyek utama', $html);
         $this->assertStringContainsString('Simpan ke '.$projectA->project_name, $html);
+        $this->assertStringContainsString('x-bind:aria-label="projectName ? `Simpan ke ${projectName}`', $html);
+        $this->assertStringContainsString(':selected="option === promo"', $html);
+        $this->assertStringContainsString('aria-live="polite">Memuat daftar promo...', $html);
         $this->assertSame(2, substr_count($html, 'name="project_id"'));
     }
 
@@ -172,7 +175,9 @@ class SalesLeadCreateWp247Test extends TestCase
         $this->assertStringContainsString('sales-lead-project-note', $html);
         $this->assertStringContainsString($projectA->project_name, $html);
         $this->assertStringContainsString('name="project_id" value="'.$projectA->id.'"', $html);
+        $this->assertStringContainsString('x-bind:aria-label="projectName ? `Simpan ke ${projectName}`', $html);
         $this->assertStringContainsString('>Simpan</span>', $html);
+        $this->assertStringNotContainsString('Simpan ke '.$projectA->project_name.'</span>', $html);
     }
 
     public function test_wp247_add_another_returns_with_the_project_just_used_selected(): void

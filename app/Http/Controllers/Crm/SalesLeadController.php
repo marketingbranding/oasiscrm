@@ -83,6 +83,7 @@ class SalesLeadController extends Controller
             'sales',
             'statusHistories' => fn ($query) => $query->latest('id'),
             'stageHistories' => fn ($query) => $query->latest('id'),
+            'leadChangeActivities.causer',
             'transfers' => fn ($query) => $query->with(['fromSales', 'toSales', 'actor'])->latest('id'),
             'consumerLinks.consumerApplication.documents',
             'akadLinks',
@@ -119,6 +120,9 @@ class SalesLeadController extends Controller
         }
         $projects = $this->workspaceAccess->accessibleProjects($user);
         if ($historicalOwnerEdit && $salesLead->project !== null && ! $projects->contains('id', $salesLead->project_id)) {
+            $projects->prepend($salesLead->project);
+        }
+        if ($user->isSales() && $salesLead->project !== null && ! $projects->contains('id', $salesLead->project_id)) {
             $projects->prepend($salesLead->project);
         }
 

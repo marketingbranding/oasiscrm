@@ -103,6 +103,7 @@ PRD sumber kebenaran: `docs/product/PRD_OASIS_CRM_V3.md` versi 3.3 (D30–D33)
 | WP-2.42 | 2 | Penghapusan lokal Dana Talangan saat bridge mati atau OASIS menjadi sumber utama | Selesai implementasi; menunggu review dan CI. Bridge aktif tetap memakai pemeriksaan tombstone; sinkronisasi lama tidak menghidupkan kembali data soft-delete. | BR-42–BR-44; transisi sumber data per cabang |
 | WP-2.45 | 2 | Akses Dana Talangan dan Pengeluaran untuk BM, SPV, dan Admin Cabang | Selesai implementasi di branch `wp-2-45-branch-fund-expense-access`; menunggu push, PR, dan CI | §4.4, BR-40, BR-42-BR-44 |
 | WP-2.45.1 | 2 | Perbaikan hasil UAT staging PR #54 | Selesai implementasi; tombol Edit detail mengikuti policy, offset kolom beku menyesuaikan kolom centang, label ekspor mengikuti aksi, dan tulis Pengeluaran/Kategori ditolak saat impersonasi | WP-2.45 |
+| WP-2.46 | 2 | Ubah lead oleh sales: tidak bergeser sendiri, perubahan tanggal/proyek tercatat | Selesai implementasi di branch `wp-2-46-sales-lead-edit`; menunggu PR dan CI. Form tambah lead tidak diubah. | BR-04 |
 | WP-2.6 | 2 | Kembali ke NUP di Workspace Konsumen | Merged ke fase-2 pada `657f0ac` | BR-20–BR-22 |
 | WP-2.7 | 2 | Penutup Fase 2: changelog, dokumentasi, verifikasi penuh | Selesai pada `prd-v3/wp-2.7-penutup-fase-2`; sisa: uji lebar HP oleh pemilik | Semua fase 2 |
 | WP-2.8 | 2 | Riwayat Tim: gabungan perubahan Lead dan agenda seluruh turunan | Merged ke fase-2 pada `395fcad` melalui merge `--no-ff`; review scope dan batas 92 hari selesai | BR-50–BR-52 |
@@ -587,6 +588,18 @@ Tab dan hitungan Mundur di Workspace masih membaca `consumer_applications.transa
 - Label tombol menjadi `Export/Import`, `Export`, atau `Import` sesuai aksi yang tersedia.
 - Route tulis Pengeluaran dan Kategori Pengeluaran memakai `not.impersonating` setelah middleware permission.
 - Changelog: migrasi `2026_12_22_170000_add_wp2451_uat_changelog.php`.
+
+### WP-2.46 - Ubah lead oleh sales tidak bergeser sendiri
+
+- Langkah A terbukti dengan tes yang gagal di `origin/main`: lead sales di proyek tambahan bertanggal 10 hari lalu bergeser ke tanggal hari ini saat hanya nama diubah (PUT `sales-leads.update`).
+- `SalesLeadRequest::prepareForValidation()` untuk sales yang mengubah lead kini memakai `lead_date`/`project_id` terkirim, atau nilai tersimpan bila tidak dikirim. `branch_id` diturunkan dari proyek terpilih. Jalur tambah lead untuk sales tidak diubah.
+- Validasi proyek untuk sales yang mengubah lead: proyek yang tidak diubah tetap boleh disimpan walau penugasannya berakhir; proyek lain harus aktif dan memiliki penugasan aktif (`canAccessProject` + penugasan pemilik). Aturan lead tersinkron tidak pindah cabang, lead UTJ/Gugur (V3) tidak bisa diubah sales, dan promo terhadap proyek/tanggal terpilih tetap berlaku.
+- `SalesLeadPolicy::update` untuk sales pemilik tidak lagi mensyaratkan akses proyek berjalan; pembatasan pilihan proyek ditegakkan oleh validasi form ubah.
+- `SalesLeadService::update` membandingkan `lead_date` sebagai tanggal `Y-m-d` (tidak lagi Carbon vs string) dan mencatat hanya nilai lama/baru `lead_date` dan proyek (id + nama) pada `activity_log` lewat `lead_date_from/to` dan `project_id_from/to`, `project_name_from/to`. Nama, nomor HP, dan catatan tidak masuk log.
+- Detail lead (HP dan laptop) menampilkan entri perubahan tanggal/proyek urut waktu bersama riwayat tahap, dengan nama pengubah dan jam, dibatasi izin buka lead yang sudah ada (`viewSiteVisit`). Relasi `leadChangeActivities` dimuat eager dengan `causer` di controller (tanpa N+1). Perubahan lama tanpa nilai sebelumnya tidak ditampilkan.
+- Form ubah dan modal ubah menampilkan proyek sebagai teks bila hanya ada satu proyek.
+- Changelog: migrasi `2026_12_22_180000_add_wp246_sales_lead_edit_changelog.php`.
+- Temuan (dicatat, tidak dikerjakan): menambah blok `@php` kedua di `lead-detail.blade.php` merusak kompilasi Blade untuk `@php(...)` sebaris yang sudah ada (bagian halaman hilang); perhitungan riwayat desktop ditempatkan di blok `@php` atas yang sudah ada. Perapihan pola `@php(...)` sebaris di file itu disarankan sebagai pekerjaan terpisah.
 
 ## WP-2.5 — Dana Talangan di OASIS
 

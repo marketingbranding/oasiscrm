@@ -40,7 +40,37 @@
         ] : null)
         ->filter()
         ->values();
+    $fieldChangeEntries = $lead->leadChangeActivities->flatMap(function ($activity): array {
+        $properties = $activity->properties ?? [];
+        $entries = [];
+        $actorName = $activity->causer?->name;
+        if (filled($properties['lead_date_from'] ?? null) && filled($properties['lead_date_to'] ?? null)) {
+            $entries[] = [
+                'date' => $activity->created_at,
+                'label' => 'Tanggal lead diubah dari '.\Carbon\Carbon::parse($properties['lead_date_from'])->translatedFormat('d M Y').' ke '.\Carbon\Carbon::parse($properties['lead_date_to'])->translatedFormat('d M Y'),
+                'detail' => $actorName ? 'oleh '.$actorName : null,
+            ];
+        }
+        if (isset($properties['project_id_from'], $properties['project_id_to']) && $properties['project_id_from'] != $properties['project_id_to']) {
+            $entries[] = [
+                'date' => $activity->created_at,
+                'label' => 'Proyek diubah dari '.($properties['project_name_from'] ?? $properties['project_id_from']).' ke '.($properties['project_name_to'] ?? $properties['project_id_to']),
+                'detail' => $actorName ? 'oleh '.$actorName : null,
+            ];
+        }
+
+        return $entries;
+    })->values();
+    $progressEntries = collect()
+        ->concat($stageV3
+            ? $lead->stageHistories->map(fn ($history) => ['date' => $history->changed_at, 'label' => \App\Models\SalesLead::STAGE_V3_LABELS[$history->to_stage] ?? $history->to_stage, 'detail' => $history->reason])
+            : $lead->statusHistories->map(fn ($history) => ['date' => $history->changed_at, 'label' => $history->status instanceof \App\Enums\SalesLeadStatus ? $history->status->label() : ucfirst(str_replace('_', ' ', (string) $history->status)), 'detail' => null]))
+        ->concat($fieldChangeEntries)
+        ->filter(fn ($item) => $item['date'] !== null)
+        ->sortByDesc(fn ($item) => $item['date']->timestamp)
+        ->values();
     $historyFeed = collect()
+        ->concat($fieldChangeEntries)
         ->concat($stageV3 ? collect() : ($lead->statusHistories->isNotEmpty() ? $lead->statusHistories->map(fn ($history) => [
             'date' => $history->changed_at,
             'label' => $history->status instanceof \App\Enums\SalesLeadStatus ? $history->status->label() : ucfirst(str_replace('_', ' ', (string) $history->status)),
@@ -292,19 +322,15 @@
             <div class="mt-5 border-t border-black/20 pt-4">
                 <h3 class="text-xs font-bold uppercase">Progres status</h3>
                 <ol class="sales-lead-status-history mt-2">
-                    @if($stageV3)
-                        @forelse($lead->stageHistories as $history)
-                            <li><strong>{{ \App\Models\SalesLead::STAGE_V3_LABELS[$history->to_stage] ?? $history->to_stage }}</strong><span>{{ $history->changed_at?->format('d/m/Y H:i') }}</span></li>
-                        @empty
+                    @forelse($progressEntries as $entry)
+                        <li><strong>{{ $entry['label'] }}</strong><span>{{ $entry['date']?->format('d/m/Y H:i') }}</span>@if($entry['detail'] ?? null)<span>{{ $entry['detail'] }}</span>@endif</li>
+                    @empty
+                        @if($stageV3)
                             <li><strong>{{ $lead->stageV3Label() }}</strong><span>Tahap saat ini dari data lead lama</span></li>
-                        @endforelse
-                    @else
-                        @forelse($lead->statusHistories as $history)
-                            <li><strong>{{ $history->status instanceof \App\Enums\SalesLeadStatus ? $history->status->label() : ucfirst(str_replace('_', ' ', (string) $history->status)) }}</strong><span>{{ $history->changed_at?->format('d/m/Y H:i') }}</span></li>
-                        @empty
+                        @else
                             <li><span>Belum ada riwayat status.</span></li>
-                        @endforelse
-                    @endif
+                        @endif
+                    @endforelse
                 </ol>
             </div>
             @if($lead->completed_at)

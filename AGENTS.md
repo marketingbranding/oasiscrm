@@ -149,7 +149,7 @@ Jangan menulis ulang logika scope di controller atau Blade.
 - Uang disimpan sebagai decimal, bukan float.
 - Data operasional yang diaudit (pengeluaran, talangan, lead, transaksi, komentar, impor) **dibatalkan atau di-soft-delete**, tidak dihapus permanen, kecuali dirancang eksplisit.
 - Migrasi bersifat **tambahan**. Jangan menambah kolom non-null tanpa default atau backfill. Periksa perilaku FK saat delete terhadap kebutuhan audit. Jangan me-rollback migrasi lifecycle/permission/undangan/komentar/pengeluaran/impor setelah ada data produksi.
-- XLSX hanya memakai PhpSpreadsheet yang sudah ada. OpenSpout terpasang tetapi tidak dipakai.
+- XLSX hanya memakai PhpSpreadsheet yang sudah ada. OpenSpout tidak digunakan dan tidak dipasang.
 
 ### 6.3 Data pribadi dan AI
 - NIK disamarkan di tampilan. Membuka NIK lengkap butuh permission khusus dan dicatat.

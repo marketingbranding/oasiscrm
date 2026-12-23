@@ -469,7 +469,7 @@ window.salesPocketbook = function salesPocketbook() {
     return {
         ...window.oasisPromoOptions(),
         duplicates: [], duplicatePending: false, phoneController: null, phoneRequestId: 0,
-        leadModalOpen: false, leadSaving: false, leadValidationError: '', leadTrigger: null, edit: {}, leadCache: {}, leadTokens: {}, leadOptions: { promo: [], source: [], channel: [], activity: [] }, syncUpdateAvailable: false,
+        leadModalOpen: false, leadSaving: false, leadValidationError: '', leadTrigger: null, edit: {}, editOriginalProject: '', editOriginalPromo: '', leadCache: {}, leadTokens: {}, leadOptions: { promo: [], source: [], channel: [], activity: [] }, syncUpdateAvailable: false,
         stageModalOpen: false, stageSaving: false, stageValidationError: '', stageTrigger: null, stageEdit: {},
         async checkPhone(phone, exceptId = null) {
             this.phoneController?.abort()
@@ -502,10 +502,27 @@ window.salesPocketbook = function salesPocketbook() {
             this.leadTrigger = document.activeElement
             this.phoneController?.abort()
             this.phoneRequestId++
+            this.promoRequestController?.abort()
+            this.promoRequestId++
+            this.promoOptions = ['No Promo']
+            this.promoDetails = {}
+            this.promoOptionsLoading = false
+            this.promoOptionsError = ''
+            this.promoLoadedKey = null
+            this.promo = 'No Promo'
+            this.promoOriginProject = ''
+            this.promoOriginValue = ''
+            this.editOriginalProject = ''
+            this.editOriginalPromo = ''
             this.duplicatePending = false
             this.edit = structuredClone(this.leadCache[lead.id] || lead)
             this.edit.token = this.leadTokens[lead.id] || this.edit.token
             if (!this.edit.id_promo) this.edit.id_promo = 'No Promo'
+            this.editOriginalProject = String(this.edit.project_id || '')
+            this.editOriginalPromo = this.edit.id_promo
+            this.promoOriginProject = this.editOriginalProject
+            this.promoOriginValue = this.editOriginalPromo
+            this.promo = this.editOriginalPromo
             this.leadValidationError = ''
             this.duplicates = []
             this.leadModalOpen = true
@@ -521,6 +538,8 @@ window.salesPocketbook = function salesPocketbook() {
             if (!this.leadModalOpen || (this.leadSaving && !force)) return
             this.leadModalOpen = false
             this.phoneController?.abort()
+            this.promoRequestController?.abort()
+            this.promoRequestId++
             this.duplicatePending = false
             this.duplicates = []
             this.$salesBodyScroll.unlock('sales-pocketbook-lead-dialog')
@@ -564,10 +583,13 @@ window.salesPocketbook = function salesPocketbook() {
                 if (this.edit.id_promo) this.edit.id_promo = 'No Promo'
                 return
             }
+            if (String(this.edit.project_id) === this.editOriginalProject && this.editOriginalPromo) {
+                this.edit.id_promo = this.editOriginalPromo
+            }
             this.promo = this.edit.id_promo || 'No Promo'
-            const context = this.beginPromoRefresh(this.edit.project_id, this.edit.lead_date, this.promo)
-            const data = await this.requestPromoOptions(@json(route('sales-leads.promo-options', ['project' => 'PROJECT_ID'])), this.edit.project_id, this.edit.lead_date, this.edit.id)
-            this.edit.id_promo = this.finishPromoRefresh(data, context)
+            const context = this.beginPromoRefresh(this.edit.project_id, this.edit.lead_date, true, this.editOriginalProject, this.editOriginalPromo)
+            const result = await this.requestPromoOptions(@json(route('sales-leads.promo-options', ['project' => 'PROJECT_ID'])), this.edit.project_id, this.edit.lead_date, this.edit.id)
+            if (result.status !== 'stale') this.edit.id_promo = this.finishPromoRefresh(result, context).promo
         },
         handleLifecycleSync(detail) {
             if (detail?.module_key !== 'sales-lead-lifecycle' || String(detail?.scope?.id || '') !== String(@json($syncBranch?->id))) return

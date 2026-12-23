@@ -10,53 +10,77 @@ function promoOptionState() {
         promoOptionsLoading: false,
         promoOptionsError: '',
         promoRequestId: 0,
+        promoRequestController: null,
         promoLoadedKey: null,
+        promoOriginProject: '',
+        promoOriginValue: '',
         promo: NO_PROMO,
 
-        beginPromoRefresh(project, date, currentPromo, preserveOnFailure = false) {
+        beginPromoRefresh(project, date, preserveOnFailure = false, originProject = this.promoOriginProject, originValue = this.promoOriginValue) {
             const key = `${project}|${date}`;
             const isInitialLoad = this.promoLoadedKey === null;
             const changed = !isInitialLoad && this.promoLoadedKey !== key;
+            const sameOriginProject = preserveOnFailure && String(project) === String(originProject);
 
             if (changed) {
                 this.promoOptions = [NO_PROMO];
                 this.promoDetails = {};
-                this.promo = NO_PROMO;
+                this.promo = sameOriginProject && originValue ? originValue : NO_PROMO;
             }
 
-            return { key, changed, currentPromo, preserveOnFailure };
+            return { key, sameOriginProject, originValue, preserveOnFailure };
         },
 
-        finishPromoRefresh(data, context) {
-            if (data) {
+        finishPromoRefresh(result, context) {
+            if (result.status === 'stale') return result;
+
+            if (result.status === 'success') {
                 this.promoLoadedKey = context.key;
-                return this.promoOptions.includes(context.currentPromo) ? context.currentPromo : NO_PROMO;
+                const selectedPromo = this.promoOptions.includes(this.promo) ? this.promo : NO_PROMO;
+                this.promo = selectedPromo;
+
+                return { ...result, promo: selectedPromo };
             }
 
-            return context.changed || !context.preserveOnFailure ? NO_PROMO : this.promo;
+            if (context.sameOriginProject && context.originValue) {
+                if (!this.promoOptions.includes(context.originValue)) this.promoOptions.push(context.originValue);
+                this.promo = context.originValue;
+
+                return { ...result, promo: context.originValue };
+            }
+
+            this.promo = NO_PROMO;
+
+            return { ...result, promo: NO_PROMO };
         },
 
         async requestPromoOptions(endpoint, project, date, leadId = null) {
+            this.promoRequestController?.abort();
             const requestId = ++this.promoRequestId;
+            const controller = new AbortController();
+            this.promoRequestController = controller;
             this.promoOptionsLoading = true;
             this.promoOptionsError = '';
             try {
                 const url = new URL(endpoint.replace('PROJECT_ID', project), window.location.origin);
                 url.searchParams.set('date', date);
                 if (leadId) url.searchParams.set('lead_id', leadId);
-                const response = await fetch(url, { headers: { Accept: 'application/json' } });
+                const response = await fetch(url, { signal: controller.signal, headers: { Accept: 'application/json' } });
                 if (!response.ok) throw new Error();
                 const data = await response.json();
-                if (requestId !== this.promoRequestId) return null;
+                if (requestId !== this.promoRequestId) return { status: 'stale' };
                 this.promoOptions = Array.isArray(data.options) && data.options.length ? data.options : [NO_PROMO];
                 this.promoDetails = data.details || {};
-                return data;
+                return { status: 'success', data };
             } catch (_) {
-                if (requestId !== this.promoRequestId) return null;
+                if (requestId !== this.promoRequestId) return { status: 'stale' };
                 this.promoOptionsError = PROMO_LOAD_ERROR;
-                return null;
+                return { status: 'error' };
             } finally {
-                if (requestId === this.promoRequestId) this.promoOptionsLoading = false;
+                if (requestId === this.promoRequestId) {
+                    this.promoOptionsLoading = false;
+                    this.promoRequestController = null;
+                }
             }
         },
 
@@ -118,9 +142,9 @@ function salesPromoPickerState(endpoint, initial = {}) {
                 return;
             }
 
-            const context = this.beginPromoRefresh(this.project, this.date, this.promo);
-            const data = await this.requestPromoOptions(this.endpoint, this.project, this.date, this.leadId || null);
-            this.promo = this.finishPromoRefresh(data, context);
+            const context = this.beginPromoRefresh(this.project, this.date);
+            const result = await this.requestPromoOptions(this.endpoint, this.project, this.date, this.leadId || null);
+            this.finishPromoRefresh(result, context);
         },
     };
 }
@@ -142,6 +166,8 @@ export default function registerSalesPocketbook(Alpine) {
         optionsEndpoint: initial.optionsEndpoint || '',
         promoOptionsEndpoint: initial.promoOptionsEndpoint || '',
         promoLeadId: String(initial.promoLeadId || ''),
+        promoOriginProject: String(initial.promoOriginProject || initial.project || ''),
+        promoOriginValue: String(initial.promoOriginValue || initial.promo || ''),
         leadDate: String(initial.leadDate || ''),
         sheetOptions: { promo: initial.promos || [], source: [], channel: [], activity: [], project: [], sales: [], status: [] },
         promoOptions: initial.promos || [NO_PROMO],
@@ -231,9 +257,9 @@ export default function registerSalesPocketbook(Alpine) {
                 return;
             }
 
-            const context = this.beginPromoRefresh(this.project, this.leadDate, this.promo, Boolean(this.promoLeadId));
-            const data = await this.requestPromoOptions(this.promoOptionsEndpoint, this.project, this.leadDate, this.promoLeadId || null);
-            this.promo = this.finishPromoRefresh(data, context);
+            const context = this.beginPromoRefresh(this.project, this.leadDate, Boolean(this.promoLeadId));
+            const result = await this.requestPromoOptions(this.promoOptionsEndpoint, this.project, this.leadDate, this.promoLeadId || null);
+            if (result.status !== 'stale') this.promo = this.finishPromoRefresh(result, context).promo;
         },
 
         setSubmitting(event) {

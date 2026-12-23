@@ -12,23 +12,27 @@ function promoOptionState() {
         promoRequestId: 0,
         promoRequestController: null,
         promoLoadedKey: null,
+        promoProject: null,
         promoOriginProject: '',
         promoOriginValue: '',
         promo: NO_PROMO,
 
         beginPromoRefresh(project, date, preserveOnFailure = false, originProject = this.promoOriginProject, originValue = this.promoOriginValue) {
             const key = `${project}|${date}`;
-            const isInitialLoad = this.promoLoadedKey === null;
-            const changed = !isInitialLoad && this.promoLoadedKey !== key;
             const sameOriginProject = preserveOnFailure && String(project) === String(originProject);
+            const projectChanged = this.promoProject !== null && this.promoProject !== String(project);
+            this.promoProject = String(project);
 
-            if (changed) {
-                this.promoOptions = [NO_PROMO];
-                this.promoDetails = {};
+            if (projectChanged) {
                 this.promo = sameOriginProject && originValue ? originValue : NO_PROMO;
             }
+            if (projectChanged || (this.promoLoadedKey !== null && this.promoLoadedKey !== key)) {
+                this.promoOptions = [...new Set([NO_PROMO, this.promo])];
+                this.promoDetails = {};
+                this.promoLoadedKey = null;
+            }
 
-            return { key, sameOriginProject, originValue, preserveOnFailure };
+            return { key, sameOriginProject, originValue };
         },
 
         finishPromoRefresh(result, context) {
@@ -36,22 +40,16 @@ function promoOptionState() {
 
             if (result.status === 'success') {
                 this.promoLoadedKey = context.key;
-                const selectedPromo = this.promoOptions.includes(this.promo) ? this.promo : NO_PROMO;
-                this.promo = selectedPromo;
-
-                return { ...result, promo: selectedPromo };
+                if (!this.promoOptions.includes(this.promo)) this.promo = NO_PROMO;
+            } else {
+                const kept = context.sameOriginProject && context.originValue ? context.originValue : NO_PROMO;
+                if (this.promo !== NO_PROMO) this.promo = kept;
+                this.promoOptions = [...new Set([NO_PROMO, kept])];
+                this.promoDetails = {};
+                this.promoLoadedKey = null;
             }
 
-            if (context.sameOriginProject && context.originValue) {
-                if (!this.promoOptions.includes(context.originValue)) this.promoOptions.push(context.originValue);
-                this.promo = context.originValue;
-
-                return { ...result, promo: context.originValue };
-            }
-
-            this.promo = NO_PROMO;
-
-            return { ...result, promo: NO_PROMO };
+            return { ...result, promo: this.promo };
         },
 
         async requestPromoOptions(endpoint, project, date, leadId = null) {
@@ -132,7 +130,9 @@ function salesPromoPickerState(endpoint, initial = {}) {
 
         async refresh() {
             if (!this.endpoint || !this.project || !this.date) {
+                this.promoRequestController?.abort();
                 this.promoRequestId++;
+                this.promoProject = '';
                 this.promoOptions = [NO_PROMO];
                 this.promoDetails = {};
                 this.promoOptionsLoading = false;
@@ -248,7 +248,9 @@ export default function registerSalesPocketbook(Alpine) {
         async loadPromoOptions() {
             if (!this.promoOptionsEndpoint) return;
             if (!this.project || !this.leadDate) {
+                this.promoRequestController?.abort();
                 this.promoRequestId++;
+                this.promoProject = '';
                 this.promoOptions = [NO_PROMO];
                 this.promoDetails = {};
                 this.promoLoadedKey = null;

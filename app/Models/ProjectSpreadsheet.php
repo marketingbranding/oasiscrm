@@ -27,6 +27,8 @@ class ProjectSpreadsheet extends Model
         'lead_push_updated_count',
         'lead_push_skipped_count',
         'lead_push_last_error',
+        'promo_synced_at',
+        'promo_sync_error',
     ];
 
     protected function casts(): array
@@ -36,6 +38,7 @@ class ProjectSpreadsheet extends Model
             'last_checked_at' => 'datetime',
             'lead_push_enabled' => 'boolean',
             'lead_push_last_at' => 'datetime',
+            'promo_synced_at' => 'datetime',
             'lead_push_appended_count' => 'integer',
             'lead_push_updated_count' => 'integer',
             'lead_push_skipped_count' => 'integer',

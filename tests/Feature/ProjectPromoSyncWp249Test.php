@@ -326,7 +326,7 @@ class ProjectPromoSyncWp249Test extends TestCase
 
         $this->actingAs($this->user('superadmin', $branch))->get(route('promos.index'))
             ->assertOk()
-            ->assertSee('white-space: pre-line', false)
+            ->assertSee('crm-cell-wrap', false)
             ->assertSee("Baris satu\nBaris dua", false);
     }
 
@@ -384,6 +384,40 @@ class ProjectPromoSyncWp249Test extends TestCase
         $this->actingAs($user)->get(route('promos.index'))
             ->assertOk()
             ->assertSee('masih memakai promo per cabang');
+    }
+
+    public function test_project_tab_wraps_long_name_and_description_for_desktop_and_mobile(): void
+    {
+        $branch = $this->branch('Solo', 'SLO');
+        $project = $this->project($branch, 'Proyek Satu');
+        $this->spreadsheet($project, 'SHEET-1');
+        $longName = '(1 - 31 Des 26) PERPANJANGAN PROMO DP RP 1,5JT UTJ 500RB (FREE SHM DAN FREE 1X ANGSURAN) PROYEK KUWASEN';
+        $promo = $this->promo($project, $longName);
+        $promo->update(['description' => "Baris satu\nBaris dua"]);
+
+        $this->actingAs($this->user('superadmin', $branch))->get(route('promos.index', ['semua' => 1]))
+            ->assertOk()
+            ->assertSee($longName)
+            ->assertSee('Baris satu')
+            ->assertSee('Baris dua')
+            ->assertSee('crm-cell-wrap', false)
+            ->assertSee('md:hidden', false)
+            ->assertDontSee('style="white-space: pre-line"', false);
+    }
+
+    public function test_branch_tab_wraps_long_name_without_changing_its_actions(): void
+    {
+        $branch = $this->branch('Solo', 'SLO');
+        $project = $this->project($branch, 'Proyek Satu');
+        $this->spreadsheet($project, 'SHEET-1');
+        $longName = '(1 - 31 Des 26) PERPANJANGAN PROMO DP RP 1,5JT UTJ 500RB (FREE SHM DAN FREE 1X ANGSURAN) PROYEK KUWASEN';
+        Promo::create(['branch_id' => $branch->id, 'code' => 'BR-9', 'name' => $longName, 'is_active' => true]);
+
+        $this->actingAs($this->user('admin', $branch, true))->get(route('promos.index', ['tab' => 'branch']))
+            ->assertOk()
+            ->assertSee($longName)
+            ->assertSee('crm-cell-wrap', false)
+            ->assertSee(route('promos.import.create'), false);
     }
 
     private function fakeGoogle(array $tablesBySpreadsheet, array $failures = []): void

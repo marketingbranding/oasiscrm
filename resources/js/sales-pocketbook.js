@@ -1,11 +1,112 @@
 import { lockBodyScroll, unlockBodyScroll } from './body-scroll-lock';
 
+const NO_PROMO = 'No Promo';
+const PROMO_LOAD_ERROR = 'Daftar promo belum bisa dimuat. Lead tetap bisa disimpan.';
+
+function promoOptionState() {
+    return {
+        promoOptions: [NO_PROMO],
+        promoDetails: {},
+        promoOptionsLoading: false,
+        promoOptionsError: '',
+        promoRequestId: 0,
+        promo: NO_PROMO,
+
+        async requestPromoOptions(endpoint, project, date, leadId = null) {
+            const requestId = ++this.promoRequestId;
+            this.promoOptionsLoading = true;
+            this.promoOptionsError = '';
+            try {
+                const url = new URL(endpoint.replace('PROJECT_ID', project), window.location.origin);
+                url.searchParams.set('date', date);
+                if (leadId) url.searchParams.set('lead_id', leadId);
+                const response = await fetch(url, { headers: { Accept: 'application/json' } });
+                if (!response.ok) throw new Error();
+                const data = await response.json();
+                if (requestId !== this.promoRequestId) return null;
+                this.promoOptions = Array.isArray(data.options) && data.options.length ? data.options : [NO_PROMO];
+                this.promoDetails = data.details || {};
+                return data;
+            } catch (_) {
+                if (requestId !== this.promoRequestId) return null;
+                this.promoOptionsError = PROMO_LOAD_ERROR;
+                return null;
+            } finally {
+                if (requestId === this.promoRequestId) this.promoOptionsLoading = false;
+            }
+        },
+
+        promoDescription(name) {
+            return name && name !== NO_PROMO ? (this.promoDetails?.[name]?.description || '') : '';
+        },
+
+        promoSummary(name) {
+            if (!name || name === NO_PROMO) return '';
+            const detail = this.promoDetails?.[name] || {};
+            const lines = [name];
+            if (detail.description) lines.push(detail.description);
+            if (detail.end_date) lines.push(`Berakhir: ${detail.end_date.split('-').reverse().join('/')}`);
+
+            return lines.join('\n');
+        },
+
+        promoHasChoices() {
+            return this.promoOptions.some((option) => option !== NO_PROMO);
+        },
+    };
+}
+
+function salesPromoPickerState(endpoint, initial = {}) {
+    return {
+        ...promoOptionState(),
+        endpoint: endpoint || '',
+        project: String(initial.project || ''),
+        date: String(initial.date || ''),
+        leadId: String(initial.leadId || ''),
+        promo: initial.promo || NO_PROMO,
+
+        init() {
+            const form = this.$root.closest('form');
+            const sync = () => {
+                const project = form?.querySelector('[name="project_id"]:checked')?.value
+                    ?? form?.querySelector('[name="project_id"]')?.value
+                    ?? '';
+                const date = form?.querySelector('[name="lead_date"]')?.value ?? '';
+                if (project === this.project && date === this.date) return;
+                this.project = project;
+                this.date = date;
+                this.refresh();
+            };
+            form?.addEventListener('change', sync);
+            form?.addEventListener('input', sync);
+            this.refresh();
+        },
+
+        async refresh() {
+            if (!this.endpoint || !this.project || !this.date) {
+                this.promoRequestId++;
+                this.promoOptions = [NO_PROMO];
+                this.promoDetails = {};
+                this.promoOptionsLoading = false;
+                this.promo = NO_PROMO;
+
+                return;
+            }
+
+            const data = await this.requestPromoOptions(this.endpoint, this.project, this.date, this.leadId || null);
+            if (data && !this.promoOptions.includes(this.promo)) this.promo = NO_PROMO;
+        },
+    };
+}
+
 export default function registerSalesPocketbook(Alpine) {
+    window.oasisPromoOptions = promoOptionState;
     if (typeof window.salesPocketbook === 'function') {
         Alpine.data('salesPocketbook', window.salesPocketbook);
     }
 
     Alpine.data('salesCascade', (projects, salesUsers, initial = {}) => ({
+        ...promoOptionState(),
         projects,
         salesUsers,
         submitting: false,
@@ -14,16 +115,17 @@ export default function registerSalesPocketbook(Alpine) {
         sales: String(initial.sales || ''),
         optionsEndpoint: initial.optionsEndpoint || '',
         promoOptionsEndpoint: initial.promoOptionsEndpoint || '',
+        promoLeadId: String(initial.promoLeadId || ''),
         leadDate: String(initial.leadDate || ''),
         sheetOptions: { promo: initial.promos || [], source: [], channel: [], activity: [], project: [], sales: [], status: [] },
-        promoOptions: initial.promos || [],
+        promoOptions: initial.promos || [NO_PROMO],
         optionsLoading: false,
         optionsError: '',
         source: String(initial.source || ''),
         historicalSource: '',
         platform: String(initial.platform || ''),
         campaignName: String(initial.campaignName || ''),
-        promo: String(initial.promo || ''),
+        promo: String(initial.promo || NO_PROMO),
         v3AllBranches: Boolean(initial.v3AllBranches),
         v3Branches: (initial.v3Branches || []).map(String),
 
@@ -33,6 +135,7 @@ export default function registerSalesPocketbook(Alpine) {
 
         init() {
             if (this.optionsEndpoint && this.branch) this.loadSheetOptions();
+            if (this.promoOptionsEndpoint && this.project && this.leadDate) this.loadPromoOptions();
         },
 
         projectVisible(id) {
@@ -73,7 +176,6 @@ export default function registerSalesPocketbook(Alpine) {
                 }
                 if (this.platform && !this.sheetOptions.channel.includes(this.platform)) this.platform = '';
                 if (this.campaignName && !this.sheetOptions.activity.includes(this.campaignName)) this.campaignName = '';
-                if (this.promo && !this.sheetOptions.promo.includes(this.promo)) this.promo = '';
             } catch (_) {
                 this.optionsError = 'Pilihan spreadsheet cabang belum dapat dimuat.';
                 this.sheetOptions = { promo: [], source: [], channel: [], activity: [], project: [], sales: [], status: [] };
@@ -92,13 +194,18 @@ export default function registerSalesPocketbook(Alpine) {
         },
 
         async loadPromoOptions() {
-            if (!this.project || !this.leadDate) return;
-            const url = new URL(this.promoOptionsEndpoint.replace('PROJECT_ID', this.project), window.location.origin);
-            url.searchParams.set('date', this.leadDate);
-            const response = await fetch(url, { headers: { Accept: 'application/json' } });
-            if (!response.ok) return;
-            this.promoOptions = (await response.json()).options;
-            if (!this.promoOptions.includes(this.promo)) this.promo = 'No Promo';
+            if (!this.promoOptionsEndpoint) return;
+            if (!this.project || !this.leadDate) {
+                this.promoRequestId++;
+                this.promoOptions = [NO_PROMO];
+                this.promoDetails = {};
+                this.promo = NO_PROMO;
+
+                return;
+            }
+
+            const data = await this.requestPromoOptions(this.promoOptionsEndpoint, this.project, this.leadDate, this.promoLeadId || null);
+            if (data && !this.promoOptions.includes(this.promo)) this.promo = NO_PROMO;
         },
 
         setSubmitting(event) {
@@ -111,6 +218,8 @@ export default function registerSalesPocketbook(Alpine) {
             this.submitting = true;
         },
     }));
+
+    Alpine.data('salesPromoPicker', salesPromoPickerState);
 
     Alpine.data('salesLeadDateFilter', (period, dateFrom, dateTo, userId) => ({
         period,

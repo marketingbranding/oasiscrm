@@ -44,11 +44,11 @@ abstract class SalesLeadRequest extends FormRequest
             'promo_name' => ['nullable', 'string', 'max:255', function (string $attribute, mixed $value, \Closure $fail): void {
                 $project = LeadMaster::find($this->integer('project_id'));
                 $leadDate = $this->input('lead_date');
-                if (! $project || ! $this->isValidDateInput($leadDate) || ! app(PromoOptionService::class)->accepts(
-                    (int) $project->branch_id,
+                if (! $project || ! $this->isValidDateInput($leadDate) || ! app(PromoOptionService::class)->acceptsProject(
+                    $project,
                     $leadDate,
                     $value,
-                    $this->lead()?->id_promo,
+                    $this->lead(),
                 )) {
                     $fail('Promo tidak tersedia untuk proyek dan tanggal lead yang dipilih.');
                 }

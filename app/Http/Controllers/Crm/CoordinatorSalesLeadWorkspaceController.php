@@ -131,9 +131,9 @@ class CoordinatorSalesLeadWorkspaceController extends Controller
         $initialProject = LeadMaster::find($request->old('project_id'));
         $data['leadDate'] = $this->normalizeLeadDate($request->old('lead_date', today()));
         $data['promos'] = $initialProject
-            ? $this->promoOptions->availableForBranchAndDate((int) $initialProject->branch_id, $data['leadDate'])
+            ? $this->promoOptions->namesForProject($initialProject, $data['leadDate'])
             : collect([PromoOptionService::NO_PROMO]);
-        $data['promoOptionsEndpoint'] = route('coordinator-leads.promo-options', ['project' => 'PROJECT_ID']);
+        $data['promoOptionsEndpoint'] = route('sales-leads.promo-options', ['project' => 'PROJECT_ID']);
         $data['statuses'] = SalesLeadStatus::MANUAL;
         $data['stageV3EnabledBranches'] = collect($data['projectsBySales'])->flatten(1)->pluck('branch_id')->filter()->unique()->filter(fn ($branchId) => FeatureFlag::enabledForBranch('lead_stages_v3', (int) $branchId))->values()->all();
         $data['canCreate'] = $request->user()->can('create', SalesLead::class);
@@ -285,32 +285,6 @@ class CoordinatorSalesLeadWorkspaceController extends Controller
         return $date !== false && $date->format('Y-m-d') === $value
             ? $value
             : today()->toDateString();
-    }
-
-    public function promoOptions(Request $request, LeadMaster $project): JsonResponse
-    {
-        $user = $request->user();
-        abort_unless($this->teams->isCoordinator($user), 403);
-        abort_unless($project->is_active && $this->workspaceAccess->canAccessProject($user, $project), 403);
-        abort_unless($this->teams->currentSalesQuery($user)->whereHas('assignedProjects', fn ($query) => $query->whereKey($project->id))->exists(), 403);
-
-        $data = $request->validate([
-            'date' => ['required', 'date_format:Y-m-d'],
-            'lead_id' => ['nullable', 'integer'],
-        ]);
-        $lead = isset($data['lead_id']) ? SalesLead::findOrFail($data['lead_id']) : null;
-        if ($lead) {
-            abort_unless((int) $lead->project_id === (int) $project->id && (int) $lead->branch_id === (int) $project->branch_id, 403);
-            $this->authorize('update', $lead);
-        }
-
-        return response()->json([
-            'options' => $this->promoOptions->availableForBranchAndDate(
-                (int) $project->branch_id,
-                $data['date'],
-                $lead?->id_promo,
-            ),
-        ]);
     }
 
     public function export(Request $request): BinaryFileResponse

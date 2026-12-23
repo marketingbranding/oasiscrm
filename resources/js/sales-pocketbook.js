@@ -306,13 +306,20 @@ export default function registerSalesPocketbook(Alpine) {
 
     Alpine.data('salesLeadSubmit', () => ({
         submitting: false,
+        projectName: '',
 
         init() {
+            this.projectName = this.$root.dataset.projectName || '';
+
             this.$root.querySelectorAll('[required]').forEach((field) => {
                 field.addEventListener('invalid', () => field.setCustomValidity(field.value ? '' : 'Kolom ini wajib diisi.'));
                 field.addEventListener('input', () => field.setCustomValidity(''));
                 field.addEventListener('change', () => field.setCustomValidity(''));
             });
+        },
+
+        chooseProject(event) {
+            this.projectName = event.target.dataset.projectName || '';
         },
 
         beginSubmit(event) {

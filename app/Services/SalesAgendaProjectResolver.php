@@ -26,6 +26,19 @@ class SalesAgendaProjectResolver
         return $this->activeProjects($sales, $date)->firstWhere('id', $projectId);
     }
 
+    /**
+     * @return array<int, int>
+     */
+    public function primaryProjectIds(User $sales, mixed $date = null): array
+    {
+        return $this->activeProjects($sales, $date)
+            ->filter(fn (LeadMaster $project) => (bool) $project->pivot->is_primary)
+            ->pluck('id')
+            ->map(fn ($id) => (int) $id)
+            ->values()
+            ->all();
+    }
+
     private function activeProjects(User $sales, mixed $date = null): Collection
     {
         $date = $date ? now()->parse($date)->toDateString() : today()->toDateString();

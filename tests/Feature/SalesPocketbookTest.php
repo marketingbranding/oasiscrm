@@ -696,14 +696,14 @@ class SalesPocketbookTest extends TestCase
         [$branch, $project, $sales] = $this->salesContext();
         $manager = $this->user('pusat', $branch, 'Tim Pusat');
         $sales->assignedProjects()->updateExistingPivot($project->id, [
-            'assignment_end_date' => today()->addDays(3)->toDateString(),
+            'assignment_start_date' => today()->toDateString(),
         ]);
 
         $response = $this->actingAs($manager)->post(route('sales-leads.store'), [
             'branch_id' => $branch->id,
             'project_id' => $project->id,
             'sales_user_id' => $sales->id,
-            'lead_date' => today()->addDays(7)->toDateString(),
+            'lead_date' => today()->subDay()->toDateString(),
             'customer_name' => 'Lead Non Sales',
             'phone' => '081234567890',
             'source' => 'Referral',
@@ -716,7 +716,7 @@ class SalesPocketbookTest extends TestCase
         $response->assertRedirect()->assertSessionHasNoErrors();
         $this->assertTrue(SalesLead::query()
             ->where('customer_name', 'Lead Non Sales')
-            ->whereDate('lead_date', today()->addDays(7)->toDateString())
+            ->whereDate('lead_date', today()->subDay()->toDateString())
             ->exists());
     }
 

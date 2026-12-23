@@ -1,3 +1,11 @@
+@php
+    $salesProjectChoices = auth()->user()->isSales() ? $projects->values() : collect();
+    $selectedProjectId = (string) old('project_id', $defaultProjectId);
+    $selectedProject = $salesProjectChoices->firstWhere('id', (int) $selectedProjectId);
+    $multipleProjectChoices = $salesProjectChoices->count() > 1;
+    $saveLabel = $multipleProjectChoices && $selectedProject ? 'Simpan ke '.$selectedProject->project_name : 'Simpan';
+    $leadDateMax = today('Asia/Jakarta')->toDateString();
+@endphp
 @if(request('tab') === 'leads' && auth()->user()->can('create', \App\Models\SalesLead::class))
     <details class="sales-lead-entry-panel" @if($errors->any() && request('tab') === 'leads') open @endif>
         <summary><span>+ Tambah lead</span><small>Input cepat lead baru</small></summary>
@@ -10,7 +18,7 @@
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
             </button>
         </div>
-        <form method="POST" action="{{ route('sales-leads.store') }}" class="sales-pocketbook-composer sales-lead-entry-form" data-conflict-form x-data="salesLeadSubmit()" @submit="beginSubmit($event)" :aria-busy="submitting">
+        <form method="POST" action="{{ route('sales-leads.store') }}" class="sales-pocketbook-composer sales-lead-entry-form" data-conflict-form x-data="salesLeadSubmit()" @submit="beginSubmit($event)" :aria-busy="submitting" data-project-name="{{ $multipleProjectChoices ? ($selectedProject?->project_name ?? '') : '' }}">
             @csrf
             <input type="hidden" name="operation_uuid" value="{{ old('operation_uuid', (string) \Illuminate\Support\Str::uuid()) }}">
             <input type="hidden" name="sales_user_id" value="{{ auth()->id() }}">
@@ -21,14 +29,30 @@
                 <fieldset class="sales-lead-form-group">
                     <legend>Data lead</legend>
                     @if(auth()->user()->isSales())
-                        <input type="hidden" name="project_id" value="{{ old('project_id', $defaultProjectId) }}">
+                        @if($multipleProjectChoices)
+                            <div class="sales-lead-project-choice" role="radiogroup" aria-labelledby="sales-lead-project-choice-label">
+                                <p class="sales-lead-project-choice-label" id="sales-lead-project-choice-label">Lead ini untuk proyek mana?</p>
+                                @foreach($salesProjectChoices as $item)
+                                    <label class="sales-lead-project-option">
+                                        <input type="radio" name="project_id" value="{{ $item->id }}" required @checked($selectedProjectId === (string) $item->id) data-project-name="{{ $item->project_name }}" @change="chooseProject($event)">
+                                        <span>{{ $item->project_name }}@if(in_array((int) $item->id, $primaryProjectIds, true))<em>Proyek utama</em>@endif</span>
+                                    </label>
+                                @endforeach
+                                @error('project_id')<p class="sales-lead-field-error">{{ $message }}</p>@enderror
+                            </div>
+                        @elseif($salesProjectChoices->count() === 1)
+                            <input type="hidden" name="project_id" value="{{ $salesProjectChoices->first()->id }}">
+                            <p class="sales-lead-project-note"><span>Proyek</span><strong>{{ $salesProjectChoices->first()->project_name }}</strong></p>
+                        @else
+                            <input type="hidden" name="project_id" value="">
+                            <p class="sales-lead-project-note"><span>Proyek</span><strong>Belum ada proyek untuk akun ini.</strong></p>
+                        @endif
                         <div class="sales-lead-form-grid">
-                            <label><span class="sales-lead-label">Tanggal Lead <span class="sales-required-mark" aria-hidden="true">*</span></span><input type="date" name="lead_date" value="{{ $leadDate }}" required></label>
-                            <div class="sales-lead-server-context" aria-label="Konteks lead"><span><b>Proyek</b>{{ $projects->firstWhere('id', (int) old('project_id', $defaultProjectId))?->project_name ?? 'Proyek utama' }}</span></div>
+                            <label><span class="sales-lead-label">Tanggal Lead <span class="sales-required-mark" aria-hidden="true">*</span></span><input type="date" name="lead_date" value="{{ $leadDate }}" max="{{ $leadDateMax }}" required></label>
                         </div>
                     @else
                         <div class="sales-lead-form-grid">
-                            <label><span class="sales-lead-label">Tanggal Lead <span class="sales-required-mark" aria-hidden="true">*</span></span><input type="date" name="lead_date" value="{{ $leadDate }}" required></label>
+                            <label><span class="sales-lead-label">Tanggal Lead <span class="sales-required-mark" aria-hidden="true">*</span></span><input type="date" name="lead_date" value="{{ $leadDate }}" max="{{ $leadDateMax }}" required></label>
                             <label><span class="sales-lead-label">Proyek <span class="sales-required-mark" aria-hidden="true">*</span></span><select name="project_id" required>@foreach($projects as $item)<option value="{{ $item->id }}" @selected((string) old('project_id', $defaultProjectId) === (string) $item->id)>{{ $item->project_name }}</option>@endforeach</select></label>
                         </div>
                     @endif
@@ -68,7 +92,7 @@
                     </div>
                 </fieldset>
             </div>
-            <div class="sales-lead-form-actions"><button name="submit_action" value="save" class="crm-button crm-button--primary crm-button--md" data-accent="sales" x-bind:disabled="submitting"><span x-show="!submitting">Simpan</span><span x-show="submitting" x-cloak>Menyimpan...</span></button><button name="submit_action" value="add_another" class="crm-button crm-button--secondary crm-button--md" x-bind:disabled="submitting"><span x-show="!submitting">Simpan &amp; Tambah Lagi</span><span x-show="submitting" x-cloak>Menyimpan...</span></button><span class="sr-only" aria-live="polite" x-text="submitting ? 'Lead sedang disimpan.' : ''"></span></div>
+            <div class="sales-lead-form-actions"><button name="submit_action" value="save" class="crm-button crm-button--primary crm-button--md" data-accent="sales" x-bind:disabled="submitting"><span x-show="!submitting" x-text="projectName ? 'Simpan ke ' + projectName : @js($saveLabel)">{{ $saveLabel }}</span><span x-show="submitting" x-cloak>Menyimpan...</span></button><button name="submit_action" value="add_another" class="crm-button crm-button--secondary crm-button--md" x-bind:disabled="submitting"><span x-show="!submitting">Simpan &amp; Tambah Lagi</span><span x-show="submitting" x-cloak>Menyimpan...</span></button><span class="sr-only" aria-live="polite" x-text="submitting ? 'Lead sedang disimpan.' : ''"></span></div>
         </form>
     </details>
 @endif

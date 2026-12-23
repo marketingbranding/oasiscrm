@@ -493,11 +493,13 @@ class SalesPocketbookMobileContractTest extends TestCase
         $this->assertMatchesRegularExpression('/name="source"[^>]*required/', $this->actingAs($sales)->get(route('sales-agendas.index', ['tab' => 'leads']))->getContent());
     }
 
-    public function test_primary_sales_can_create_a_lead_with_selected_date_and_server_controlled_project(): void
+    public function test_wp247_primary_sales_uses_the_selected_assigned_project_and_rejects_unassigned_projects(): void
     {
         [, $project, $sales] = $this->salesContext();
+        $secondProject = LeadMaster::create(['branch_id' => $project->branch_id, 'project_name' => 'Proyek Kedua', 'is_active' => true]);
+        $sales->assignedProjects()->attach($secondProject, ['is_primary' => false, 'is_active' => true]);
         $spoofedProject = LeadMaster::create(['branch_id' => $project->branch_id, 'project_name' => 'Proyek Spoof', 'is_active' => true]);
-        $selectedDate = today()->addDays(2)->toDateString();
+        $selectedDate = today()->toDateString();
         $sales->assignedProjects()->updateExistingPivot($project->id, [
             'assignment_start_date' => today()->subDay()->toDateString(),
             'assignment_end_date' => today()->addDays(3)->toDateString(),
@@ -507,7 +509,7 @@ class SalesPocketbookMobileContractTest extends TestCase
             'customer_name' => 'Lead Mobile',
             'phone' => '081234567890',
             'lead_date' => $selectedDate,
-            'project_id' => $spoofedProject->id,
+            'project_id' => $secondProject->id,
             'source' => 'Referral',
             'platform' => 'WhatsApp',
             'campaign_name' => 'Referral',
@@ -515,22 +517,34 @@ class SalesPocketbookMobileContractTest extends TestCase
         ])->assertRedirect();
 
         $lead = SalesLead::sole();
-        $this->assertSame($project->id, $lead->project_id);
+        $this->assertSame($secondProject->id, $lead->project_id);
         $this->assertSame($selectedDate, $lead->lead_date->toDateString());
         $this->assertSame('no_response', $lead->current_status->value);
         $this->assertSame('Referral', $lead->source);
         $this->assertSame('WhatsApp', $lead->platform);
         $this->assertSame('Referral', $lead->campaign_name);
+
+        $this->actingAs($sales)->post(route('sales-leads.store'), [
+            'customer_name' => 'Lead Spoof Mobile',
+            'phone' => '081234567891',
+            'lead_date' => $selectedDate,
+            'project_id' => $spoofedProject->id,
+            'source' => 'Referral',
+            'platform' => 'WhatsApp',
+            'campaign_name' => 'Referral',
+            'operation_uuid' => (string) Str::uuid(),
+        ])->assertSessionHasErrors('project_id');
+        $this->assertSame(1, SalesLead::query()->count());
     }
 
     public function test_primary_sales_rejects_a_lead_date_after_the_project_assignment_window(): void
     {
         [, $project, $sales] = $this->salesContext();
         $sales->assignedProjects()->updateExistingPivot($project->id, [
-            'assignment_end_date' => today()->addDays(3)->toDateString(),
+            'assignment_end_date' => today()->subDay()->toDateString(),
         ]);
 
-        $selectedDate = today()->addDays(7)->toDateString();
+        $selectedDate = today()->toDateString();
         $response = $this->actingAs($sales)->post(route('sales-leads.store'), [
             'customer_name' => 'Lead Di Luar Penugasan',
             'phone' => '081234567890',

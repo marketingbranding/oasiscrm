@@ -30,6 +30,12 @@ abstract class SalesLeadRequest extends FormRequest
             'lead_date' => ['required', 'date', function (string $attribute, mixed $value, \Closure $fail): void {
                 if (! $this->isValidDateInput($value)) {
                     $fail('Tanggal lead harus berformat YYYY-MM-DD.');
+
+                    return;
+                }
+
+                if ($value > today('Asia/Jakarta')->toDateString()) {
+                    $fail('Tanggal lead tidak boleh lebih dari hari ini.');
                 }
             }],
             'customer_name' => ['required', 'string', 'max:255'],
@@ -78,14 +84,19 @@ abstract class SalesLeadRequest extends FormRequest
                 $data['project_id'] = $projectId;
                 $data['branch_id'] = LeadMaster::find($projectId)?->branch_id ?? $lead->branch_id;
             } else {
-                $data['branch_id'] = $this->user()->branch_id;
                 $data['lead_date'] = $this->isQuickSalesCreate() && $this->filled('lead_date')
                     ? $this->input('lead_date')
                     : today()->toDateString();
-                $project = $this->isQuickSalesCreate() && $this->isValidDateInput($data['lead_date'])
-                    ? app(SalesAgendaProjectResolver::class)->resolve($this->user(), $data['lead_date'])
-                    : app(SalesAgendaProjectResolver::class)->resolve($this->user(), today()->toDateString());
+                // A submitted project is used as-is so an out-of-assignment or inactive
+                // project is rejected by the rules instead of being silently replaced.
+                $project = $this->filled('project_id')
+                    ? LeadMaster::find($this->integer('project_id'))
+                    : app(SalesAgendaProjectResolver::class)->resolve(
+                        $this->user(),
+                        $this->isValidDateInput($data['lead_date']) ? $data['lead_date'] : today()->toDateString(),
+                    );
                 $data['project_id'] = $project?->id;
+                $data['branch_id'] = $project?->branch_id ?? $this->user()->branch_id;
             }
         }
         if (! $this->lead() && ! $this->exists('current_status')) {

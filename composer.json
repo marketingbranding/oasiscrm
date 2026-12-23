@@ -10,7 +10,6 @@
         "google/apiclient": "^2.19",
         "laravel/framework": "^13.8",
         "laravel/tinker": "^3.0",
-        "openspout/openspout": "^4.0",
         "phpoffice/phpspreadsheet": "^5.8"
     },
     "require-dev": {

@@ -108,6 +108,7 @@ PRD sumber kebenaran: `docs/product/PRD_OASIS_CRM_V3.md` versi 3.3 (D30–D33)
 | WP-2.46.2 | 2 | Formulir ubah lead: promo tersimpan tidak boleh ditolak, nama bulan riwayat bahasa Indonesia | Selesai implementasi di branch `wp-2-46-sales-lead-edit`; menunggu PR dan CI | WP-2.46 |
 | WP-2.47 | 2 | Tambah lead: sales memilih proyek; tanggal lead tidak boleh lebih dari hari ini | Selesai implementasi di branch `wp-2-47-sales-lead-create-project-date`; menunggu PR dan CI | BR-04 |
 | WP-2.49 | 2 | Daftar promo per proyek dibaca dari tab Promo spreadsheet proyek (hanya lihat) | Selesai implementasi di branch `wp-2-49-project-promos-sheet-sync`; menunggu PR dan CI. Formulir lead, `PromoOptionService`, dan modul Konsumen tidak diubah. | §9.2–9.3 |
+| WP-2.51 | 2 | Hapus dependensi OpenSpout yang tidak dipakai | Selesai implementasi di branch `wp-2-51-remove-openspout`; menunggu review, PR, dan CI. Tidak ada pemakaian OpenSpout di kode; XLSX tetap memakai PhpSpreadsheet. | Keamanan dependensi; §6.2 |
 | WP-2.6 | 2 | Kembali ke NUP di Workspace Konsumen | Merged ke fase-2 pada `657f0ac` | BR-20–BR-22 |
 | WP-2.7 | 2 | Penutup Fase 2: changelog, dokumentasi, verifikasi penuh | Selesai pada `prd-v3/wp-2.7-penutup-fase-2`; sisa: uji lebar HP oleh pemilik | Semua fase 2 |
 | WP-2.8 | 2 | Riwayat Tim: gabungan perubahan Lead dan agenda seluruh turunan | Merged ke fase-2 pada `395fcad` melalui merge `--no-ff`; review scope dan batas 92 hari selesai | BR-50–BR-52 |

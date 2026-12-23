@@ -99,7 +99,7 @@ class PromoImportController extends Controller
             return compact('created', 'updated', 'skipped', 'batch');
         });
 
-        return redirect()->route('promos.index', ['branch_id' => $result['batch']->branch_id])->with('success', "Impor selesai: {$result['created']} baru, {$result['updated']} diperbarui, {$result['skipped']} dilewati.");
+        return redirect()->route('promos.index', ['tab' => 'branch', 'branch_id' => $result['batch']->branch_id])->with('success', "Impor selesai: {$result['created']} baru, {$result['updated']} diperbarui, {$result['skipped']} dilewati.");
     }
 
     private function tsvLine(array $values): string

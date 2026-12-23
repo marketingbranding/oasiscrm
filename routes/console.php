@@ -17,6 +17,7 @@ Schedule::command('sales-lead-lifecycle:sync')->everyTenMinutes()->withoutOverla
 // tindih. Kunci dilepas saat command selesai, jadi nilai besar hanya menahan run
 // yang benar-benar masih berjalan (atau proses yang menggantung).
 Schedule::command('oasis:project-leads:push')->everyThirtyMinutes()->withoutOverlapping(120)->onOneServer()->name('project-leads-push');
+Schedule::command('oasis:project-promos:sync')->cron('10,40 * * * *')->withoutOverlapping(30)->onOneServer()->name('project-promos-sync');
 Schedule::command('oasis:sales-agenda-reminders')->everyMinute()->withoutOverlapping(2)->name('sales-agenda-reminders');
 Schedule::command('oasis:attention-summaries')->everyMinute()->withoutOverlapping(2)->name('attention-summaries');
 Schedule::command('agenda-evidence:archive-weekly')->weeklyOn(0, '02:00')->withoutOverlapping(120)->name('agenda-evidence-archive-weekly');

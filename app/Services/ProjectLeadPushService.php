@@ -8,7 +8,6 @@ use App\Models\SalesLead;
 use App\ValueObjects\ResolvedSalesLeadSpreadsheetContract;
 use Google\Service\Exception as GoogleServiceException;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Sleep;
 use Illuminate\Support\Str;
 use Throwable;
 
@@ -27,6 +26,7 @@ class ProjectLeadPushService
         private readonly GoogleSheetsApiService $googleSheets,
         private readonly SalesLeadSpreadsheetContract $contracts,
         private readonly AppSettingResolver $settings,
+        private readonly GoogleSheetsRequestRetry $retry,
     ) {}
 
     public function globalEnabled(): bool
@@ -976,45 +976,12 @@ class ProjectLeadPushService
 
     /**
      * Jenis kegagalan dikenali dari kode HTTP exception (getCode()), bukan
-     * dari teks pesan. 429 memakai jeda kuota yang panjang (5/15/30/60 detik
-     * + jitter, maks. 5 percobaan); 5xx memakai jeda pendek seperti semula
-     * (maks. 3 percobaan). Operasi yang mengubah ukuran grid menonaktifkan
-     * pengulangan 5xx ($retryOnServerError = false).
+     * dari teks pesan. Aturan jedanya ada di GoogleSheetsRequestRetry supaya
+     * dipakai bersama sinkron promo.
      */
     private function callWithBackoff(callable $operation, bool $retryOnServerError = true): mixed
     {
-        $quotaAttempt = 0;
-        $serverAttempt = 0;
-        while (true) {
-            try {
-                return $operation();
-            } catch (Throwable $exception) {
-                $httpCode = $this->httpCode($exception);
-
-                if ($httpCode === 429) {
-                    $quotaAttempt++;
-                    if ($quotaAttempt >= 5) {
-                        throw $exception;
-                    }
-                    $baseSeconds = [1 => 5, 2 => 15, 3 => 30, 4 => 60][$quotaAttempt];
-                    Sleep::for($baseSeconds)->seconds()->and(random_int(0, 999))->milliseconds();
-
-                    continue;
-                }
-
-                if ($retryOnServerError && in_array($httpCode, [500, 502, 503, 504], true)) {
-                    $serverAttempt++;
-                    if ($serverAttempt >= 3) {
-                        throw $exception;
-                    }
-                    Sleep::for(250 * (2 ** ($serverAttempt - 1)))->milliseconds();
-
-                    continue;
-                }
-
-                throw $exception;
-            }
-        }
+        return $this->retry->run($operation, $retryOnServerError);
     }
 
     private function hash(mixed $value): string

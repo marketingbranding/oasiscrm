@@ -58,7 +58,8 @@ class PromoImportTest extends TestCase
         $this->actingAs($admin)->post(route('promos.import.preview'), ['branch_id' => $branch->id, 'tsv' => $tsv]);
         $batch = PromoImportBatch::sole();
 
-        $this->actingAs($admin)->post(route('promos.import.confirm', $batch), ['expected_updated_at' => $batch->updated_at->toISOString()])->assertRedirect();
+        $this->actingAs($admin)->post(route('promos.import.confirm', $batch), ['expected_updated_at' => $batch->updated_at->toISOString()])
+            ->assertRedirect(route('promos.index', ['tab' => 'branch', 'branch_id' => $branch->id]));
 
         $this->assertSame('Updated', $existing->fresh()->name);
         $this->assertFalse($existing->fresh()->is_active);

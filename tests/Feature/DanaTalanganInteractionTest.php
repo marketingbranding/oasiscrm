@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Imports\DanaTalanganImport;
 use App\Models\Branch;
 use App\Models\DanaTalangan;
+use App\Models\DanaTalanganBridgeSetting;
 use App\Models\DanaTalanganPayment;
 use App\Models\LeadMaster;
 use App\Models\Permission;
@@ -845,6 +846,59 @@ class DanaTalanganInteractionTest extends TestCase
             ->assertOk()->assertJsonPath('can_update', true);
         $adminHtml = $this->actingAs($admin)->get(route('dana-talangan.index'))->assertOk()->getContent();
         $this->assertDoesNotMatchRegularExpression('/<table class="[^"]*no-select-col/', $adminHtml);
+    }
+
+    public function test_wp2421_store_with_bridge_enabled_but_mode_off_redirects_with_single_record(): void
+    {
+        config([
+            'services.google_sheets.dana_talangan_bridge_enabled' => true,
+            'oasis.spreadsheet_sync_enabled' => true,
+        ]);
+        [$branch, $user] = $this->makeBranchAndUser();
+        $project = $this->makeProject($branch);
+
+        $this->actingAs($user)->post(route('dana-talangan.store'), [
+            'tanggal' => '2026-07-07',
+            'nama_konsumen' => 'Konsumen Bridge Mati',
+            'project_name' => $project->project_name,
+            'branch_id' => $branch->id,
+            'status' => 'sanggup',
+        ])->assertRedirect(route('dana-talangan.index'))
+            ->assertSessionHas('success', 'Data dana talangan berhasil ditambahkan.');
+
+        $this->assertSame(1, DanaTalangan::query()->where('nama_konsumen', 'Konsumen Bridge Mati')->count());
+    }
+
+    public function test_wp2421_store_with_bridge_enabled_and_push_mode_redirects_with_single_record(): void
+    {
+        config([
+            'services.google_sheets.dana_talangan_bridge_enabled' => true,
+            'oasis.spreadsheet_sync_enabled' => true,
+        ]);
+        [$branch, $user] = $this->makeBranchAndUser();
+        $project = $this->makeProject($branch);
+        DanaTalanganBridgeSetting::create([
+            'spreadsheet_id' => 'spreadsheet-id',
+            'mode' => 'push_only',
+            'status' => 'active',
+            'preflight_at' => now(),
+            'preflight_hash' => str_repeat('a', 64),
+            'enabled_at' => now(),
+        ]);
+        $bridge = Mockery::mock(DanaTalanganBridgeService::class);
+        $bridge->shouldReceive('push')->zeroOrMoreTimes()->andReturn(['ok' => true]);
+        $this->app->instance(DanaTalanganBridgeService::class, $bridge);
+
+        $this->actingAs($user)->post(route('dana-talangan.store'), [
+            'tanggal' => '2026-07-07',
+            'nama_konsumen' => 'Konsumen Bridge Aktif',
+            'project_name' => $project->project_name,
+            'branch_id' => $branch->id,
+            'status' => 'sanggup',
+        ])->assertRedirect(route('dana-talangan.index'))
+            ->assertSessionHas('success', 'Data dana talangan berhasil ditambahkan.');
+
+        $this->assertSame(1, DanaTalangan::query()->where('nama_konsumen', 'Konsumen Bridge Aktif')->count());
     }
 
     private function makeImportFile(): UploadedFile

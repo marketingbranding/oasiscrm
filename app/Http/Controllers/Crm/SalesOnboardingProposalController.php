@@ -83,17 +83,19 @@ class SalesOnboardingProposalController extends Controller
         );
 
         $canApproveCategoryUpgrade = $actor->isSuperadmin() && $isApprover;
-        $upgradeQuery = SalesCategoryUpgradeProposal::query()
-            ->with(['sales', 'branch', 'submitter', 'decider'])
+        $authorizedUpgradeQuery = SalesCategoryUpgradeProposal::query()
             ->when($canApproveCategoryUpgrade, fn ($query) => $query->whereIn('branch_id', $accessibleBranchIds))
-            ->when(! $canApproveCategoryUpgrade, fn ($query) => $query->where('submitted_by', $actor->id))
+            ->when(! $canApproveCategoryUpgrade, fn ($query) => $query->where('submitted_by', $actor->id));
+        $upgradeQuery = (clone $authorizedUpgradeQuery)
+            ->with(['sales', 'branch', 'submitter', 'decider'])
             ->when($tab === 'pending', fn ($query) => $query->where('status', SalesCategoryUpgradeProposal::STATUS_PENDING))
             ->when($tab === 'history', fn ($query) => $query->where('status', '!=', SalesCategoryUpgradeProposal::STATUS_PENDING))
             ->latest('id');
         $upgradeProposals = $upgradeQuery->limit(50)->get();
         $pendingUpgradeCount = $canApproveCategoryUpgrade
-            ? (clone $upgradeQuery)->where('status', SalesCategoryUpgradeProposal::STATUS_PENDING)->count()
+            ? (clone $authorizedUpgradeQuery)->where('status', SalesCategoryUpgradeProposal::STATUS_PENDING)->count()
             : 0;
+        $pendingCount += $pendingUpgradeCount;
         $upgradeSales = $isSubmitter
             ? User::query()
                 ->with('branch')

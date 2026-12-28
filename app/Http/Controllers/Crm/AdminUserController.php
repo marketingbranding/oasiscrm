@@ -12,6 +12,7 @@ use App\Http\Requests\AdminUserUpdateRequest;
 use App\Models\Branch;
 use App\Models\LeadMaster;
 use App\Models\Role;
+use App\Models\SalesCategoryUpgradeProposal;
 use App\Models\SalesOnboardingProposal;
 use App\Models\User;
 use App\Services\AccountAuditService;
@@ -89,6 +90,13 @@ class AdminUserController extends Controller
                 ->where('status', SalesOnboardingProposal::STATUS_PENDING)
                 ->count()
             : 0;
+        $pendingCategoryUpgradeCount = $request->user()->isSuperadmin() && $request->user()->hasPermission('users.approve_sales')
+            ? SalesCategoryUpgradeProposal::query()
+                ->whereIn('branch_id', $this->workspace->accessibleBranchIds($request->user()))
+                ->where('status', SalesCategoryUpgradeProposal::STATUS_PENDING)
+                ->count()
+            : 0;
+        $pendingProposalCount += $pendingCategoryUpgradeCount;
 
         return view('crm.admin-users.index', array_merge($this->options($request->user()), compact('users', 'filters', 'pendingProposalCount')));
     }

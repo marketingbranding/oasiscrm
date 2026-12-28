@@ -260,6 +260,49 @@ class SalesCategoryUpgradeProposalTest extends TestCase
         $this->assertSame(0, SalesCategoryUpgradeProposal::query()->count());
     }
 
+    public function test_wp2541_pending_upgrade_badge_is_consistent_on_pending_history_and_user_page(): void
+    {
+        Carbon::setTestNow('2026-12-28 03:00:00');
+        [$admin, , $sales] = $this->context();
+        $this->createProposal($admin, $sales);
+        $superadmin = $this->user('superadmin', null, 'WP2541 Badge Approver');
+        $tabBadge = '<span class="ml-1 border border-black bg-[#c0392b] px-1 text-white">1</span>';
+        $upgradeBadge = '<span class="border border-black bg-[#c0392b] px-1 text-white">1</span>';
+
+        $this->actingAs($superadmin)->get(route('admin-users.sales-proposals.index', ['tab' => 'pending']))
+            ->assertSee($tabBadge, false)
+            ->assertSee($upgradeBadge, false);
+
+        $this->actingAs($superadmin)->get(route('admin-users.sales-proposals.index', ['tab' => 'history']))
+            ->assertSee($tabBadge, false)
+            ->assertSee($upgradeBadge, false);
+
+        $this->actingAs($superadmin)->get(route('admin-users.index'))
+            ->assertSee($tabBadge, false);
+
+        $this->actingAs($admin)->get(route('admin-users.sales-proposals.index', ['tab' => 'mine']))
+            ->assertDontSee($upgradeBadge, false);
+
+        $this->actingAs($admin)->get(route('admin-users.index'))
+            ->assertDontSee($tabBadge, false);
+    }
+
+    public function test_wp2541_upgrade_approval_renders_confirmation_modal_details(): void
+    {
+        Carbon::setTestNow('2026-12-28 03:00:00');
+        [$admin, $branch, $sales] = $this->context();
+        $this->createProposal($admin, $sales);
+        $superadmin = $this->user('superadmin', null, 'WP2541 Modal Approver');
+
+        $this->actingAs($superadmin)->get(route('admin-users.sales-proposals.index', ['tab' => 'pending']))
+            ->assertSee('category-upgrade-approval-confirm', false)
+            ->assertSee($sales->name)
+            ->assertSee($branch->name)
+            ->assertSee('28/12/2026')
+            ->assertSee($admin->name)
+            ->assertSee('Status Sales akan menjadi Inhouse');
+    }
+
     private function createProposal(User $admin, User $sales): SalesCategoryUpgradeProposal
     {
         $this->actingAs($admin)->post(route('admin-users.sales-proposals.category-upgrade.store'), [

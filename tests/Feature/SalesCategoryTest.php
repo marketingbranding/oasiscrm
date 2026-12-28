@@ -89,7 +89,64 @@ class SalesCategoryTest extends TestCase
         $this->assertTrue($sales->assignedProjects()->whereKey($original['project_id'])->exists());
         $this->assertSame($original['account_status'], $sales->account_status);
         $this->assertSame($original['permission'], $sales->hasPermission('sales_pocketbook.view_own'));
-        $this->assertNull($sales->sales_category);
+        // WP-2.48.1: kiriman null/kosong mempertahankan status tersimpan terakhir (OJT), bukan mengosongkannya.
+        $this->assertSame(SalesCategory::Ojt, $sales->sales_category);
+    }
+
+    public function test_wp2481_edit_page_marks_saved_sales_category_as_selected(): void
+    {
+        $administrator = $this->user('superadmin');
+        $branch = $this->branch();
+        $project = LeadMaster::create(['branch_id' => $branch->id, 'project_name' => 'WP2481 Project', 'is_active' => true]);
+        $ojt = $this->sales($branch, $project, SalesCategory::Ojt, 'Edit OJT Sales');
+        $inhouse = $this->sales($branch, $project, SalesCategory::Inhouse, 'Edit Inhouse Sales');
+
+        $this->actingAs($administrator)->get(route('admin-users.edit', $ojt))
+            ->assertOk()
+            ->assertSee('value="OJT" selected', false);
+        $this->actingAs($administrator)->get(route('admin-users.edit', $inhouse))
+            ->assertOk()
+            ->assertSee('value="INHOUSE" selected', false);
+
+        // old() setelah gagal validasi (string) juga harus menandai pilihan yang dikirim ulang.
+        $this->actingAs($administrator)->withSession(['_old_input' => ['sales_category' => SalesCategory::Inhouse->value]])
+            ->get(route('admin-users.edit', $ojt))
+            ->assertOk()
+            ->assertSee('value="INHOUSE" selected', false);
+    }
+
+    public function test_wp2481_update_preserves_status_when_submission_is_empty_or_missing(): void
+    {
+        $administrator = $this->user('superadmin');
+        [$sales, $project] = $this->salesContext(SalesCategory::Ojt);
+
+        // Tanpa field sales_category sama sekali.
+        $this->actingAs($administrator)->put(route('admin-users.update', $sales->refresh()), $this->adminUpdatePayload($sales->refresh(), $project))
+            ->assertRedirect(route('admin-users.show', $sales));
+        $this->assertSame(SalesCategory::Ojt, $sales->fresh()->sales_category);
+
+        // Dengan field kosong.
+        $this->actingAs($administrator)->put(route('admin-users.update', $sales->refresh()), $this->adminUpdatePayload($sales->refresh(), $project, [
+            'sales_category' => '',
+        ]))->assertRedirect(route('admin-users.show', $sales));
+        $this->assertSame(SalesCategory::Ojt, $sales->fresh()->sales_category);
+
+        // Mengganti secara eksplisit tetap bisa.
+        $this->actingAs($administrator)->put(route('admin-users.update', $sales->refresh()), $this->adminUpdatePayload($sales->refresh(), $project, [
+            'sales_category' => SalesCategory::Inhouse->value,
+        ]))->assertRedirect(route('admin-users.show', $sales));
+        $this->assertSame(SalesCategory::Inhouse, $sales->fresh()->sales_category);
+    }
+
+    public function test_wp2481_sales_without_status_can_still_be_saved_without_status(): void
+    {
+        $administrator = $this->user('superadmin');
+        [$sales, $project] = $this->salesContext();
+
+        $this->actingAs($administrator)->put(route('admin-users.update', $sales), $this->adminUpdatePayload($sales, $project))
+            ->assertRedirect(route('admin-users.show', $sales));
+
+        $this->assertNull($sales->fresh()->sales_category);
     }
 
     public function test_role_change_clears_sales_category_and_non_sales_user_remains_non_sales(): void

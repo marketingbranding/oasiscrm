@@ -4,7 +4,8 @@
     $selectedProjectIdsForUi = array_map('strval', array_map('intval', old('assigned_project_ids', isset($user) ? $user->assignedProjects->pluck('id')->all() : [])));
     $primaryProjectForUi = old('primary_project_id', isset($user) ? $user->assignedProjects->first(fn ($project) => (bool) $project->pivot->is_primary)?->id : null);
     $selectedRole = $roles->firstWhere('id', (int) $value('role_id'));
-    $selectedSalesCategory = $value('sales_category', isset($user) ? $user->sales_category?->value : '');
+    $rawSalesCategory = $value('sales_category', isset($user) ? $user->sales_category?->value : '');
+    $selectedSalesCategory = $rawSalesCategory instanceof \App\Enums\SalesCategory ? $rawSalesCategory->value : (string) ($rawSalesCategory ?? '');
     $selectedStaffType = $value('staff_type', isset($user) ? $user->staff_type : '');
     $selectedScopeLevel = $value('scope_level', isset($user) ? $user->scope_level : '');
     $selectedCoordinatorId = $value('coordinator_user_id', isset($user) ? $user->currentSalesCoordinators->first()?->id : '');

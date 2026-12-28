@@ -243,6 +243,10 @@ class AdminUserController extends Controller
             : ($admin_user->currentSalesCoordinators->first());
 
         return $this->locks->execute($request, $admin_user, $data['expected_updated_at'], function (User $user) use ($actor, $data, $branchIds, $projectIds, $role, $coordinator) {
+            $submittedSalesCategory = $data['sales_category'] ?? null;
+            $salesCategory = $role->slug === 'sales'
+                ? (filled($submittedSalesCategory) ? $submittedSalesCategory : $user->sales_category?->value)
+                : null;
             $old = $user->only(['name', 'email', 'phone', 'role_id', 'sales_category']);
             $user->fill([
                 'name' => $data['name'],
@@ -251,7 +255,7 @@ class AdminUserController extends Controller
                 'role_id' => $data['role_id'],
                 'staff_type' => $role->slug === 'staff' ? $data['staff_type'] : null,
                 'scope_level' => $data['scope_level'] ?? null,
-                'sales_category' => $role->slug === 'sales' ? ($data['sales_category'] ?? null) : null,
+                'sales_category' => $salesCategory,
                 'updated_by' => $actor->id,
             ]);
             if ($user->isDirty('email')) {

@@ -28,6 +28,7 @@ export default function registerAdminUserCreation(Alpine) {
         additionalProjectIds: (config.additionalProjectIds ?? []).map(String),
         supervisorId: String(config.supervisorId ?? ''),
         coordinatorId: String(config.coordinatorId ?? ''),
+        salesCategory: String(config.salesCategory ?? ''),
         provisioningMode: config.provisioningMode ?? 'invitation',
         additionalAccessOpen: false,
         branchSearch: '',
@@ -122,6 +123,21 @@ export default function registerAdminUserCreation(Alpine) {
             return this.additionalProjectIds.map((id) => this.projects.find((project) => String(project.id) === String(id))).filter(Boolean);
         },
 
+        get salesCategoryLabel() {
+            return ({ INHOUSE: 'Inhouse', OJT: 'OJT' })[this.salesCategory] ?? '';
+        },
+
+        get allSelectedProjects() {
+            const primary = this.projects.find((project) => String(project.id) === String(this.primaryProjectId));
+            const additional = this.selectedAdditionalProjects.filter((project) => !primary || String(project.id) !== String(primary.id));
+
+            return [...(primary ? [primary] : []), ...additional];
+        },
+
+        get allProjectNames() {
+            return this.allSelectedProjects.map((project) => project.project_name);
+        },
+
         get teamSales() {
             return this.selectedCoordinator?.current_coordinator_sales ?? [];
         },
@@ -150,6 +166,7 @@ export default function registerAdminUserCreation(Alpine) {
             this.roleId = String(value ?? '');
             if (this.roleSlug !== 'sales') {
                 this.coordinatorId = '';
+                this.salesCategory = '';
             }
             if (!this.requiresProjects) {
                 this.primaryProjectId = '';
@@ -233,11 +250,19 @@ export default function registerAdminUserCreation(Alpine) {
                     this.errorSummary = 'Pilih peran sebelum melanjutkan.';
                     return false;
                 }
+                if (this.roleSlug === 'sales' && !this.salesCategory) {
+                    this.errorSummary = 'Pilih Status Sales (Inhouse atau OJT) sebelum melanjutkan.';
+                    return false;
+                }
             }
 
             if (step === 2) {
                 if (this.requiresBranch && !this.primaryBranchId) {
                     this.errorSummary = 'Pilih cabang utama untuk penempatan organisasi.';
+                    return false;
+                }
+                if (this.proposalMode && this.roleSlug === 'sales' && !this.primaryProjectId) {
+                    this.errorSummary = 'Pilih Proyek Utama untuk pengajuan Sales.';
                     return false;
                 }
                 if (this.requiresProjects && this.additionalProjectIds.length === 0 && !this.primaryProjectId) {

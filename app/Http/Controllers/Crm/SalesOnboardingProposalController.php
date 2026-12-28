@@ -72,6 +72,9 @@ class SalesOnboardingProposalController extends Controller
             ->values()
             ->all();
         $proposals = $query->paginate(20)->withQueryString();
+        $proposals->getCollection()->each(
+            fn (SalesOnboardingProposal $proposal) => $proposal->setRelation('proposalProjects', $proposal->proposalProjects()),
+        );
 
         return view('crm.admin-users.sales-proposals', [
             'proposals' => $proposals,

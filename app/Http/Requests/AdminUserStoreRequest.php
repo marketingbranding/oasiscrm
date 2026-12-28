@@ -8,6 +8,7 @@ use App\Models\LeadMaster;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\UserAdministrationService;
+use App\Services\WorkspaceAccessService;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
@@ -40,6 +41,7 @@ class AdminUserStoreRequest extends FormRequest
         $role = Role::query()->find($this->input('role_id'));
         $requiresBranch = $role?->slug !== 'superadmin';
         $requiresStaffType = $role?->slug === 'staff';
+        $requiresSalesCategory = $role?->slug === 'sales';
 
         return [
             'name' => ['required', 'string', 'max:255'],
@@ -48,7 +50,7 @@ class AdminUserStoreRequest extends FormRequest
             'role_id' => ['required', Rule::exists(Role::class, 'id')->where('is_active', true)],
             'staff_type' => [$requiresStaffType ? 'required' : 'nullable', 'string', 'max:50'],
             'scope_level' => ['nullable', Rule::in(['pusat', 'cabang', 'tim', 'khusus'])],
-            'sales_category' => ['nullable', Rule::enum(SalesCategory::class)],
+            'sales_category' => [$requiresSalesCategory ? 'required' : 'nullable', Rule::enum(SalesCategory::class)],
             'branch_id' => ['nullable', Rule::exists(Branch::class, 'id')->where('is_active', true)],
             'branch_ids' => [Rule::prohibitedIf(fn (): bool => blank($this->input('branch_id'))), 'nullable', 'array'],
             'branch_ids.*' => ['integer', 'distinct', Rule::exists(Branch::class, 'id')->where('is_active', true)],
@@ -69,7 +71,7 @@ class AdminUserStoreRequest extends FormRequest
 
     public function attributes(): array
     {
-        return ['name' => 'nama lengkap', 'role_id' => 'peran', 'sales_category' => 'kategori Sales', 'branch_id' => 'cabang utama', 'branch_ids' => 'cabang tambahan', 'assigned_project_ids' => 'proyek tambahan', 'primary_project_id' => 'proyek utama', 'supervisor_user_id' => 'atasan langsung'];
+        return ['name' => 'nama lengkap', 'role_id' => 'peran', 'sales_category' => 'status Sales', 'branch_id' => 'cabang utama', 'branch_ids' => 'cabang tambahan', 'assigned_project_ids' => 'proyek tambahan', 'primary_project_id' => 'proyek utama', 'supervisor_user_id' => 'atasan langsung'];
     }
 
     public function after(): array
@@ -116,8 +118,37 @@ class AdminUserStoreRequest extends FormRequest
                 }
             }
 
-            if ($requiresProposalProject && blank($this->input('primary_project_id')) && blank($this->input('assigned_project_ids'))) {
-                $validator->errors()->add('primary_project_id', 'Sales harus memiliki minimal satu proyek aktif.');
+            if ($requiresProposalProject && blank($this->input('primary_project_id'))) {
+                $validator->errors()->add('primary_project_id', 'Proyek utama wajib dipilih untuk pengajuan Sales.');
+            }
+
+            if ($role->slug === 'sales' && blank($this->input('sales_category')) && ! $validator->errors()->has('sales_category')) {
+                $validator->errors()->add('sales_category', 'Status Sales wajib diisi untuk peran Sales.');
+            }
+
+            if ($requiresProposalProject) {
+                $projectIds = collect([
+                    $this->input('primary_project_id'),
+                    ...((array) $this->input('assigned_project_ids', [])),
+                ])->filter()->map(fn ($id): int => (int) $id)->unique()->values();
+
+                foreach ($projectIds as $projectId) {
+                    $project = LeadMaster::query()->find($projectId);
+                    if ($project === null) {
+                        continue;
+                    }
+                    $inProposalBranch = (int) $project->branch_id === (int) $this->input('branch_id');
+                    $isAccessible = app(WorkspaceAccessService::class)
+                        ->accessibleProjectsQuery($this->user())
+                        ->whereKey($project->id)
+                        ->exists();
+                    if (! $inProposalBranch || ! $isAccessible) {
+                        $validator->errors()->add(
+                            $projectId === (int) $this->input('primary_project_id') ? 'primary_project_id' : 'assigned_project_ids',
+                            "Proyek {$project->project_name} tidak berada pada cabang utama atau berada di luar akses Admin Cabang pengaju.",
+                        );
+                    }
+                }
             }
 
             if ($role->slug !== 'sales' && filled($this->input('coordinator_user_id'))) {

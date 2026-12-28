@@ -463,6 +463,7 @@ class SalesProjectAssignmentTest extends TestCase
         ];
 
         if ($role->slug === 'sales') {
+            $payload['sales_category'] = 'INHOUSE';
             $payload['coordinator_user_id'] = $coordinatorId ?? User::query()
                 ->where('branch_id', $branch->id)
                 ->whereHas('role', fn ($query) => $query->where('slug', 'sales_coordinator'))

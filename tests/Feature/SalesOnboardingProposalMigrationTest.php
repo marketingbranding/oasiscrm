@@ -45,6 +45,8 @@ class SalesOnboardingProposalMigrationTest extends TestCase
             'role_id' => Role::where('slug', 'sales')->value('id'),
             'branch_id' => $branch->id,
             'project_id' => $project->id,
+            'project_ids' => [$project->id],
+            'sales_category' => 'OJT',
             'coordinator_user_id' => $coordinator->id,
         ];
 
@@ -71,6 +73,43 @@ class SalesOnboardingProposalMigrationTest extends TestCase
             'status' => SalesOnboardingProposal::STATUS_PENDING,
             'pending_email' => null,
         ]);
+    }
+
+    public function test_wp248_migration_adds_nullable_columns_idempotently_and_preserves_old_rows(): void
+    {
+        [$admin, $branch, $project, $coordinator] = $this->context();
+        if (Schema::hasColumn('sales_onboarding_proposals', 'sales_category')) {
+            Schema::table('sales_onboarding_proposals', function (Blueprint $table): void {
+                $table->dropColumn(['sales_category', 'project_ids']);
+            });
+        }
+        $id = DB::table('sales_onboarding_proposals')->insertGetId([
+            'name' => 'Legacy Sales',
+            'email' => 'legacy-wp248@example.test',
+            'phone' => null,
+            'role_id' => Role::where('slug', 'sales')->value('id'),
+            'branch_id' => $branch->id,
+            'project_id' => $project->id,
+            'coordinator_user_id' => $coordinator->id,
+            'submitted_by' => $admin->id,
+            'submitted_scope' => json_encode(['branch_id' => $branch->id, 'project_id' => $project->id]),
+            'submitted_at' => now(),
+            'status' => SalesOnboardingProposal::STATUS_PENDING,
+            'decision_token' => str()->uuid()->toString(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $migration = require database_path('migrations/2026_12_23_000002_add_sales_category_and_project_ids_to_sales_onboarding_proposals.php');
+        $migration->up();
+        $migration->up();
+
+        $this->assertTrue(Schema::hasColumn('sales_onboarding_proposals', 'sales_category'));
+        $this->assertTrue(Schema::hasColumn('sales_onboarding_proposals', 'project_ids'));
+        $row = DB::table('sales_onboarding_proposals')->find($id);
+        $this->assertNull($row->sales_category);
+        $this->assertNull($row->project_ids);
+        $this->assertSame($project->id, (int) $row->project_id);
     }
 
     private function removePendingEmailColumnAndIndex(): void

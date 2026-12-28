@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\SalesCategory;
 use App\Models\ActivityLog;
 use App\Models\Branch;
 use App\Models\LeadMaster;
@@ -48,12 +49,37 @@ class SalesOnboardingProposalService
             && (int) $project->branch_id === (int) $branch->id
             && $this->workspace->accessibleProjectsQuery($actor)->whereKey($project->id)->exists(), 403);
         abort_unless($this->coordinatorIsInScope($actor, $coordinator, $branch), 403);
+
+        $salesCategory = $data['sales_category'] instanceof SalesCategory
+            ? $data['sales_category']
+            : SalesCategory::tryFrom((string) ($data['sales_category'] ?? ''));
+        if ($salesCategory === null) {
+            throw ValidationException::withMessages(['sales_category' => 'Status Sales wajib diisi dengan Inhouse atau OJT untuk pengajuan Sales.']);
+        }
+
+        $projectIds = collect([(int) $project->id, ...((array) ($data['project_ids'] ?? []))])
+            ->map(fn ($id): int => (int) $id)
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+        $projectsById = LeadMaster::query()->whereIn('id', $projectIds)->get()->keyBy('id');
+        foreach ($projectIds as $projectId) {
+            $candidate = $projectsById->get($projectId);
+            if ($candidate === null || ! $candidate->is_active) {
+                throw ValidationException::withMessages(['project_ids' => 'Proyek '.($candidate?->project_name ?? "ID {$projectId}").' tidak lagi aktif atau tidak ditemukan untuk pengajuan ini.']);
+            }
+            if ((int) $candidate->branch_id !== (int) $branch->id
+                || ! $this->workspace->accessibleProjectsQuery($actor)->whereKey($candidate->id)->exists()) {
+                throw ValidationException::withMessages(['project_ids' => "Proyek {$candidate->project_name} tidak berada pada cabang pengajuan atau berada di luar akses Admin Cabang pengaju."]);
+            }
+        }
         if (SalesOnboardingProposal::query()->where('status', SalesOnboardingProposal::STATUS_PENDING)->where('pending_email', $email)->exists()) {
             throw ValidationException::withMessages(['proposal' => 'Email tersebut sudah memiliki proposal onboarding yang masih menunggu keputusan.']);
         }
 
         try {
-            $proposal = DB::transaction(function () use ($actor, $data, $branch, $project, $coordinator, $role, $email): SalesOnboardingProposal {
+            $proposal = DB::transaction(function () use ($actor, $data, $branch, $project, $projectIds, $salesCategory, $coordinator, $role, $email): SalesOnboardingProposal {
                 $proposal = SalesOnboardingProposal::create([
                     'name' => $data['name'],
                     'email' => $email,
@@ -61,11 +87,15 @@ class SalesOnboardingProposalService
                     'role_id' => $role->id,
                     'branch_id' => $branch->id,
                     'project_id' => $project->id,
+                    'project_ids' => $projectIds,
+                    'sales_category' => $salesCategory->value,
                     'coordinator_user_id' => $coordinator->id,
                     'submitted_by' => $actor->id,
                     'submitted_scope' => [
                         'branch_id' => $branch->id,
                         'project_id' => $project->id,
+                        'project_ids' => $projectIds,
+                        'sales_category' => $salesCategory->value,
                         'coordinator_user_id' => $coordinator->id,
                     ],
                     'submitted_at' => now(),
@@ -75,6 +105,8 @@ class SalesOnboardingProposalService
                     'status' => SalesOnboardingProposal::STATUS_PENDING,
                     'branch_id' => $branch->id,
                     'project_id' => $project->id,
+                    'project_ids' => $projectIds,
+                    'sales_category' => $salesCategory->value,
                     'coordinator_user_id' => $coordinator->id,
                 ]);
 
@@ -124,6 +156,18 @@ class SalesOnboardingProposalService
                 throw ValidationException::withMessages(['proposal' => 'Email proposal sudah digunakan oleh akun lain.']);
             }
 
+            $projectIds = $proposal->allProjectIds();
+            $projectsById = LeadMaster::query()->whereIn('id', $projectIds)->get()->keyBy('id');
+            foreach ($projectIds as $projectId) {
+                $candidate = $projectsById->get($projectId);
+                if ($candidate === null) {
+                    throw ValidationException::withMessages(['proposal' => "Proyek ID {$projectId} tidak ditemukan dan tidak dapat disetujui. Hubungi pengaju untuk mengajukan ulang."]);
+                }
+                if (! $candidate->is_active || (int) $candidate->branch_id !== (int) $proposal->branch_id) {
+                    throw ValidationException::withMessages(['proposal' => "Proyek {$candidate->project_name} tidak lagi aktif pada cabang pengajuan. Persetujuan ditolak; hubungi pengaju untuk mengajukan ulang."]);
+                }
+            }
+
             $temporaryPassword = $this->temporaryPasswords->generate();
             $sales = $this->provisioning->createDirectlyActivated([
                 'name' => $proposal->name,
@@ -131,9 +175,10 @@ class SalesOnboardingProposalService
                 'phone' => $proposal->phone,
                 'role_id' => $salesRole->id,
                 'branch_id' => $proposal->branch_id,
+                'sales_category' => $proposal->sales_category?->value,
             ], $temporaryPassword, $actor);
             $this->branches->assign($sales, [$proposal->branch_id], $proposal->branch_id, $actor);
-            $this->projects->assign($sales, [$proposal->project_id], $proposal->project_id, $actor);
+            $this->projects->assign($sales, $projectIds, $proposal->project_id, $actor);
             $coordinator = User::query()->findOrFail($proposal->coordinator_user_id);
             if (! $this->coordinatorIsCurrent($coordinator, Branch::query()->findOrFail($proposal->branch_id))) {
                 throw ValidationException::withMessages(['proposal' => 'Koordinator proposal tidak lagi aktif pada KC/KCP yang dipilih.']);
@@ -151,7 +196,8 @@ class SalesOnboardingProposalService
             $this->audit->log('user_directly_activated', $sales, $actor, [], [
                 'role_id' => $sales->role_id,
                 'branch_ids' => [$proposal->branch_id],
-                'project_ids' => [$proposal->project_id],
+                'project_ids' => $projectIds,
+                'sales_category' => $proposal->sales_category?->value,
                 'coordinator_user_id' => $proposal->coordinator_user_id,
                 'provisioning_mode' => 'sales_proposal',
             ]);

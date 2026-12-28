@@ -35,9 +35,11 @@
         'branch' => $coordinator->branch ? ['name' => $coordinator->branch->name, 'code' => $coordinator->branch->code] : null,
         'current_coordinator_sales' => $coordinator->currentCoordinatorSales->map(fn ($sales) => ['id' => $sales->id, 'name' => $sales->name])->values(),
     ])->values();
+    $proposalProjectIds = $proposal ? collect($proposal->project_ids ?: [$proposal->project_id])->map(fn ($id) => (int) $id)->unique()->values() : collect();
+    $proposalAdditionalProjectIds = $proposalProjectIds->reject(fn ($id) => (int) $id === (int) $proposal?->project_id)->values();
     $assignmentErrors = ['branch_id', 'branch_ids', 'branch_ids.*', 'primary_project_id', 'assigned_project_ids', 'assigned_project_ids.*', 'supervisor_user_id', 'coordinator_user_id'];
     $activationErrors = ['provisioning_mode', 'temporary_password', 'temporary_password_confirmation', 'submit_action'];
-    $initialStep = $errors->hasAny($activationErrors) ? 3 : ($errors->hasAny($assignmentErrors) ? 2 : 1);
+    $initialStep = $errors->hasAny($activationErrors) ? 3 : ($errors->has('sales_category') ? 1 : ($errors->hasAny($assignmentErrors) ? 2 : 1));
 @endphp
 {{-- Contract: name: @js(old('name', '')); email: @js(old('email', '')); phone: @js(old('phone', '')) --}}
 
@@ -67,8 +69,9 @@
         primaryBranchId: @js(old('branch_id', $isSalesProposal ? ($proposal?->branch_id ?? auth()->user()->branch_id) : '')),
         additionalBranchIds: @js(old('branch_ids', [])),
         primaryProjectId: @js(old('primary_project_id', $proposal?->project_id ?? '')),
-        additionalProjectIds: @js(old('assigned_project_ids', $proposal?->project_id ? [$proposal->project_id] : [])),
+        additionalProjectIds: @js(old('assigned_project_ids', $proposalAdditionalProjectIds->all())),
         supervisorId: @js(old('supervisor_user_id', '')),
+        salesCategory: @js(old('sales_category', $proposal?->sales_category?->value ?? '')),
         coordinatorId: @js(old('coordinator_user_id', $proposal?->coordinator_user_id ?? '')),
         provisioningMode: @js(old('provisioning_mode', 'invitation')),
         proposalMode: @js($isSalesProposal)
@@ -130,6 +133,14 @@
                         </select>
                     @endif
                 </x-crm.field>
+                <div x-cloak x-show="roleSlug === 'sales'">
+                    <x-crm.field label="Status Sales" for="sales_category" required :error="$errors->first('sales_category')">
+                        <select id="sales_category" name="sales_category" class="crm-input w-full" x-model="salesCategory" :required="roleSlug === 'sales'">
+                            <option value="">Pilih status sales</option>
+                            @foreach(\App\Enums\SalesCategory::cases() as $category)<option value="{{ $category->value }}" @selected(old('sales_category', $proposal?->sales_category?->value ?? '') === $category->value)>{{ $category->label() }}</option>@endforeach
+                        </select>
+                    </x-crm.field>
+                </div>
                 @if(! $isSalesProposal)
                 <x-crm.field label="Tipe Staff Admin" for="staff_type" :error="$errors->first('staff_type')">
                     <select id="staff_type" name="staff_type" class="crm-input w-full" :required="roleSlug === 'staff'"><option value="">Pilih tipe</option>@foreach(['admin_cabang' => 'Admin Cabang', 'sales' => 'Sales', 'marketing' => 'Marketing', 'umum' => 'Umum'] as $type => $label)<option value="{{ $type }}" @selected(old('staff_type') === $type)>{{ $label }}</option>@endforeach</select>
@@ -218,8 +229,8 @@
                                 <p x-show="primaryBranchId && filteredPrimaryProjects.length === 0" class="mt-1 text-xs font-bold text-[#c0392b]">Cabang ini belum memiliki proyek yang dapat dipilih.</p>
                             </x-crm.field>
 
-                            <div x-cloak x-show="!proposalMode || !primaryProjectId" class="border border-[#cfcdc4] bg-[#f8f7f2] p-3">
-                                <div class="mb-3 flex items-center justify-between gap-3"><div><h3 class="text-xs font-bold uppercase">Proyek Tambahan</h3><p class="text-xs text-[#66645f]">{{ $isSalesProposal ? 'Pilih minimal satu proyek jika proyek utama tidak dipilih.' : 'Opsional, gunakan pencarian untuk akses lintas proyek yang sah.' }}</p></div><input type="search" aria-label="Cari proyek tambahan" placeholder="Cari..." x-model="projectSearch" class="crm-input w-40" /></div>
+                            <div x-cloak x-show="roleSlug === 'sales'" class="border border-[#cfcdc4] bg-[#f8f7f2] p-3">
+                                <div class="mb-3 flex items-center justify-between gap-3"><div><h3 class="text-xs font-bold uppercase">Proyek Tambahan</h3><p class="text-xs text-[#66645f]">Opsional. Proyek utama tetap dipilih terpisah di atas.</p></div><input type="search" aria-label="Cari proyek tambahan" placeholder="Cari..." x-model="projectSearch" class="crm-input w-40" /></div>
                                 <div class="mb-3 flex flex-wrap gap-2"><template x-for="project in selectedAdditionalProjects" :key="`project-chip-${project.id}`"><button type="button" class="crm-filter-chip" @click="removeAdditionalProject(project.id)"><span x-text="project.project_name"></span> <span aria-hidden="true">×</span></button></template><span x-show="selectedAdditionalProjects.length === 0" class="text-sm text-[#66645f]">Belum ada proyek tambahan.</span></div>
                                 <div class="grid max-h-48 gap-2 overflow-y-auto sm:grid-cols-2"><template x-for="project in filteredAdditionalProjects" :key="`project-option-${project.id}`"><label class="flex min-h-11 items-center gap-2 border border-[#cfcdc4] bg-white px-3 py-2 text-sm"><input type="checkbox" :value="project.id" :checked="isAdditionalProjectSelected(project.id)" @change="toggleAdditionalProject(project.id)" /><span x-text="project.project_name"></span></label></template></div>
                                 <template x-for="projectId in additionalProjectIds" :key="`project-hidden-${projectId}`"><input type="hidden" name="assigned_project_ids[]" :value="projectId" /></template>
@@ -259,7 +270,7 @@
                 @endif
             </div>
             <div class="grid gap-4 p-4 md:grid-cols-2">
-                <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-3 border border-[#cfcdc4] bg-[#f8f7f2] p-4 text-sm"><dt class="font-bold">Nama</dt><dd x-text="name || '—'"></dd><dt class="font-bold">Email</dt><dd x-text="email || '—'"></dd><dt class="font-bold">Telepon</dt><dd x-text="phone || '—'"></dd><dt class="font-bold">Peran</dt><dd x-text="role?.name || '—'"></dd><dt class="font-bold">Cabang</dt><dd x-text="selectedBranch?.name || 'Tidak ada'"></dd><dt class="font-bold">Team</dt><dd x-text="selectedCoordinator?.name || 'Tidak ada'"></dd><dt class="font-bold">Proyek utama</dt><dd x-text="filteredPrimaryProjects.find(project => String(project.id) === String(primaryProjectId))?.project_name || 'Tidak ada'"></dd><dt class="font-bold">Scope</dt><dd x-text="reviewScope"></dd>@if(! $isSalesProposal)<dt class="font-bold">Akses tambahan</dt><dd x-text="`${selectedAdditionalBranches.length} cabang, ${selectedAdditionalProjects.length} proyek`"></dd>@endif</dl>
+                <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-3 border border-[#cfcdc4] bg-[#f8f7f2] p-4 text-sm"><dt class="font-bold">Nama</dt><dd x-text="name || '—'"></dd><dt class="font-bold">Email</dt><dd x-text="email || '—'"></dd><dt class="font-bold">Telepon</dt><dd x-text="phone || '—'"></dd><dt class="font-bold">Peran</dt><dd x-text="role?.name || '—'"></dd><dt class="font-bold" x-show="roleSlug === 'sales'">Status Sales</dt><dd x-show="roleSlug === 'sales'" x-text="salesCategoryLabel || '—'"></dd><dt class="font-bold">Cabang</dt><dd x-text="selectedBranch?.name || 'Tidak ada'"></dd><dt class="font-bold">Team</dt><dd x-text="selectedCoordinator?.name || 'Tidak ada'"></dd><dt class="font-bold">Proyek utama</dt><dd x-text="filteredPrimaryProjects.find(project => String(project.id) === String(primaryProjectId))?.project_name || 'Tidak ada'"></dd><dt class="font-bold">Semua proyek</dt><dd x-text="allProjectNames.length ? allProjectNames.join(', ') : 'Tidak ada'"></dd><dt class="font-bold">Scope</dt><dd x-text="reviewScope"></dd>@if(! $isSalesProposal)<dt class="font-bold">Akses tambahan</dt><dd x-text="`${selectedAdditionalBranches.length} cabang, ${selectedAdditionalProjects.length} proyek`"></dd>@endif</dl>
                 <div class="space-y-4">
                      @if($isSalesProposal)
                          <p class="border-2 border-black bg-[#fff3b0] px-3 py-2 text-sm">Pengajuan menunggu pemeriksaan. Aktivasi akun dilakukan setelah proposal disetujui.</p>

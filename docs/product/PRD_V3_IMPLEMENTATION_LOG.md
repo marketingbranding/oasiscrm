@@ -812,3 +812,14 @@ Aturan penting: tidak ada tebakan nama saja, tidak ada approval berlapis, flag t
 - Kegagalan pembaruan tampilan pasca-simpan tidak lagi dianggap sebagai kegagalan server.
 - Tes: assertion markup modal/quick form, JSON update, dan optimistic lock tetap tercakup dalam suite terkait.
 - Changelog idempoten: `2026_12_23_000001_fix_sales_lead_edit_modal_changelog.php`.
+
+## WP-2.48 — Pengajuan sales: status OJT/Inhouse wajib dan bisa lebih dari satu proyek
+
+- Status: implementasi selesai di branch `wp-2-48-pengajuan-sales` (PR terpisah, belum merge).
+- Form Tambah Pengguna kini menampilkan "Status Sales" (Inhouse/OJT) yang wajib untuk peran Sales di semua jalur pembuatan (pengajuan admin cabang, undangan, draft, aktivasi langsung); validasi server di `AdminUserStoreRequest` dan `SalesOnboardingProposalRequest`.
+- Pengajuan onboarding sales menyimpan `sales_category` dan seluruh `project_ids` (kolom nullable, migrasi tambahan idempoten); `project_id` tetap menjadi proyek utama. Setiap proyek wajib aktif, satu cabang dengan pengajuan, dan berada dalam akses admin pengaju.
+- Persetujuan membuat akun dengan status dan semua proyek; bila ada proyek yang nonaktif atau pindah cabang, persetujuan ditolak dengan pesan yang menyebut nama proyek dan akun tidak terbentuk. Pengajuan lama tanpa status/project_ids tetap dapat disetujui (status tampil "Belum ditentukan").
+- Daftar pengajuan menampilkan status sales dan semua nama proyek; ajukan ulang mengisi kembali status dan semua proyek.
+- Permission, role, policy, form Edit, dan impor pengguna tidak diubah.
+- Tes WP-2.48: penolakan Sales tanpa status di semua jalur, peran lain tetap bisa dibuat, pengajuan 2+ proyek tersimpan dan ter-approve dengan proyek utama benar, proyek cabang lain/di luar akses ditolak, approval gagal saat proyek dinonaktifkan, pengajuan lama tetap bisa disetujui, migrasi idempoten, dan assertion frontend `admin-user-creation.test.js`.
+- Changelog idempoten: `2026_12_23_000002_add_sales_category_and_project_ids_to_sales_onboarding_proposals.php`.

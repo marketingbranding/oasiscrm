@@ -95,6 +95,7 @@ class LocationPointController extends Controller
             ->with(['branches:id,name', 'projects:id,project_name'])
             ->orderBy('name')
             ->get();
+        $activePoints = $points->where('is_active', true);
 
         $selectedBranchIds = array_map('intval', $formData['branch_ids'] ?? $editing?->branches->pluck('id')->all() ?? []);
         $selectedProjectIds = array_map('intval', $formData['project_ids'] ?? $editing?->projects->pluck('id')->all() ?? []);
@@ -103,8 +104,8 @@ class LocationPointController extends Controller
             'points' => $points,
             'branches' => $branches,
             'projects' => $projects,
-            'branchesWithoutPoint' => $branches->filter(fn (Branch $branch): bool => ! $points->flatMap(fn (LocationPoint $point) => $point->branches)->contains('id', $branch->id)),
-            'projectsWithoutPoint' => $projects->filter(fn (LeadMaster $project): bool => ! $points->flatMap(fn (LocationPoint $point) => $point->projects)->contains('id', $project->id)),
+            'branchesWithoutPoint' => $branches->filter(fn (Branch $branch): bool => ! $activePoints->flatMap(fn (LocationPoint $point) => $point->branches)->contains('id', $branch->id)),
+            'projectsWithoutPoint' => $projects->filter(fn (LeadMaster $project): bool => ! $activePoints->flatMap(fn (LocationPoint $point) => $point->projects)->contains('id', $project->id)),
             'editing' => $editing,
             'formData' => $formData,
             'selectedBranchIds' => $selectedBranchIds,

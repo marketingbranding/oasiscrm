@@ -226,6 +226,44 @@ class LocationPointManagementTest extends TestCase
         $this->assertDatabaseHas('location_points', ['name' => 'Titik Pusat Layar', 'latitude' => -6.2, 'longitude' => 106.8]);
     }
 
+    public function test_wp2551_belum_punya_titik_only_considers_active_points(): void
+    {
+        $superadmin = $this->user('superadmin');
+        $branchWithoutActivePoint = Branch::query()->create(['code' => 'BDG', 'name' => 'KC Bandung', 'is_active' => true]);
+        $branchWithAnotherActivePoint = Branch::query()->create(['code' => 'SBY', 'name' => 'KC Surabaya', 'is_active' => true]);
+        $projectWithoutActivePoint = LeadMaster::query()->create(['branch_id' => $branchWithoutActivePoint->id, 'project_name' => 'Proyek Bandung', 'is_active' => true]);
+        $projectWithAnotherActivePoint = LeadMaster::query()->create(['branch_id' => $branchWithAnotherActivePoint->id, 'project_name' => 'Proyek Surabaya', 'is_active' => true]);
+        $pointToDisable = LocationPoint::query()->create([
+            'name' => 'Titik Bandung',
+            'latitude' => -6.9175,
+            'longitude' => 107.6191,
+            'radius_meter' => 150,
+            'is_active' => true,
+        ]);
+        $activePoint = LocationPoint::query()->create([
+            'name' => 'Titik Surabaya',
+            'latitude' => -7.2575,
+            'longitude' => 112.7521,
+            'radius_meter' => 150,
+            'is_active' => true,
+        ]);
+        $pointToDisable->branches()->attach($branchWithoutActivePoint);
+        $pointToDisable->projects()->attach($projectWithoutActivePoint);
+        $activePoint->branches()->attach($branchWithAnotherActivePoint);
+        $activePoint->projects()->attach($projectWithAnotherActivePoint);
+
+        $this->actingAs($superadmin)
+            ->patch(route('admin.location-points.toggle', $pointToDisable))
+            ->assertRedirect(route('admin.location-points.index'));
+
+        $response = $this->actingAs($superadmin)->get(route('admin.location-points.index'));
+
+        $this->assertTrue($response->viewData('branchesWithoutPoint')->contains('id', $branchWithoutActivePoint->id));
+        $this->assertFalse($response->viewData('branchesWithoutPoint')->contains('id', $branchWithAnotherActivePoint->id));
+        $this->assertTrue($response->viewData('projectsWithoutPoint')->contains('id', $projectWithoutActivePoint->id));
+        $this->assertFalse($response->viewData('projectsWithoutPoint')->contains('id', $projectWithAnotherActivePoint->id));
+    }
+
     public function test_wp255_update_audits_old_and_new_values_and_status_toggle_never_deletes(): void
     {
         $superadmin = $this->user('superadmin');

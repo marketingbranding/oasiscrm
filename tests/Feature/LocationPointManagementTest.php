@@ -9,6 +9,7 @@ use App\Models\LocationPoint;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 class LocationPointManagementTest extends TestCase
@@ -33,10 +34,21 @@ class LocationPointManagementTest extends TestCase
                 ->assertForbidden();
         }
 
+        $point = LocationPoint::query()->create([
+            'name' => 'Titik Dialog',
+            'latitude' => -7.0,
+            'longitude' => 110.0,
+            'radius_meter' => 150,
+            'is_active' => true,
+        ]);
+
         $this->actingAs($this->user('superadmin'))
             ->get(route('admin.location-points.index'))
             ->assertOk()
-            ->assertSee('Titik Lokasi Absen');
+            ->assertSee('Titik Lokasi Absen')
+            ->assertSee('formnovalidate')
+            ->assertSee('aria-haspopup="dialog"', false)
+            ->assertSee('aria-controls="crm-modal-location-point-toggle-'.$point->id.'"', false);
     }
 
     public function test_wp255_direct_preview_store_update_and_toggle_requests_require_superadmin(): void
@@ -133,6 +145,38 @@ class LocationPointManagementTest extends TestCase
         ]);
     }
 
+    public function test_wp255_map_center_confirmation_is_bound_to_resolved_preview_coordinates(): void
+    {
+        $superadmin = $this->user('superadmin');
+        $locationInput = 'https://maps.app.goo.gl/office';
+
+        Http::fakeSequence()
+            ->push('', 302, ['Location' => 'https://www.google.com/maps/@-6.2,106.8,17z'])
+            ->push('', 200)
+            ->push('', 302, ['Location' => 'https://www.google.com/maps/@-6.3,106.9,17z'])
+            ->push('', 200);
+
+        $preview = $this->actingAs($superadmin)->post(route('admin.location-points.preview'), [
+            'location_input' => $locationInput,
+        ]);
+        preg_match('/name="location_preview_signature" value="([^"]+)"/', $preview->getContent(), $matches);
+        $this->assertNotEmpty($matches[1] ?? null);
+
+        $this->actingAs($superadmin)
+            ->from(route('admin.location-points.index'))
+            ->post(route('admin.location-points.store'), [
+                'name' => 'Titik Redirect Berubah',
+                'location_input' => $locationInput,
+                'radius_meter' => 150,
+                'confirm_map_center' => '1',
+                'location_preview_signature' => $matches[1],
+            ])
+            ->assertRedirect(route('admin.location-points.index'))
+            ->assertSessionHasErrors('confirm_map_center');
+
+        $this->assertDatabaseMissing('location_points', ['name' => 'Titik Redirect Berubah']);
+    }
+
     public function test_wp255_map_center_requires_explicit_confirmation_before_save(): void
     {
         $superadmin = $this->user('superadmin');
@@ -150,10 +194,16 @@ class LocationPointManagementTest extends TestCase
 
         $this->assertDatabaseMissing('location_points', ['name' => 'Titik Pusat Layar']);
 
+        $preview = $this->actingAs($superadmin)->post(route('admin.location-points.preview'), [
+            'location_input' => $payload['location_input'],
+        ]);
+        preg_match('/name="location_preview_signature" value="([^"]+)"/', $preview->getContent(), $matches);
+        $this->assertNotEmpty($matches[1] ?? null);
+
         $changedPayload = array_replace($payload, [
             'location_input' => 'https://www.google.com/maps/@-6.2,106.8,17z',
             'confirm_map_center' => '1',
-            'location_preview_hash' => hash('sha256', trim($payload['location_input'])),
+            'location_preview_signature' => $matches[1],
         ]);
 
         $this->actingAs($superadmin)
@@ -162,9 +212,14 @@ class LocationPointManagementTest extends TestCase
             ->assertRedirect(route('admin.location-points.index'))
             ->assertSessionHasErrors('confirm_map_center');
 
+        $preview = $this->actingAs($superadmin)->post(route('admin.location-points.preview'), [
+            'location_input' => $changedPayload['location_input'],
+        ]);
+        preg_match('/name="location_preview_signature" value="([^"]+)"/', $preview->getContent(), $matches);
+
         $this->actingAs($superadmin)
             ->post(route('admin.location-points.store'), array_replace($changedPayload, [
-                'location_preview_hash' => hash('sha256', trim($changedPayload['location_input'])),
+                'location_preview_signature' => $matches[1],
             ]))
             ->assertRedirect(route('admin.location-points.index'));
 

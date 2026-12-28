@@ -40,6 +40,8 @@ class LocationPointController extends Controller
             return $this->page($editing, $request->all(), null, $exception->getMessage());
         }
 
+        $preview['location_preview_signature'] = $this->locationPreviewSignature($request->validated('location_input'), $preview);
+
         return $this->page($editing, $request->all(), $preview);
     }
 
@@ -121,12 +123,30 @@ class LocationPointController extends Controller
             return false;
         }
 
-        $locationInputHash = hash('sha256', trim((string) $request->validated('location_input')));
-        $previewHash = (string) $request->input('location_preview_hash');
+        $locationInput = trim((string) $request->validated('location_input'));
+        $previewSignature = (string) $request->input('location_preview_signature');
+        $expectedSignature = $this->locationPreviewSignature($locationInput, $parsed);
 
         return ! $request->boolean('confirm_map_center')
-            || $previewHash === ''
-            || ! hash_equals($locationInputHash, $previewHash);
+            || $previewSignature === ''
+            || ! hash_equals($expectedSignature, $previewSignature);
+    }
+
+    /**
+     * @param  array{latitude:float,longitude:float,source:string,warning:bool,final_url:?string}  $parsed
+     */
+    private function locationPreviewSignature(string $locationInput, array $parsed): string
+    {
+        $payload = json_encode([
+            'input' => trim($locationInput),
+            'latitude' => number_format($parsed['latitude'], 7, '.', ''),
+            'longitude' => number_format($parsed['longitude'], 7, '.', ''),
+            'source' => $parsed['source'],
+            'warning' => $parsed['warning'],
+            'final_url' => $parsed['final_url'],
+        ], JSON_THROW_ON_ERROR);
+
+        return hash_hmac('sha256', $payload, (string) config('app.key'));
     }
 
     private function canManage(Request $request): bool

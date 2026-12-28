@@ -52,7 +52,7 @@
         <x-slot:header>
             <h2 class="font-[Helvetica] text-sm font-bold uppercase tracking-wide">{{ $isEditing ? 'Ubah titik lokasi' : 'Tambah titik lokasi' }}</h2>
         </x-slot:header>
-        <form method="POST" action="{{ $formAction }}" class="space-y-5">
+        <form method="POST" action="{{ $formAction }}" class="space-y-5" x-data="{}" @input="if ($event.target.name === 'location_input' && $refs.mapCenterConfirmation) { $refs.mapCenterConfirmation.checked = false }">
             @csrf
             @if($isEditing)
                 @method('PUT')
@@ -72,7 +72,7 @@
             </x-crm.field>
 
             <div class="flex flex-wrap gap-2">
-                <button type="submit" formaction="{{ route('admin.location-points.preview') }}" formmethod="POST" class="crm-button crm-button--secondary">
+                <button type="submit" formaction="{{ route('admin.location-points.preview') }}" formmethod="POST" formnovalidate class="crm-button crm-button--secondary">
                     Baca lokasi
                 </button>
                 @if($preview)
@@ -86,10 +86,10 @@
                     <p class="mt-1 font-[Helvetica] text-lg font-bold">{{ number_format($preview['latitude'], 7, '.', '') }}, {{ number_format($preview['longitude'], 7, '.', '') }}</p>
                     <p class="mt-1 text-xs text-[#66645f]">Sumber: {{ $preview['source'] === 'map_center' ? 'pusat layar Maps' : $preview['source'] }}</p>
                     @if($preview['warning'])
-                        <input type="hidden" name="location_preview_hash" value="{{ hash('sha256', trim($locationInput)) }}">
+                        <input type="hidden" name="location_preview_signature" value="{{ $preview['location_preview_signature'] }}">
                         <p class="mt-2 border-l-4 border-[#c58a00] bg-[#fff7d6] px-2 py-1 text-sm">{{ $preview['message'] }}</p>
                         <label for="location-point-confirm-map-center" class="mt-3 flex items-start gap-2 border-2 border-black bg-[#fff7d6] p-3 text-sm">
-                            <input id="location-point-confirm-map-center" name="confirm_map_center" type="checkbox" value="1" @checked(old('confirm_map_center', $formData['confirm_map_center'] ?? false)) required class="mt-1 size-4">
+                            <input id="location-point-confirm-map-center" name="confirm_map_center" type="checkbox" value="1" @checked(old('confirm_map_center', $formData['confirm_map_center'] ?? false)) required x-ref="mapCenterConfirmation" class="mt-1 size-4">
                             <span>Saya sudah memeriksa titik pin dan mengonfirmasi koordinat pusat layar ini sebelum menyimpan.</span>
                         </label>
                     @else
@@ -167,7 +167,7 @@
                             <td>
                                 <div class="flex flex-wrap gap-2">
                                     <a href="{{ route('admin.location-points.index', ['edit' => $point->id]) }}" class="font-bold underline">Ubah</a>
-                                    <button type="button" class="font-bold {{ $point->is_active ? 'text-[#c0392b]' : 'text-[#245b35]' }} underline" @click="$dispatch('oasis:modal-open', { name: 'location-point-toggle-{{ $point->id }}', trigger: $el })">{{ $point->is_active ? 'Nonaktifkan' : 'Aktifkan' }}</button>
+                                    <button type="button" class="font-bold {{ $point->is_active ? 'text-[#c0392b]' : 'text-[#245b35]' }} underline" aria-haspopup="dialog" aria-controls="crm-modal-location-point-toggle-{{ $point->id }}" @click="$dispatch('oasis:modal-open', { name: 'location-point-toggle-{{ $point->id }}', trigger: $el })">{{ $point->is_active ? 'Nonaktifkan' : 'Aktifkan' }}</button>
                                 </div>
                             </td>
                         </tr>

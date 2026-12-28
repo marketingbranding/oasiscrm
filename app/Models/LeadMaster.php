@@ -42,6 +42,11 @@ class LeadMaster extends Model
         return $this->hasOne(ProjectSpreadsheet::class, 'lead_master_id');
     }
 
+    public function locationPoints(): BelongsToMany
+    {
+        return $this->belongsToMany(LocationPoint::class, 'lead_master_location_point', 'lead_master_id', 'location_point_id');
+    }
+
     public function kavlings(): HasMany
     {
         return $this->hasMany(Kavling::class, 'project_id');

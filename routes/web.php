@@ -37,6 +37,7 @@ use App\Http\Controllers\Crm\ImpersonationController;
 use App\Http\Controllers\Crm\KavlingController;
 use App\Http\Controllers\Crm\KonsumenProgressController;
 use App\Http\Controllers\Crm\LeadSourceController;
+use App\Http\Controllers\Crm\LocationPointController;
 use App\Http\Controllers\Crm\MarisonMigrationController;
 use App\Http\Controllers\Crm\ModuleMaintenanceController;
 use App\Http\Controllers\Crm\NotificationController;
@@ -129,6 +130,14 @@ Route::middleware(['auth', 'active', 'verified', 'password.changed', 'operationa
         Route::get('/', [HolidayController::class, 'index'])->name('index');
         Route::post('/', [HolidayController::class, 'store'])->middleware('not.impersonating')->name('store');
         Route::delete('/{holiday}', [HolidayController::class, 'destroy'])->middleware('not.impersonating')->name('destroy');
+    });
+
+    Route::prefix('admin/titik-lokasi')->name('admin.location-points.')->middleware(['permission:system.settings_manage', 'system.admin:settings'])->group(function (): void {
+        Route::get('/', [LocationPointController::class, 'index'])->name('index');
+        Route::post('/pratinjau', [LocationPointController::class, 'preview'])->middleware('not.impersonating')->name('preview');
+        Route::post('/', [LocationPointController::class, 'store'])->middleware('not.impersonating')->name('store');
+        Route::put('/{locationPoint}', [LocationPointController::class, 'update'])->middleware('not.impersonating')->name('update');
+        Route::patch('/{locationPoint}/status', [LocationPointController::class, 'toggle'])->middleware('not.impersonating')->name('toggle');
     });
 
     Route::prefix('admin/pengumuman')->name('admin.announcements.')->middleware(['permission:announcements.manage', 'system.admin:settings'])->group(function (): void {

@@ -92,6 +92,11 @@ class Branch extends Model
         return $this->hasMany(LeadMaster::class);
     }
 
+    public function locationPoints(): BelongsToMany
+    {
+        return $this->belongsToMany(LocationPoint::class, 'branch_location_point');
+    }
+
     public function expenses(): HasMany
     {
         return $this->hasMany(Expense::class);

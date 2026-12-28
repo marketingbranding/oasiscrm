@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Promo;
+use App\Models\SalesCategoryUpgradeProposal;
 use App\Models\SalesOnboardingProposal;
 use App\Models\User;
 use App\Support\FeatureFlag;
@@ -24,6 +25,12 @@ class NavigationService
                 ->where('status', SalesOnboardingProposal::STATUS_PENDING)
                 ->count()
             : 0;
+        if ($user->isSuperadmin() && $user->hasPermission('users.approve_sales')) {
+            $pendingProposalCount += SalesCategoryUpgradeProposal::query()
+                ->whereIn('branch_id', app(WorkspaceAccessService::class)->accessibleBranchIds($user))
+                ->where('status', SalesCategoryUpgradeProposal::STATUS_PENDING)
+                ->count();
+        }
 
         return collect([
             $this->group('dashboard', 'Dashboard', 'dashboard', [

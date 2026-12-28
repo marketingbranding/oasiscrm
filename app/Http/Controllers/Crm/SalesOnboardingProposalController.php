@@ -2,12 +2,17 @@
 
 namespace App\Http\Controllers\Crm;
 
+use App\Enums\AccountStatus;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\SalesCategoryUpgradeDecisionRequest;
+use App\Http\Requests\SalesCategoryUpgradeProposalRequest;
 use App\Http\Requests\SalesOnboardingDecisionRequest;
 use App\Http\Requests\SalesOnboardingProposalRequest;
+use App\Models\SalesCategoryUpgradeProposal;
 use App\Models\SalesOnboardingProposal;
 use App\Models\User;
 use App\Services\PhoneNormalizationService;
+use App\Services\SalesCategoryUpgradeProposalService;
 use App\Services\SalesOnboardingProposalService;
 use App\Services\WorkspaceAccessService;
 use Illuminate\Http\RedirectResponse;
@@ -18,6 +23,7 @@ class SalesOnboardingProposalController extends Controller
 {
     public function __construct(
         private readonly SalesOnboardingProposalService $proposals,
+        private readonly SalesCategoryUpgradeProposalService $categoryUpgrades,
         private readonly WorkspaceAccessService $workspace,
         private readonly PhoneNormalizationService $phones,
     ) {}
@@ -76,6 +82,32 @@ class SalesOnboardingProposalController extends Controller
             fn (SalesOnboardingProposal $proposal) => $proposal->setRelation('proposalProjects', $proposal->proposalProjects()),
         );
 
+        $canApproveCategoryUpgrade = $actor->isSuperadmin() && $isApprover;
+        $authorizedUpgradeQuery = SalesCategoryUpgradeProposal::query()
+            ->when($canApproveCategoryUpgrade, fn ($query) => $query->whereIn('branch_id', $accessibleBranchIds))
+            ->when(! $canApproveCategoryUpgrade, fn ($query) => $query->where('submitted_by', $actor->id));
+        $upgradeQuery = (clone $authorizedUpgradeQuery)
+            ->with(['sales', 'branch', 'submitter', 'decider'])
+            ->when($tab === 'pending', fn ($query) => $query->where('status', SalesCategoryUpgradeProposal::STATUS_PENDING))
+            ->when($tab === 'history', fn ($query) => $query->where('status', '!=', SalesCategoryUpgradeProposal::STATUS_PENDING))
+            ->latest('id');
+        $upgradeProposals = $upgradeQuery->limit(50)->get();
+        $pendingUpgradeCount = $canApproveCategoryUpgrade
+            ? (clone $authorizedUpgradeQuery)->where('status', SalesCategoryUpgradeProposal::STATUS_PENDING)->count()
+            : 0;
+        $pendingCount += $pendingUpgradeCount;
+        $upgradeSales = $isSubmitter
+            ? User::query()
+                ->with('branch')
+                ->where('account_status', AccountStatus::Active->value)
+                ->where('is_active', true)
+                ->whereIn('branch_id', $accessibleBranchIds)
+                ->whereHas('role', fn ($query) => $query->where('slug', 'sales'))
+                ->where('sales_category', 'OJT')
+                ->orderBy('name')
+                ->get()
+            : collect();
+
         return view('crm.admin-users.sales-proposals', [
             'proposals' => $proposals,
             'mine' => $mine,
@@ -85,6 +117,10 @@ class SalesOnboardingProposalController extends Controller
             'blockedResubmissionEmails' => $blockedResubmissionEmails,
             'branches' => $isApprover ? $this->workspace->accessibleBranches($actor) : collect(),
             'tab' => $tab,
+            'upgradeProposals' => $upgradeProposals,
+            'upgradeSales' => $upgradeSales,
+            'canApproveCategoryUpgrade' => $canApproveCategoryUpgrade,
+            'pendingUpgradeCount' => $pendingUpgradeCount,
         ]);
     }
 
@@ -133,5 +169,42 @@ class SalesOnboardingProposalController extends Controller
         $this->proposals->cancel($sales_onboarding_proposal, $request->user());
 
         return redirect()->route('admin-users.sales-proposals.index')->with('success', 'Pengajuan Sales dibatalkan.');
+    }
+
+    public function storeCategoryUpgrade(SalesCategoryUpgradeProposalRequest $request): RedirectResponse
+    {
+        $this->categoryUpgrades->create($request->validated(), $request->user());
+
+        return redirect()->route('admin-users.sales-proposals.index', ['tab' => 'mine'])
+            ->with('success', 'Pengajuan perubahan status Sales berhasil dikirim untuk persetujuan Superadmin.');
+    }
+
+    public function approveCategoryUpgrade(SalesCategoryUpgradeDecisionRequest $request, SalesCategoryUpgradeProposal $sales_category_upgrade_proposal): RedirectResponse
+    {
+        $this->categoryUpgrades->approve($sales_category_upgrade_proposal, $request->user(), $request->validated('decision_token'));
+
+        return redirect()->route('admin-users.sales-proposals.index', ['tab' => 'pending'])
+            ->with('success', 'Pengajuan perubahan status Sales disetujui.');
+    }
+
+    public function rejectCategoryUpgrade(SalesCategoryUpgradeDecisionRequest $request, SalesCategoryUpgradeProposal $sales_category_upgrade_proposal): RedirectResponse
+    {
+        $this->categoryUpgrades->reject(
+            $sales_category_upgrade_proposal,
+            $request->user(),
+            $request->validated('decision_token'),
+            $request->validated('reason'),
+        );
+
+        return redirect()->route('admin-users.sales-proposals.index', ['tab' => 'pending'])
+            ->with('success', 'Pengajuan perubahan status Sales ditolak.');
+    }
+
+    public function cancelCategoryUpgrade(Request $request, SalesCategoryUpgradeProposal $sales_category_upgrade_proposal): RedirectResponse
+    {
+        $this->categoryUpgrades->cancel($sales_category_upgrade_proposal, $request->user());
+
+        return redirect()->route('admin-users.sales-proposals.index', ['tab' => 'mine'])
+            ->with('success', 'Pengajuan perubahan status Sales dibatalkan.');
     }
 }

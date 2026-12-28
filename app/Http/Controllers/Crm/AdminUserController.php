@@ -241,6 +241,7 @@ class AdminUserController extends Controller
         $existingCoordinator = $admin_user->currentSalesCoordinators->first();
         $coordinatorUnchanged = array_key_exists('coordinator_user_id', $data)
             && filled($data['coordinator_user_id'] ?? null)
+            && (int) ($data['branch_id'] ?? 0) === (int) $admin_user->branch_id
             && $existingCoordinator !== null
             && (int) $data['coordinator_user_id'] === (int) $existingCoordinator->id;
         $coordinator = $coordinatorUnchanged || ! array_key_exists('coordinator_user_id', $data)

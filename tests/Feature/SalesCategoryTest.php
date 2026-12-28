@@ -227,6 +227,112 @@ class SalesCategoryTest extends TestCase
             ->exists());
     }
 
+    public function test_wp2483_branch_move_with_old_coordinator_is_rejected_and_nothing_changes(): void
+    {
+        $administrator = $this->user('superadmin');
+        [$sales, $branchA, $projectA, $coordinatorA, $branchB, $projectB] = $this->wp2483Context();
+
+        $response = $this->actingAs($administrator)->put(route('admin-users.update', $sales), $this->adminUpdatePayload($sales, $projectB, [
+            'branch_id' => $branchB->id,
+            'branch_ids' => [$branchB->id],
+            'coordinator_user_id' => $coordinatorA->id,
+        ]));
+
+        $response->assertSessionHasErrors('coordinator_user_id');
+        $this->assertSame('Cabang berubah. Pilih Koordinator Tim di cabang baru atau Atasan Langsung.', session('errors')->first('coordinator_user_id'));
+        $sales->refresh();
+        $this->assertSame($branchA->id, $sales->branch_id);
+        $this->assertTrue(SalesCoordinatorSales::query()
+            ->where('sales_user_id', $sales->id)
+            ->where('coordinator_user_id', $coordinatorA->id)
+            ->where('is_active', true)
+            ->exists());
+    }
+
+    public function test_wp2483_branch_move_with_new_branch_coordinator_succeeds_and_ends_old_assignment(): void
+    {
+        $administrator = $this->user('superadmin');
+        [$sales, $branchA, $projectA, $coordinatorA, $branchB, $projectB, $coordinatorB] = $this->wp2483Context();
+
+        $this->actingAs($administrator)->put(route('admin-users.update', $sales), $this->adminUpdatePayload($sales, $projectB, [
+            'branch_id' => $branchB->id,
+            'branch_ids' => [$branchB->id],
+            'coordinator_user_id' => $coordinatorB->id,
+        ]))->assertRedirect(route('admin-users.show', $sales))->assertSessionHasNoErrors();
+
+        $sales->refresh();
+        $this->assertSame($branchB->id, $sales->branch_id);
+        $this->assertFalse(SalesCoordinatorSales::query()
+            ->where('sales_user_id', $sales->id)
+            ->where('coordinator_user_id', $coordinatorA->id)
+            ->where('is_active', true)
+            ->exists());
+        $this->assertTrue(SalesCoordinatorSales::query()
+            ->where('sales_user_id', $sales->id)
+            ->where('coordinator_user_id', $coordinatorB->id)
+            ->where('is_active', true)
+            ->exists());
+    }
+
+    public function test_wp2483_branch_move_with_no_coordinator_and_new_branch_supervisor_succeeds(): void
+    {
+        $administrator = $this->user('superadmin');
+        [$sales, $branchA, $projectA, $coordinatorA, $branchB, $projectB, $coordinatorB, $supervisorB] = $this->wp2483Context();
+
+        $this->actingAs($administrator)->put(route('admin-users.update', $sales), $this->adminUpdatePayload($sales, $projectB, [
+            'branch_id' => $branchB->id,
+            'branch_ids' => [$branchB->id],
+            'coordinator_user_id' => '',
+            'supervisor_user_id' => $supervisorB->id,
+        ]))->assertRedirect(route('admin-users.show', $sales))->assertSessionHasNoErrors();
+
+        $sales->refresh();
+        $this->assertSame($branchB->id, $sales->branch_id);
+        $this->assertSame($supervisorB->id, $sales->supervisor_user_id);
+        $this->assertFalse(SalesCoordinatorSales::query()
+            ->where('sales_user_id', $sales->id)
+            ->where('is_active', true)
+            ->exists());
+    }
+
+    public function test_wp2483_same_branch_with_historical_inactive_coordinator_still_saves(): void
+    {
+        $administrator = $this->user('superadmin');
+        [$sales, $branchA, $projectA, $coordinatorA] = $this->wp2483Context();
+        $coordinatorA->update(['is_active' => false]);
+
+        $this->actingAs($administrator)->put(route('admin-users.update', $sales), $this->adminUpdatePayload($sales, $projectA, [
+            'coordinator_user_id' => $coordinatorA->id,
+        ]))->assertRedirect(route('admin-users.show', $sales))->assertSessionHasNoErrors();
+
+        $this->assertTrue(SalesCoordinatorSales::query()
+            ->where('sales_user_id', $sales->id)
+            ->where('coordinator_user_id', $coordinatorA->id)
+            ->where('is_active', true)
+            ->exists());
+    }
+
+    /** @return array{0: User, 1: Branch, 2: LeadMaster, 3: User, 4: Branch, 5: LeadMaster, 6: User, 7: User} */
+    private function wp2483Context(): array
+    {
+        $branchA = Branch::create(['name' => 'Cabang WP2483 A', 'code' => 'W83A', 'is_active' => true]);
+        $branchB = Branch::create(['name' => 'Cabang WP2483 B', 'code' => 'W83B', 'is_active' => true]);
+        $projectA = LeadMaster::create(['branch_id' => $branchA->id, 'project_name' => 'Proyek WP2483 A', 'is_active' => true]);
+        $projectB = LeadMaster::create(['branch_id' => $branchB->id, 'project_name' => 'Proyek WP2483 B', 'is_active' => true]);
+        $coordinatorA = $this->user('sales_coordinator', $branchA, 'Koordinator A WP2483');
+        $coordinatorB = $this->user('sales_coordinator', $branchB, 'Koordinator B WP2483');
+        $supervisorB = $this->user('supervisor', $branchB, 'Supervisor B WP2483');
+        $sales = $this->sales($branchA, $projectA, SalesCategory::Ojt, 'Sales WP2483');
+        SalesCoordinatorSales::create([
+            'coordinator_user_id' => $coordinatorA->id,
+            'sales_user_id' => $sales->id,
+            'is_active' => true,
+            'started_at' => today(),
+        ]);
+
+        return [$sales, $branchA, $projectA, $coordinatorA, $branchB, $projectB, $coordinatorB, $supervisorB];
+    }
+
     public function test_wp2481_sales_without_status_can_still_be_saved_without_status(): void
     {
         $administrator = $this->user('superadmin');

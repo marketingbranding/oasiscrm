@@ -77,7 +77,9 @@ class AdminUserUpdateRequest extends FormRequest
                 $coordinatorSelected = filled($this->input('coordinator_user_id'));
                 $supervisorSelected = filled($this->input('supervisor_user_id'));
                 $existingCoordinator = $target?->currentSalesCoordinators()->first();
+                $branchUnchanged = (int) $this->input('branch_id') === (int) ($target?->branch_id ?? 0);
                 $coordinatorUnchanged = $coordinatorSelected
+                    && $branchUnchanged
                     && $existingCoordinator !== null
                     && (int) $this->input('coordinator_user_id') === (int) $existingCoordinator->id;
                 $coordinator = $coordinatorUnchanged ? $existingCoordinator : $this->validCoordinator();
@@ -86,7 +88,9 @@ class AdminUserUpdateRequest extends FormRequest
                 $effectiveSupervisor = $supervisorSelected ? $supervisor : ($this->has('supervisor_user_id') ? null : $target?->supervisor);
 
                 if ($coordinatorSelected && $coordinator === null) {
-                    $validator->errors()->add('coordinator_user_id', 'Koordinator Tim yang dipilih tidak aktif atau tidak dapat diakses.');
+                    $validator->errors()->add('coordinator_user_id', $branchUnchanged
+                        ? 'Koordinator Tim yang dipilih tidak aktif atau tidak dapat diakses.'
+                        : 'Cabang berubah. Pilih Koordinator Tim di cabang baru atau Atasan Langsung.');
                 } elseif ($supervisorSelected && $supervisor === null) {
                     $validator->errors()->add('supervisor_user_id', 'Atasan Langsung yang dipilih tidak aktif, tidak dapat diakses, atau bukan Supervisor, BM, atau Manager pada cabang yang sama.');
                 } elseif ($effectiveCoordinator === null && $effectiveSupervisor === null) {

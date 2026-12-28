@@ -4,6 +4,7 @@ namespace Tests\Unit;
 
 use App\Services\LocationPointCoordinateService;
 use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 class LocationPointCoordinateServiceTest extends TestCase
@@ -37,7 +38,7 @@ class LocationPointCoordinateServiceTest extends TestCase
         $this->assertSame('search', $result['source']);
     }
 
-    public function test_br55_map_center_coordinates_require_manual_confirmation(): void
+    public function test_br55_map_center_coordinates_are_marked_for_manual_confirmation(): void
     {
         $result = (new LocationPointCoordinateService)->parse('https://www.google.com/maps/@-6.175,106.827,17z');
 
@@ -47,20 +48,47 @@ class LocationPointCoordinateServiceTest extends TestCase
         $this->assertTrue($result['warning']);
     }
 
-    public function test_br55_coordinates_outside_indonesia_are_rejected(): void
+    #[DataProvider('foreignCoordinates')]
+    public function test_br55_foreign_coordinates_are_rejected(string $coordinates): void
     {
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('di luar wilayah Indonesia');
 
-        (new LocationPointCoordinateService)->parse('40.7128, -74.0060');
+        (new LocationPointCoordinateService)->parse($coordinates);
     }
 
-    public function test_br55_nearby_singapore_coordinates_are_rejected(): void
+    /** @return array<string, array{string}> */
+    public static function foreignCoordinates(): array
     {
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage('di luar wilayah Indonesia');
+        return [
+            'United States' => ['40.7128, -74.0060'],
+            'Singapore' => ['1.3521, 103.8198'],
+            'Kuching Malaysia' => ['1.5533, 110.3592'],
+            'Dili Timor-Leste' => ['-8.5569, 125.5603'],
+            'Sabah Malaysia' => ['5.0, 116.0'],
+        ];
+    }
 
-        (new LocationPointCoordinateService)->parse('1.3521, 103.8198');
+    #[DataProvider('validIndonesiaCoordinates')]
+    public function test_br55_representative_indonesian_regions_are_accepted(string $coordinates): void
+    {
+        $result = (new LocationPointCoordinateService)->parse($coordinates);
+
+        $this->assertFalse($result['warning']);
+    }
+
+    /** @return array<string, array{string}> */
+    public static function validIndonesiaCoordinates(): array
+    {
+        return [
+            'Jakarta' => ['-6.200000, 106.816666'],
+            'Denpasar' => ['-8.65, 115.2167'],
+            'Mataram' => ['-8.5833, 116.1167'],
+            'Ambon' => ['-3.695, 128.181'],
+            'Balikpapan' => ['-1.2654, 116.8312'],
+            'Makassar' => ['-5.1477, 119.4327'],
+            'Jayapura' => ['-2.533, 140.718'],
+        ];
     }
 
     public function test_br55_url_without_coordinates_requires_manual_lat_lng(): void

@@ -242,21 +242,30 @@ class LocationPointCoordinateService
     }
 
     /**
-     * Simplified operational land envelopes for rejecting clearly foreign coordinates.
+     * Natural Earth 1:10m Admin-0 boundary for Indonesia, simplified to preserve its land polygons.
+     * Source: https://github.com/nvkelso/natural-earth-vector (public domain).
      *
      * @return array<int, array<int, array{0:float,1:float}>>
      */
     private function indonesiaPolygons(): array
     {
-        return [
-            [[94.5, 3.5], [95.0, 6.5], [100.0, 6.5], [101.5, 4.5], [102.5, 2.5], [103.0, 1.5], [104.2, 0.0], [105.0, -5.5], [102.0, -6.5], [98.0, -4.0], [95.0, -1.0]],
-            [[105.0, -5.5], [114.7, -5.5], [114.7, -8.8], [105.0, -8.8]],
-            [[108.5, 0.0], [110.0, 4.2], [117.5, 4.2], [119.0, -1.0], [117.5, -4.5], [109.0, -3.5]],
-            [[119.0, 1.5], [121.0, 1.5], [125.0, 0.5], [125.0, -5.5], [121.0, -5.5], [119.0, -2.0]],
-            [[115.0, -8.0], [125.5, -7.0], [130.0, -8.0], [130.0, -11.0], [115.0, -11.0]],
-            [[124.0, 2.5], [131.0, 2.5], [131.0, -8.5], [124.0, -8.5]],
-            [[130.0, 0.5], [141.5, 0.5], [141.5, -10.8], [130.0, -10.8]],
-        ];
+        static $polygons;
+
+        if (is_array($polygons)) {
+            return $polygons;
+        }
+
+        $contents = file_get_contents(__DIR__.'/../../resources/data/indonesia-boundary.json');
+        if ($contents === false) {
+            throw new RuntimeException('Batas wilayah Indonesia tidak tersedia.');
+        }
+
+        $decoded = json_decode($contents, true, flags: JSON_THROW_ON_ERROR);
+        if (! is_array($decoded)) {
+            throw new RuntimeException('Batas wilayah Indonesia tidak valid.');
+        }
+
+        return $polygons = $decoded;
     }
 
     /** @param array<int, array{0:float,1:float}> $polygon */

@@ -51,6 +51,10 @@ class LocationPointController extends Controller
             return back()->withErrors(['location_input' => $exception->getMessage()])->withInput();
         }
 
+        if ($this->mapCenterNeedsConfirmation($request, $parsed)) {
+            return back()->withErrors(['confirm_map_center' => 'Baca lokasi ulang, periksa titik pin, lalu konfirmasi koordinat pusat layar sebelum menyimpan.'])->withInput();
+        }
+
         $administration->create($request->user(), $request->validated(), $parsed);
 
         return to_route('admin.location-points.index')->with('success', 'Titik lokasi absen berhasil ditambahkan.');
@@ -62,6 +66,10 @@ class LocationPointController extends Controller
             $parsed = $coordinates->resolve($request->validated('location_input'));
         } catch (InvalidArgumentException $exception) {
             return back()->withErrors(['location_input' => $exception->getMessage()])->withInput();
+        }
+
+        if ($this->mapCenterNeedsConfirmation($request, $parsed)) {
+            return back()->withErrors(['confirm_map_center' => 'Baca lokasi ulang, periksa titik pin, lalu konfirmasi koordinat pusat layar sebelum menyimpan.'])->withInput();
         }
 
         $administration->update($request->user(), $locationPoint, $request->validated(), $parsed);
@@ -102,6 +110,23 @@ class LocationPointController extends Controller
             'preview' => $preview,
             'previewError' => $previewError,
         ]);
+    }
+
+    /**
+     * @param  array{warning:bool}  $parsed
+     */
+    private function mapCenterNeedsConfirmation(Request $request, array $parsed): bool
+    {
+        if ($parsed['warning'] !== true) {
+            return false;
+        }
+
+        $locationInputHash = hash('sha256', trim((string) $request->validated('location_input')));
+        $previewHash = (string) $request->input('location_preview_hash');
+
+        return ! $request->boolean('confirm_map_center')
+            || $previewHash === ''
+            || ! hash_equals($locationInputHash, $previewHash);
     }
 
     private function canManage(Request $request): bool

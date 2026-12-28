@@ -39,6 +39,40 @@ class LocationPointManagementTest extends TestCase
             ->assertSee('Titik Lokasi Absen');
     }
 
+    public function test_wp255_direct_preview_store_update_and_toggle_requests_require_superadmin(): void
+    {
+        $point = LocationPoint::query()->create([
+            'name' => 'Titik Otorisasi',
+            'latitude' => -7.0,
+            'longitude' => 110.0,
+            'radius_meter' => 150,
+            'is_active' => true,
+        ]);
+        $payload = [
+            'name' => 'Titik Ditolak',
+            'location_input' => '-7.479734, 110.217697',
+            'radius_meter' => 150,
+        ];
+
+        foreach (['sales', 'manager', 'pusat'] as $roleSlug) {
+            $this->actingAs($this->user($roleSlug))
+                ->post(route('admin.location-points.preview'), $payload)
+                ->assertForbidden();
+
+            $this->actingAs($this->user($roleSlug))
+                ->post(route('admin.location-points.store'), $payload)
+                ->assertForbidden();
+
+            $this->actingAs($this->user($roleSlug))
+                ->put(route('admin.location-points.update', $point), $payload)
+                ->assertForbidden();
+
+            $this->actingAs($this->user($roleSlug))
+                ->patch(route('admin.location-points.toggle', $point))
+                ->assertForbidden();
+        }
+    }
+
     public function test_wp255_superadmin_can_create_one_point_with_separate_branch_and_project_relations(): void
     {
         $superadmin = $this->user('superadmin');
@@ -80,6 +114,61 @@ class LocationPointManagementTest extends TestCase
             ])
             ->assertRedirect(route('admin.location-points.index'))
             ->assertSessionHasErrors('radius_meter');
+    }
+
+    public function test_wp255_radius_defaults_to_150_when_omitted(): void
+    {
+        $superadmin = $this->user('superadmin');
+
+        $this->actingAs($superadmin)
+            ->post(route('admin.location-points.store'), [
+                'name' => 'Titik Bawaan',
+                'location_input' => '-7.479734, 110.217697',
+            ])
+            ->assertRedirect(route('admin.location-points.index'));
+
+        $this->assertDatabaseHas('location_points', [
+            'name' => 'Titik Bawaan',
+            'radius_meter' => 150,
+        ]);
+    }
+
+    public function test_wp255_map_center_requires_explicit_confirmation_before_save(): void
+    {
+        $superadmin = $this->user('superadmin');
+        $payload = [
+            'name' => 'Titik Pusat Layar',
+            'location_input' => 'https://www.google.com/maps/@-6.175,106.827,17z',
+            'radius_meter' => 150,
+        ];
+
+        $this->actingAs($superadmin)
+            ->from(route('admin.location-points.index'))
+            ->post(route('admin.location-points.store'), $payload)
+            ->assertRedirect(route('admin.location-points.index'))
+            ->assertSessionHasErrors('confirm_map_center');
+
+        $this->assertDatabaseMissing('location_points', ['name' => 'Titik Pusat Layar']);
+
+        $changedPayload = array_replace($payload, [
+            'location_input' => 'https://www.google.com/maps/@-6.2,106.8,17z',
+            'confirm_map_center' => '1',
+            'location_preview_hash' => hash('sha256', trim($payload['location_input'])),
+        ]);
+
+        $this->actingAs($superadmin)
+            ->from(route('admin.location-points.index'))
+            ->post(route('admin.location-points.store'), $changedPayload)
+            ->assertRedirect(route('admin.location-points.index'))
+            ->assertSessionHasErrors('confirm_map_center');
+
+        $this->actingAs($superadmin)
+            ->post(route('admin.location-points.store'), array_replace($changedPayload, [
+                'location_preview_hash' => hash('sha256', trim($changedPayload['location_input'])),
+            ]))
+            ->assertRedirect(route('admin.location-points.index'));
+
+        $this->assertDatabaseHas('location_points', ['name' => 'Titik Pusat Layar', 'latitude' => -6.2, 'longitude' => 106.8]);
     }
 
     public function test_wp255_update_audits_old_and_new_values_and_status_toggle_never_deletes(): void

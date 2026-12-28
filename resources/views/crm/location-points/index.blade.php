@@ -67,7 +67,7 @@
                 </x-crm.field>
             </div>
 
-            <x-crm.field label="Isian lokasi" for="location-point-input" hint="Masukkan lat, lng atau tautan Google Maps panjang, maps.app.goo.gl, atau goo.gl/maps. URL pendek akan diikuti redirect secara aman." :error="$errors->first('location_input') ?: $previewError">
+            <x-crm.field label="Isian lokasi" for="location-point-input" hint="Masukkan lat, lng atau tautan Google Maps panjang, maps.app.goo.gl, atau goo.gl/maps. URL pendek akan diikuti redirect secara aman." :error="$errors->first('location_input') ?: $previewError ?: $errors->first('confirm_map_center')">
                 <textarea id="location-point-input" name="location_input" rows="3" class="crm-control" required maxlength="2048" placeholder="-7.983908, 112.621391 atau https://maps.app.goo.gl/...">{{ $locationInput }}</textarea>
             </x-crm.field>
 
@@ -86,7 +86,12 @@
                     <p class="mt-1 font-[Helvetica] text-lg font-bold">{{ number_format($preview['latitude'], 7, '.', '') }}, {{ number_format($preview['longitude'], 7, '.', '') }}</p>
                     <p class="mt-1 text-xs text-[#66645f]">Sumber: {{ $preview['source'] === 'map_center' ? 'pusat layar Maps' : $preview['source'] }}</p>
                     @if($preview['warning'])
+                        <input type="hidden" name="location_preview_hash" value="{{ hash('sha256', trim($locationInput)) }}">
                         <p class="mt-2 border-l-4 border-[#c58a00] bg-[#fff7d6] px-2 py-1 text-sm">{{ $preview['message'] }}</p>
+                        <label for="location-point-confirm-map-center" class="mt-3 flex items-start gap-2 border-2 border-black bg-[#fff7d6] p-3 text-sm">
+                            <input id="location-point-confirm-map-center" name="confirm_map_center" type="checkbox" value="1" @checked(old('confirm_map_center', $formData['confirm_map_center'] ?? false)) required class="mt-1 size-4">
+                            <span>Saya sudah memeriksa titik pin dan mengonfirmasi koordinat pusat layar ini sebelum menyimpan.</span>
+                        </label>
                     @else
                         <p class="mt-2 text-sm text-[#245b35]">Koordinat berada di wilayah Indonesia. Periksa kembali titik sebelum menyimpan.</p>
                     @endif
@@ -139,8 +144,9 @@
         </x-slot:header>
         <div class="crm-table-scroll">
             <table class="crm-data-table">
+                <caption class="sr-only">Daftar titik lokasi absen</caption>
                 <thead>
-                    <tr><th>Nama</th><th>Cabang (kantor)</th><th>Proyek</th><th>Koordinat</th><th>Radius</th><th>Status</th><th>Tautan peta</th><th>Aksi</th></tr>
+                    <tr><th scope="col">Nama</th><th scope="col">Cabang (kantor)</th><th scope="col">Proyek</th><th scope="col">Koordinat</th><th scope="col">Radius</th><th scope="col">Status</th><th scope="col">Tautan peta</th><th scope="col">Aksi</th></tr>
                 </thead>
                 <tbody>
                     @forelse($points as $point)
@@ -161,11 +167,7 @@
                             <td>
                                 <div class="flex flex-wrap gap-2">
                                     <a href="{{ route('admin.location-points.index', ['edit' => $point->id]) }}" class="font-bold underline">Ubah</a>
-                                    <form method="POST" action="{{ route('admin.location-points.toggle', $point) }}">
-                                        @csrf
-                                        @method('PATCH')
-                                        <button type="submit" class="font-bold text-[#c0392b] underline">{{ $point->is_active ? 'Nonaktifkan' : 'Aktifkan' }}</button>
-                                    </form>
+                                    <button type="button" class="font-bold {{ $point->is_active ? 'text-[#c0392b]' : 'text-[#245b35]' }} underline" @click="$dispatch('oasis:modal-open', { name: 'location-point-toggle-{{ $point->id }}', trigger: $el })">{{ $point->is_active ? 'Nonaktifkan' : 'Aktifkan' }}</button>
                                 </div>
                             </td>
                         </tr>
@@ -176,5 +178,19 @@
             </table>
         </div>
     </x-crm.card>
+
+    @foreach($points as $point)
+        <x-crm.modal name="location-point-toggle-{{ $point->id }}" title="{{ $point->is_active ? 'Nonaktifkan titik lokasi' : 'Aktifkan titik lokasi' }}" description="Perubahan status dicatat pada riwayat audit.">
+            <p class="text-sm">{{ $point->is_active ? 'Titik ini tidak akan tersedia untuk kebutuhan absen OJT sampai diaktifkan kembali.' : 'Titik ini akan tersedia kembali untuk kebutuhan absen OJT.' }}</p>
+            <form id="location-point-toggle-form-{{ $point->id }}" method="POST" action="{{ route('admin.location-points.toggle', $point) }}">
+                @csrf
+                @method('PATCH')
+            </form>
+            <x-slot:footer>
+                <x-crm.button type="submit" form="location-point-toggle-form-{{ $point->id }}" variant="{{ $point->is_active ? 'danger' : 'primary' }}">{{ $point->is_active ? 'Nonaktifkan' : 'Aktifkan' }}</x-crm.button>
+                <x-crm.button type="button" variant="secondary" @click="$dispatch('oasis:modal-close', { name: 'location-point-toggle-{{ $point->id }}' })">Batal</x-crm.button>
+            </x-slot:footer>
+        </x-crm.modal>
+    @endforeach
 </div>
 @endsection

@@ -65,7 +65,7 @@ class LocationPointAdministrationService
             'name' => $data['name'],
             'latitude' => $coordinates['latitude'],
             'longitude' => $coordinates['longitude'],
-            'radius_meter' => (int) $data['radius_meter'],
+            'radius_meter' => (int) ($data['radius_meter'] ?? 150),
             'is_active' => $data['is_active'] ?? true,
             'maps_url' => filter_var($data['location_input'], FILTER_VALIDATE_URL) !== false ? $data['location_input'] : null,
         ];

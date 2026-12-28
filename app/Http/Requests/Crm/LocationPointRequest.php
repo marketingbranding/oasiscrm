@@ -12,6 +12,13 @@ class LocationPointRequest extends FormRequest
             && $this->user()?->hasPermission('system.settings_manage') === true;
     }
 
+    protected function prepareForValidation(): void
+    {
+        $this->merge([
+            'radius_meter' => $this->input('radius_meter', 150),
+        ]);
+    }
+
     public function rules(): array
     {
         return [

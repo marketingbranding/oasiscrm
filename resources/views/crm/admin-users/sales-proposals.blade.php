@@ -23,6 +23,32 @@
     @if($isSubmitter)<a role="tab" aria-label="Pengajuan Saya" aria-selected="{{ $tab === 'mine' ? 'true' : 'false' }}" href="{{ route('admin-users.sales-proposals.index', ['tab' => 'mine']) }}" class="border-2 border-black px-4 py-2 text-xs font-bold {{ $tab === 'mine' ? 'bg-[#fcc20f]' : 'bg-white' }}">PENGAJUAN SAYA</a>@endif
     @if($isApprover)<a role="tab" aria-selected="{{ $tab === 'pending' ? 'true' : 'false' }}" href="{{ route('admin-users.sales-proposals.index', ['tab' => 'pending']) }}" class="border-2 border-black px-4 py-2 text-xs font-bold {{ $tab === 'pending' ? 'bg-[#fcc20f]' : 'bg-white' }}">Menunggu @if($pendingCount > 0)<span class="ml-1 border border-black bg-[#c0392b] px-1 text-white">{{ $pendingCount }}</span>@endif</a><a role="tab" aria-selected="{{ $tab === 'history' ? 'true' : 'false' }}" href="{{ route('admin-users.sales-proposals.index', ['tab' => 'history']) }}" class="border-2 border-black px-4 py-2 text-xs font-bold {{ $tab === 'history' ? 'bg-[#fcc20f]' : 'bg-white' }}">Riwayat</a>@endif
 </div>
+@if($isSubmitter)
+<section class="mb-4 border-2 border-black bg-white p-4">
+    <h2 class="mb-3 text-sm font-bold uppercase">Ajukan OJT ke Inhouse</h2>
+    <form method="POST" action="{{ route('admin-users.sales-proposals.category-upgrade.store') }}" class="grid gap-3 md:grid-cols-3">
+        @csrf
+        <label class="text-xs font-bold">NAMA SALES
+            <select name="sales_user_id" required class="mt-1 block w-full border-2 border-black bg-white px-2 py-2">
+                <option value="">Pilih Sales OJT</option>
+                @foreach($upgradeSales as $sales)
+                    <option value="{{ $sales->id }}" @selected((string) old('sales_user_id') === (string) $sales->id)>{{ $sales->name }} — {{ $sales->branch?->name }}</option>
+                @endforeach
+            </select>
+            @error('sales_user_id')<span class="mt-1 block text-xs font-bold text-[#c0392b]">{{ $message }}</span>@enderror
+        </label>
+        <label class="text-xs font-bold">TANGGAL MULAI INHOUSE
+            <input type="date" name="effective_date" required max="{{ now('Asia/Jakarta')->toDateString() }}" value="{{ old('effective_date', now('Asia/Jakarta')->toDateString()) }}" class="mt-1 block w-full border-2 border-black px-2 py-2">
+            @error('effective_date')<span class="mt-1 block text-xs font-bold text-[#c0392b]">{{ $message }}</span>@enderror
+        </label>
+        <label class="text-xs font-bold">CATATAN (OPSIONAL)
+            <textarea name="notes" rows="2" maxlength="2000" class="mt-1 block w-full border-2 border-black px-2 py-2">{{ old('notes') }}</textarea>
+            @error('notes')<span class="mt-1 block text-xs font-bold text-[#c0392b]">{{ $message }}</span>@enderror
+        </label>
+        <div class="md:col-span-3"><button class="border-2 border-black bg-[#fcc20f] px-4 py-2 text-xs font-bold">KIRIM PENGAJUAN</button></div>
+    </form>
+</section>
+@endif
 @if($isApprover)
 <form method="GET" class="mb-4 flex flex-wrap items-end gap-2 border-2 border-black bg-white p-3">
     <input type="hidden" name="tab" value="{{ $tab }}">
@@ -57,6 +83,33 @@
 @empty<tr><td colspan="{{ $isApprover ? 10 : 8 }}" class="text-center">Belum ada proposal.</td></tr>@endforelse
 </tbody></table></div>
 <div class="mt-4">{{ $proposals->links() }}</div>
+<section class="mt-8">
+    <h2 class="mb-3 text-sm font-bold uppercase">Pengajuan OJT ke Inhouse @if($canApproveCategoryUpgrade && $pendingUpgradeCount > 0)<span class="border border-black bg-[#c0392b] px-1 text-white">{{ $pendingUpgradeCount }}</span>@endif</h2>
+    <div class="crm-table-scroll"><table class="crm-data-table"><thead><tr><th>Nama Sales</th><th>Cabang</th><th>Tanggal Mulai</th><th>Catatan</th><th>Pengaju</th><th>Status</th><th>Aksi</th></tr></thead><tbody>
+    @forelse($upgradeProposals as $upgrade)
+        <tr>
+            <td>{{ $upgrade->sales?->name ?? '—' }}</td>
+            <td>{{ $upgrade->branch?->name ?? '—' }}</td>
+            <td>{{ $upgrade->effective_date?->format('d/m/Y') ?? '—' }}</td>
+            <td>{{ $upgrade->notes ?: '—' }}</td>
+            <td>{{ $upgrade->submitter?->name ?? '—' }}</td>
+            <td>{{ match($upgrade->status) { 'pending' => 'Menunggu', 'approved' => 'Disetujui', 'rejected' => 'Ditolak', 'cancelled' => 'Dibatalkan', default => strtoupper($upgrade->status) } }}@if($upgrade->status === \App\Models\SalesCategoryUpgradeProposal::STATUS_REJECTED && $upgrade->decision_reason)<div class="text-xs">Alasan: {{ $upgrade->decision_reason }}</div>@endif</td>
+            <td>
+                @if($upgrade->status === \App\Models\SalesCategoryUpgradeProposal::STATUS_PENDING && $canApproveCategoryUpgrade)
+                    <form method="POST" action="{{ route('admin-users.sales-proposals.category-upgrade.approve', $upgrade) }}" class="mb-1">@csrf<input type="hidden" name="decision_token" value="{{ $upgrade->decision_token }}"><button class="font-bold text-[#0000ee] underline">SETUJUI</button></form>
+                    <form method="POST" action="{{ route('admin-users.sales-proposals.category-upgrade.reject', $upgrade) }}" class="space-y-1">@csrf<input type="hidden" name="decision_token" value="{{ $upgrade->decision_token }}"><label class="sr-only" for="upgrade-reason-{{ $upgrade->id }}">Alasan penolakan</label><input id="upgrade-reason-{{ $upgrade->id }}" name="reason" required minlength="10" placeholder="Alasan penolakan" class="w-full border-2 border-black px-2 py-1 text-xs"><button class="font-bold text-[#c0392b] underline">TOLAK</button></form>
+                @elseif($upgrade->status === \App\Models\SalesCategoryUpgradeProposal::STATUS_PENDING && $isSubmitter && (int) $upgrade->submitted_by === (int) auth()->id())
+                    <form method="POST" action="{{ route('admin-users.sales-proposals.category-upgrade.cancel', $upgrade) }}">@csrf @method('PATCH')<button class="font-bold text-[#c0392b] underline">Batalkan Pengajuan</button></form>
+                @else
+                    —
+                @endif
+            </td>
+        </tr>
+    @empty
+        <tr><td colspan="7" class="text-center">Belum ada pengajuan perubahan status.</td></tr>
+    @endforelse
+    </tbody></table></div>
+</section>
 <x-crm.modal name="proposal-approval-confirm" title="Konfirmasi persetujuan" description="Akun Sales akan dibuat aktif dan password awal ditampilkan sekali." size="sm">
     <form method="POST" :action="approval?.action ?? ''">@csrf<input type="hidden" name="decision_token" :value="approval?.token ?? ''"><dl class="grid gap-1 text-sm"><div><dt class="inline font-bold">Nama:</dt> <dd class="inline" x-text="approval?.name"></dd></div><div><dt class="inline font-bold">Email:</dt> <dd class="inline" x-text="approval?.email"></dd></div><div><dt class="inline font-bold">KC/KCP:</dt> <dd class="inline" x-text="approval?.branch"></dd></div><div><dt class="inline font-bold">Status Sales:</dt> <dd class="inline" x-text="approval?.sales_category"></dd></div><div><dt class="inline font-bold">Proyek utama:</dt> <dd class="inline" x-text="approval?.project"></dd></div><div><dt class="inline font-bold">Semua proyek:</dt> <dd class="inline" x-text="approval?.projects"></dd></div><div><dt class="inline font-bold">Koordinator:</dt> <dd class="inline" x-text="approval?.coordinator"></dd></div></dl><p class="mt-3 text-sm">Setujui proposal onboarding ini?</p><div class="mt-4 flex justify-end gap-2"><x-crm.button type="button" variant="secondary" @click="$dispatch('oasis:modal-close', { name: 'proposal-approval-confirm' })">Batal</x-crm.button><x-crm.button type="submit" variant="primary">Ya, Setujui</x-crm.button></div></form>
 </x-crm.modal>

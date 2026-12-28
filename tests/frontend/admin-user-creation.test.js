@@ -82,6 +82,18 @@ test('WP-2.48 create view has required Status Sales field and always-visible add
     assert.match(view, /allProjectNames/);
 });
 
+test('WP-2.48.2 x-for selects bind selected value and keep historical selection', () => {
+    assert.match(view, /<template x-for="supervisor in visibleSupervisors"[^>]*>\s*<option[^>]*:selected="String\(supervisor\.id\) === String\(supervisorId\)"/);
+    assert.match(view, /<template x-for="coordinator in visibleCoordinators"[^>]*>\s*<option[^>]*:selected="String\(coordinator\.id\) === String\(coordinatorId\)"/);
+    assert.match(view, /supervisorHistoricalLabel/);
+    assert.match(view, /coordinatorHistoricalLabel/);
+
+    const formView = fs.readFileSync(new URL('../../resources/views/crm/admin-users/_form.blade.php', import.meta.url), 'utf8');
+    assert.match(formView, /<option :value="coordinator\.id" :selected="String\(coordinator\.id\) === String\(coordinatorId\)"/);
+    assert.match(formView, /historicalCoordinatorName/);
+    assert.match(formView, /visibleCoordinators\.some/);
+});
+
 test('proposal prefill renders selected coordinator and primary project options in DOM', () => {
     assert.match(view, /<template x-for="coordinator in visibleCoordinators"[^>]*>\s*<option[^>]*:selected="String\(coordinator\.id\) === String\(coordinatorId\)"/);
     assert.match(view, /<template x-for="project in filteredPrimaryProjects"[^>]*>\s*<option[^>]*:selected="String\(project\.id\) === String\(primaryProjectId\)"/);

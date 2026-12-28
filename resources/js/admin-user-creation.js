@@ -105,6 +105,14 @@ export default function registerAdminUserCreation(Alpine) {
             return this.coordinators.filter((coordinator) => !this.primaryBranchId || String(coordinator.branch_id) === String(this.primaryBranchId));
         },
 
+        get supervisorHistoricalLabel() {
+            return this.supervisors.find((supervisor) => String(supervisor.id) === String(this.supervisorId))?.name ?? `ID ${this.supervisorId}`;
+        },
+
+        get coordinatorHistoricalLabel() {
+            return this.coordinators.find((coordinator) => String(coordinator.id) === String(this.coordinatorId))?.name ?? `ID ${this.coordinatorId}`;
+        },
+
         get visibleSupervisors() {
             const allowedSlugs = ['branch_manager', 'supervisor', 'manager', 'pusat', 'superadmin'];
 

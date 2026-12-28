@@ -206,7 +206,8 @@
                             <x-crm.field label="Pelaporan Ke" for="supervisor_user_id" :error="$errors->first('supervisor_user_id')" hint="Relasi pelaporan tidak digunakan sebagai sumber otorisasi Team Sales.">
                                 <select id="supervisor_user_id" name="supervisor_user_id" class="crm-input w-full" x-model="supervisorId">
                                     <option value="">Tidak ada</option>
-                                    <template x-for="supervisor in visibleSupervisors" :key="`supervisor-${supervisor.id}`"><option :value="supervisor.id" x-text="`${supervisor.name} — ${supervisor.role?.name ?? ''}`"></option></template>
+                                    <template x-if="supervisorId && !visibleSupervisors.some(supervisor => String(supervisor.id) === String(supervisorId))"><option :value="supervisorId" selected x-text="supervisorHistoricalLabel"></option></template>
+                                    <template x-for="supervisor in visibleSupervisors" :key="`supervisor-${supervisor.id}`"><option :value="supervisor.id" :selected="String(supervisor.id) === String(supervisorId)" x-text="`${supervisor.name} — ${supervisor.role?.name ?? ''}`"></option></template>
                                 </select>
                             </x-crm.field>
                         </div>
@@ -216,6 +217,7 @@
                             <x-crm.field label="Koordinator Tim" for="coordinator_user_id" :error="$errors->first('coordinator_user_id')" hint="Opsional jika Sales memiliki Atasan Langsung Supervisor/BM/Manager pada cabang yang sama.">
                                 <select id="coordinator_user_id" name="coordinator_user_id" class="crm-input w-full" x-model="coordinatorId">
                                     <option value="">Tidak ada</option>
+                                    <template x-if="coordinatorId && !visibleCoordinators.some(coordinator => String(coordinator.id) === String(coordinatorId))"><option :value="coordinatorId" selected x-text="coordinatorHistoricalLabel"></option></template>
                                     <template x-for="coordinator in visibleCoordinators" :key="`coordinator-${coordinator.id}`"><option :value="coordinator.id" :selected="String(coordinator.id) === String(coordinatorId)" x-text="`${coordinator.name} — ${coordinator.branch?.name ?? ''}`"></option></template>
                                 </select>
                                 <p x-show="primaryBranchId && visibleCoordinators.length === 0" class="mt-1 text-xs font-bold text-[#c0392b]">Tidak ada Koordinator aktif. Pilih Atasan Langsung Supervisor/BM/Manager.</p>

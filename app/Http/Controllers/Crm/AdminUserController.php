@@ -238,11 +238,16 @@ class AdminUserController extends Controller
         if (array_key_exists('supervisor_user_id', $data)) {
             $this->directSupervisorForCreation($actor, $role, $supervisorId, $data['branch_id'] ?? null);
         }
-        $coordinator = array_key_exists('coordinator_user_id', $data)
-            ? $this->coordinatorForCreation($actor, $role, $data['coordinator_user_id'], $data['branch_id'] ?? null)
-            : ($admin_user->currentSalesCoordinators->first());
+        $existingCoordinator = $admin_user->currentSalesCoordinators->first();
+        $coordinatorUnchanged = array_key_exists('coordinator_user_id', $data)
+            && filled($data['coordinator_user_id'] ?? null)
+            && $existingCoordinator !== null
+            && (int) $data['coordinator_user_id'] === (int) $existingCoordinator->id;
+        $coordinator = $coordinatorUnchanged || ! array_key_exists('coordinator_user_id', $data)
+            ? $existingCoordinator
+            : $this->coordinatorForCreation($actor, $role, $data['coordinator_user_id'], $data['branch_id'] ?? null);
 
-        return $this->locks->execute($request, $admin_user, $data['expected_updated_at'], function (User $user) use ($actor, $data, $branchIds, $projectIds, $role, $coordinator) {
+        return $this->locks->execute($request, $admin_user, $data['expected_updated_at'], function (User $user) use ($actor, $data, $branchIds, $projectIds, $role, $coordinator, $coordinatorUnchanged) {
             $submittedSalesCategory = $data['sales_category'] ?? null;
             $salesCategory = $role->slug === 'sales'
                 ? (filled($submittedSalesCategory) ? $submittedSalesCategory : $user->sales_category?->value)
@@ -269,7 +274,7 @@ class AdminUserController extends Controller
             if ((int) $user->supervisor_user_id !== (int) $supervisorId) {
                 $this->hierarchy->assignSupervisor($user, $supervisorId, $actor);
             }
-            if ($user->isSales() && array_key_exists('coordinator_user_id', $data)) {
+            if ($user->isSales() && array_key_exists('coordinator_user_id', $data) && ! $coordinatorUnchanged) {
                 $this->salesCoordinators->syncSalesCoordinator($user, $coordinator, $actor);
             }
             $this->salesCoordinators->sync($user, (array) ($data['coordinator_sales_ids'] ?? []));

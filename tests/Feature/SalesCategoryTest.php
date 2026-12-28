@@ -138,6 +138,95 @@ class SalesCategoryTest extends TestCase
         $this->assertSame(SalesCategory::Inhouse, $sales->fresh()->sales_category);
     }
 
+    public function test_wp2482_edit_page_binds_selected_coordinator_and_shows_historical_coordinator(): void
+    {
+        $administrator = $this->user('superadmin');
+        $branch = $this->branch();
+        $project = LeadMaster::create(['branch_id' => $branch->id, 'project_name' => 'WP2482 Project', 'is_active' => true]);
+        $coordinator = $this->user('sales_coordinator', $branch, 'Koordinator WP2482');
+        $sales = $this->sales($branch, $project, SalesCategory::Ojt, 'Sales WP2482');
+        SalesCoordinatorSales::create([
+            'coordinator_user_id' => $coordinator->id,
+            'sales_user_id' => $sales->id,
+            'is_active' => true,
+            'started_at' => today(),
+        ]);
+
+        $this->actingAs($administrator)->get(route('admin-users.edit', $sales))
+            ->assertOk()
+            ->assertSee(':selected="String(coordinator.id) === String(coordinatorId)"', false)
+            ->assertSee('historicalCoordinatorName', false);
+
+        // Koordinator dinonaktifkan: tetap tampil sebagai pilihan terpilih (historis).
+        $coordinator->update(['is_active' => false]);
+        $this->actingAs($administrator)->get(route('admin-users.edit', $sales->refresh()))
+            ->assertOk()
+            ->assertSee('Koordinator WP2482', false);
+    }
+
+    public function test_wp2482_update_preserves_coordinator_and_historical_coordinator_without_failing(): void
+    {
+        $administrator = $this->user('superadmin');
+        $branch = $this->branch();
+        $project = LeadMaster::create(['branch_id' => $branch->id, 'project_name' => 'WP2482 Project', 'is_active' => true]);
+        $coordinator = $this->user('sales_coordinator', $branch, 'Koordinator WP2482');
+        $sales = $this->sales($branch, $project, SalesCategory::Ojt, 'Sales WP2482');
+        SalesCoordinatorSales::create([
+            'coordinator_user_id' => $coordinator->id,
+            'sales_user_id' => $sales->id,
+            'is_active' => true,
+            'started_at' => today(),
+        ]);
+
+        // Simpan dengan koordinator yang sama (tidak diubah).
+        $this->actingAs($administrator)->put(route('admin-users.update', $sales), $this->adminUpdatePayload($sales, $project, [
+            'coordinator_user_id' => $coordinator->id,
+        ]))->assertRedirect(route('admin-users.show', $sales))->assertSessionHasNoErrors();
+        $this->assertTrue(SalesCoordinatorSales::query()
+            ->where('sales_user_id', $sales->id)
+            ->where('coordinator_user_id', $coordinator->id)
+            ->where('is_active', true)
+            ->exists());
+
+        // Koordinator historis (dinonaktifkan): simpan tanpa mengubahnya tidak melepas / menggagalkan.
+        $coordinator->update(['is_active' => false]);
+        $this->actingAs($administrator)->put(route('admin-users.update', $sales->refresh()), $this->adminUpdatePayload($sales->refresh(), $project, [
+            'coordinator_user_id' => $coordinator->id,
+        ]))->assertRedirect(route('admin-users.show', $sales))->assertSessionHasNoErrors();
+        $this->assertTrue(SalesCoordinatorSales::query()
+            ->where('sales_user_id', $sales->id)
+            ->where('coordinator_user_id', $coordinator->id)
+            ->where('is_active', true)
+            ->exists());
+    }
+
+    public function test_wp2482_choosing_no_coordinator_intentionally_releases_assignment(): void
+    {
+        $administrator = $this->user('superadmin');
+        $branch = $this->branch();
+        $project = LeadMaster::create(['branch_id' => $branch->id, 'project_name' => 'WP2482 Project', 'is_active' => true]);
+        $coordinator = $this->user('sales_coordinator', $branch, 'Koordinator WP2482');
+        $supervisor = $this->user('supervisor', $branch, 'Supervisor WP2482');
+        $sales = $this->sales($branch, $project, SalesCategory::Ojt, 'Sales WP2482');
+        SalesCoordinatorSales::create([
+            'coordinator_user_id' => $coordinator->id,
+            'sales_user_id' => $sales->id,
+            'is_active' => true,
+            'started_at' => today(),
+        ]);
+
+        $this->actingAs($administrator)->put(route('admin-users.update', $sales), $this->adminUpdatePayload($sales, $project, [
+            'coordinator_user_id' => '',
+            'supervisor_user_id' => $supervisor->id,
+        ]))->assertRedirect(route('admin-users.show', $sales))->assertSessionHasNoErrors();
+
+        $this->assertFalse(SalesCoordinatorSales::query()
+            ->where('sales_user_id', $sales->id)
+            ->where('coordinator_user_id', $coordinator->id)
+            ->where('is_active', true)
+            ->exists());
+    }
+
     public function test_wp2481_sales_without_status_can_still_be_saved_without_status(): void
     {
         $administrator = $this->user('superadmin');

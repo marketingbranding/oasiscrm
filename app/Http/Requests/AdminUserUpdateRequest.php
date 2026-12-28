@@ -76,9 +76,12 @@ class AdminUserUpdateRequest extends FormRequest
             if ($role?->slug === 'sales' && ($this->has('coordinator_user_id') || $this->has('supervisor_user_id') || ! $targetIsAlreadySales)) {
                 $coordinatorSelected = filled($this->input('coordinator_user_id'));
                 $supervisorSelected = filled($this->input('supervisor_user_id'));
-                $coordinator = $this->validCoordinator();
-                $supervisor = $supervisorSelected ? $this->validDirectSupervisor() : null;
                 $existingCoordinator = $target?->currentSalesCoordinators()->first();
+                $coordinatorUnchanged = $coordinatorSelected
+                    && $existingCoordinator !== null
+                    && (int) $this->input('coordinator_user_id') === (int) $existingCoordinator->id;
+                $coordinator = $coordinatorUnchanged ? $existingCoordinator : $this->validCoordinator();
+                $supervisor = $supervisorSelected ? $this->validDirectSupervisor() : null;
                 $effectiveCoordinator = $coordinatorSelected ? $coordinator : ($this->has('coordinator_user_id') ? null : $existingCoordinator);
                 $effectiveSupervisor = $supervisorSelected ? $supervisor : ($this->has('supervisor_user_id') ? null : $target?->supervisor);
 

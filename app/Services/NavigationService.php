@@ -131,9 +131,12 @@ class NavigationService
                 ! $isSales && $user->isSuperadmin() && $user->hasPermission('system.settings_manage')
                       ? $this->item('Izin Akses Khusus', 'admin.access-grants.index', 'administration', 'administration', ['admin.access-grants.*'], $routeName, null, $moduleMaintenance)
                       : null,
+                ! $isSales && $user->isSuperadmin() && $user->hasPermission('system.settings_manage')
+                       ? $this->item('Titik Lokasi Absen', 'admin.location-points.index', 'branch', 'administration', ['admin.location-points.*'], $routeName, null, $moduleMaintenance)
+                       : null,
                 $user->can('viewDesignSystem')
-                   ? $this->item('Design System', 'admin.design-system', 'administration', 'administration', ['admin.design-system'], $routeName, null, $moduleMaintenance)
-                   : null,
+                  ? $this->item('Design System', 'admin.design-system', 'administration', 'administration', ['admin.design-system'], $routeName, null, $moduleMaintenance)
+                  : null,
                 ! $isSales
                     ? $this->item('Changelog', 'changelogs.index', 'changelog', 'administration', ['changelogs.*'], $routeName, null, $moduleMaintenance)
                     : null,

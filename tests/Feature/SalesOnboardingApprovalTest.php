@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\AccountStatus;
+use App\Enums\SalesCategory;
 use App\Models\Branch;
 use App\Models\LeadMaster;
 use App\Models\Permission;
@@ -63,6 +64,7 @@ class SalesOnboardingApprovalTest extends TestCase
             'primary_project_id' => $project->id,
             'assigned_project_ids' => [$project->id],
             'coordinator_user_id' => $coordinator->id,
+            'sales_category' => SalesCategory::Inhouse->value,
             'provisioning_mode' => 'invitation',
             'submit_action' => 'send',
         ])->assertRedirect(route('admin-users.sales-proposals.index', ['tab' => 'mine']))
@@ -381,7 +383,7 @@ class SalesOnboardingApprovalTest extends TestCase
         $this->assertDatabaseMissing('sales_onboarding_proposals', ['email' => 'missing-project@example.test']);
     }
 
-    public function test_br71_sales_proposal_allows_an_additional_project_without_primary_project(): void
+    public function test_wp248_sales_proposal_requires_primary_project_even_with_additional_project(): void
     {
         [$admin, $branch, $project, $coordinator] = $this->proposalContext();
 
@@ -391,13 +393,9 @@ class SalesOnboardingApprovalTest extends TestCase
             'primary_project_id' => null,
             'project_id' => null,
             'assigned_project_ids' => [$project->id],
-        ])->assertRedirect(route('admin-users.sales-proposals.index', ['tab' => 'mine']));
+        ])->assertSessionHasErrors('primary_project_id');
 
-        $this->assertDatabaseHas('sales_onboarding_proposals', [
-            'email' => 'additional-project@example.test',
-            'project_id' => $project->id,
-            'status' => SalesOnboardingProposal::STATUS_PENDING,
-        ]);
+        $this->assertDatabaseMissing('sales_onboarding_proposals', ['email' => 'additional-project@example.test']);
     }
 
     public function test_br71_rejected_proposal_shows_reason_and_resubmit_action_only_to_submitter(): void
@@ -479,7 +477,7 @@ class SalesOnboardingApprovalTest extends TestCase
         $this->actingAs($admin)->post(route('admin-users.sales-proposals.store'), [
             ...$this->proposalPayload($foreignBranch, $foreignProject, $coordinator),
             'email' => 'tampered-branch@example.test',
-        ])->assertForbidden();
+        ])->assertSessionHasErrors('project_ids');
 
         $this->assertDatabaseCount('sales_onboarding_proposals', 0);
     }
@@ -491,7 +489,7 @@ class SalesOnboardingApprovalTest extends TestCase
         $foreignProject = $this->project($foreignBranch, 'Foreign Project');
 
         $this->actingAs($admin)->post(route('admin-users.sales-proposals.store'), $this->proposalPayload($foreignBranch, $foreignProject, $coordinator))
-            ->assertForbidden();
+            ->assertSessionHasErrors('project_ids');
 
         $this->assertDatabaseCount('sales_onboarding_proposals', 0);
     }
@@ -506,7 +504,7 @@ class SalesOnboardingApprovalTest extends TestCase
         $this->actingAs($admin)->post(route('admin-users.sales-proposals.store'), [
             ...$this->proposalPayload($branch, $foreignProject, $coordinator),
             'email' => 'foreign-project@example.test',
-        ])->assertForbidden();
+        ])->assertSessionHasErrors('project_ids');
         $this->actingAs($admin)->post(route('admin-users.sales-proposals.store'), [
             ...$this->proposalPayload($branch, $project, $foreignCoordinator),
             'email' => 'foreign-coordinator@example.test',
@@ -937,6 +935,192 @@ class SalesOnboardingApprovalTest extends TestCase
         $this->assertDatabaseMissing('changelogs', ['version' => null, 'title' => $title]);
     }
 
+    public function test_wp248_sales_without_status_rejected_in_all_creation_paths_and_non_sales_allowed(): void
+    {
+        [$admin, $branch, $project, $coordinator] = $this->proposalContext();
+        $superadmin = $this->user('superadmin', null, 'WP248 Superadmin');
+        $salesRole = Role::where('slug', 'sales')->value('id');
+        $base = [
+            'name' => 'WP248 Sales',
+            'role_id' => $salesRole,
+            'branch_id' => $branch->id,
+            'primary_project_id' => $project->id,
+            'assigned_project_ids' => [$project->id],
+            'coordinator_user_id' => $coordinator->id,
+            'provisioning_mode' => 'invitation',
+            'submit_action' => 'draft',
+        ];
+
+        // Draft akun (undangan/draf).
+        $this->actingAs($superadmin)->post(route('admin-users.store'), [...$base, 'email' => 'wp248-draft@example.test'])
+            ->assertSessionHasErrors('sales_category');
+        $this->assertDatabaseMissing('users', ['email' => 'wp248-draft@example.test']);
+
+        // Aktivasi langsung.
+        $this->actingAs($superadmin)->post(route('admin-users.store'), [
+            ...$base, 'email' => 'wp248-direct@example.test', 'provisioning_mode' => 'direct', 'submit_action' => 'activate',
+            'temporary_password' => 'Initial123', 'temporary_password_confirmation' => 'Initial123',
+        ])->assertSessionHasErrors('sales_category');
+        $this->assertDatabaseMissing('users', ['email' => 'wp248-direct@example.test']);
+
+        // Pengajuan admin cabang lewat wizard.
+        $this->actingAs($admin)->post(route('admin-users.store'), [
+            ...$base, 'email' => 'wp248-wizard@example.test', 'submit_action' => 'send',
+        ])->assertSessionHasErrors('sales_category');
+        $this->assertDatabaseMissing('sales_onboarding_proposals', ['email' => 'wp248-wizard@example.test']);
+
+        // Jalur proposal langsung.
+        $directPayload = $this->proposalPayload($branch, $project, $coordinator);
+        unset($directPayload['sales_category']);
+        $directPayload['email'] = 'wp248-direct-proposal@example.test';
+        $this->actingAs($admin)->post(route('admin-users.sales-proposals.store'), $directPayload)
+            ->assertSessionHasErrors('sales_category');
+        $this->assertDatabaseMissing('sales_onboarding_proposals', ['email' => 'wp248-direct-proposal@example.test']);
+
+        // Peran selain Sales tetap bisa dibuat tanpa status.
+        $supervisorRole = Role::where('slug', 'supervisor')->value('id');
+        $this->actingAs($superadmin)->post(route('admin-users.store'), [
+            'name' => 'WP248 Supervisor', 'email' => 'wp248-supervisor@example.test', 'role_id' => $supervisorRole,
+            'branch_id' => $branch->id, 'provisioning_mode' => 'invitation', 'submit_action' => 'draft',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('users', ['email' => 'wp248-supervisor@example.test', 'sales_category' => null]);
+    }
+
+    public function test_wp248_proposal_with_multiple_projects_stored_approved_and_listed(): void
+    {
+        [$admin, $branch, $project, $coordinator] = $this->proposalContext();
+        $additional = $this->project($branch, 'Proyek Tambahan WP248');
+        $superadmin = $this->user('superadmin', null, 'WP248 Approver');
+
+        $this->actingAs($admin)->post(route('admin-users.store'), [
+            ...$this->proposalPayload($branch, $project, $coordinator),
+            'email' => 'wp248-multi@example.test',
+            'sales_category' => SalesCategory::Inhouse->value,
+            'primary_project_id' => $project->id,
+            'assigned_project_ids' => [$additional->id],
+            'submit_action' => 'send',
+        ])->assertRedirect(route('admin-users.sales-proposals.index', ['tab' => 'mine']));
+
+        $proposal = SalesOnboardingProposal::query()->where('email', 'wp248-multi@example.test')->firstOrFail();
+        $this->assertSame(SalesCategory::Inhouse, $proposal->sales_category);
+        $this->assertSame($project->id, $proposal->project_id);
+        $this->assertSame([$project->id, $additional->id], $proposal->project_ids);
+
+        $this->actingAs($superadmin)->get(route('admin-users.sales-proposals.index', ['tab' => 'pending']))
+            ->assertOk()
+            ->assertSee('Inhouse')
+            ->assertSee('Local Project')
+            ->assertSee('Proyek Tambahan WP248');
+
+        $this->actingAs($superadmin)->post(route('admin-users.sales-proposals.approve', $proposal), [
+            'decision_token' => $proposal->decision_token,
+        ])->assertRedirect();
+
+        $user = User::query()->where('email', 'wp248-multi@example.test')->firstOrFail();
+        $this->assertSame(SalesCategory::Inhouse, $user->sales_category);
+        $this->assertEqualsCanonicalizing([$project->id, $additional->id], $user->assignedProjects->pluck('id')->all());
+        $primary = $user->assignedProjects->first(fn (LeadMaster $item): bool => (bool) $item->pivot->is_primary);
+        $this->assertSame($project->id, $primary?->id);
+    }
+
+    public function test_wp248_proposal_rejects_project_from_other_branch_or_outside_admin_access(): void
+    {
+        [$admin, $branch, $project, $coordinator] = $this->proposalContext();
+        $foreignBranch = $this->branch('WP248F');
+        $foreignProject = $this->project($foreignBranch, 'Proyek Asing WP248');
+
+        $this->actingAs($admin)->post(route('admin-users.store'), [
+            ...$this->proposalPayload($branch, $project, $coordinator),
+            'email' => 'wp248-foreign@example.test',
+            'primary_project_id' => $project->id,
+            'assigned_project_ids' => [$foreignProject->id],
+            'submit_action' => 'send',
+        ])->assertSessionHasErrors('assigned_project_ids');
+        $this->assertDatabaseMissing('sales_onboarding_proposals', ['email' => 'wp248-foreign@example.test']);
+
+        $payload = $this->proposalPayload($branch, $project, $coordinator);
+        $payload['email'] = 'wp248-foreign-direct@example.test';
+        $payload['project_ids'] = [$project->id, $foreignProject->id];
+        $this->actingAs($admin)->post(route('admin-users.sales-proposals.store'), $payload)
+            ->assertSessionHasErrors('project_ids');
+        $this->assertDatabaseMissing('sales_onboarding_proposals', ['email' => 'wp248-foreign-direct@example.test']);
+    }
+
+    public function test_wp248_approval_fails_when_a_project_was_deactivated_before_approval(): void
+    {
+        [$admin, $branch, $project, $coordinator] = $this->proposalContext();
+        $additional = $this->project($branch, 'Proyek Dinonaktifkan WP248');
+        $this->actingAs($admin)->post(route('admin-users.sales-proposals.store'), [
+            ...$this->proposalPayload($branch, $project, $coordinator),
+            'email' => 'wp248-deactivated@example.test',
+            'project_ids' => [$project->id, $additional->id],
+        ])->assertRedirect();
+        $proposal = SalesOnboardingProposal::query()->where('email', 'wp248-deactivated@example.test')->firstOrFail();
+        $additional->update(['is_active' => false]);
+        $superadmin = $this->user('superadmin', null, 'WP248 Deactivated Approver');
+
+        $response = $this->actingAs($superadmin)->post(route('admin-users.sales-proposals.approve', $proposal), [
+            'decision_token' => $proposal->decision_token,
+        ]);
+
+        $response->assertSessionHasErrors('proposal');
+        $this->assertStringContainsString('Proyek Dinonaktifkan WP248', session('errors')->first('proposal'));
+        $this->assertDatabaseMissing('users', ['email' => 'wp248-deactivated@example.test']);
+        $this->assertSame(SalesOnboardingProposal::STATUS_PENDING, $proposal->fresh()->status);
+    }
+
+    public function test_wp248_legacy_proposal_without_status_or_project_ids_can_be_approved_and_shows_belum_ditentukan(): void
+    {
+        [$admin, $branch, $project, $coordinator] = $this->proposalContext();
+        $payload = $this->proposalPayload($branch, $project, $coordinator);
+        unset($payload['sales_category'], $payload['project_ids']);
+        $payload['email'] = 'wp248-legacy@example.test';
+        $proposal = SalesOnboardingProposal::create([
+            ...$payload,
+            'submitted_by' => $admin->id,
+            'submitted_scope' => ['branch_id' => $branch->id, 'project_id' => $project->id, 'coordinator_user_id' => $coordinator->id],
+            'submitted_at' => now(),
+        ]);
+        $this->assertNull($proposal->sales_category);
+        $this->assertNull($proposal->project_ids);
+
+        $superadmin = $this->user('superadmin', null, 'WP248 Legacy Approver');
+        $this->actingAs($superadmin)->get(route('admin-users.sales-proposals.index', ['tab' => 'pending']))
+            ->assertOk()->assertSee('Belum ditentukan');
+
+        $this->actingAs($superadmin)->post(route('admin-users.sales-proposals.approve', $proposal), [
+            'decision_token' => $proposal->decision_token,
+        ])->assertRedirect();
+
+        $user = User::query()->where('email', 'wp248-legacy@example.test')->firstOrFail();
+        $this->assertNull($user->sales_category);
+        $this->assertSame([$project->id], $user->assignedProjects->pluck('id')->all());
+    }
+
+    public function test_wp248_resubmit_prefills_status_and_all_projects(): void
+    {
+        [$admin, $branch, $project, $coordinator] = $this->proposalContext();
+        $additional = $this->project($branch, 'Proyek Resubmit WP248');
+        $this->actingAs($admin)->post(route('admin-users.sales-proposals.store'), [
+            ...$this->proposalPayload($branch, $project, $coordinator),
+            'email' => 'wp248-resubmit@example.test',
+            'sales_category' => SalesCategory::Ojt->value,
+            'project_ids' => [$project->id, $additional->id],
+        ])->assertRedirect();
+        $proposal = SalesOnboardingProposal::query()->where('email', 'wp248-resubmit@example.test')->firstOrFail();
+        $superadmin = $this->user('superadmin', null, 'WP248 Resubmit Approver');
+        $this->actingAs($superadmin)->post(route('admin-users.sales-proposals.reject', $proposal), [
+            'decision_token' => $proposal->decision_token,
+            'reason' => 'Perbaiki status dan proyek.',
+        ])->assertRedirect();
+
+        $response = $this->actingAs($admin)->get(route('admin-users.create', ['proposal' => $proposal->id]))->assertOk();
+        $content = $response->getContent();
+        $this->assertMatchesRegularExpression('/salesCategory[^,]*OJT/', $content);
+        $this->assertMatchesRegularExpression('/additionalProjectIds[^]]*'.preg_quote((string) $additional->id, '/').'/', $content);
+        $response->assertSee('Status Sales');
+    }
+
     /** @return array{0: User, 1: Branch, 2: LeadMaster, 3: User} */
     private function proposalContext(): array
     {
@@ -957,6 +1141,8 @@ class SalesOnboardingApprovalTest extends TestCase
             'role_id' => Role::where('slug', 'sales')->value('id'),
             'branch_id' => $branch->id,
             'project_id' => $project->id,
+            'project_ids' => [$project->id],
+            'sales_category' => SalesCategory::Ojt->value,
             'coordinator_user_id' => $coordinator->id,
         ];
     }

@@ -121,7 +121,8 @@ class AdminUserController extends Controller
             abort_unless($role->slug === 'sales' && $data['provisioning_mode'] === 'invitation' && $data['submit_action'] === 'send', 403, 'Admin Cabang hanya dapat mengajukan Sales untuk persetujuan.');
             $this->salesProposals->create([
                 ...$data,
-                'project_id' => $data['primary_project_id'] ?? $data['assigned_project_ids'][0],
+                'project_id' => $data['primary_project_id'],
+                'project_ids' => $this->projectIds($data),
                 'coordinator_user_id' => $data['coordinator_user_id'],
             ], $actor);
 
@@ -237,11 +238,21 @@ class AdminUserController extends Controller
         if (array_key_exists('supervisor_user_id', $data)) {
             $this->directSupervisorForCreation($actor, $role, $supervisorId, $data['branch_id'] ?? null);
         }
-        $coordinator = array_key_exists('coordinator_user_id', $data)
-            ? $this->coordinatorForCreation($actor, $role, $data['coordinator_user_id'], $data['branch_id'] ?? null)
-            : ($admin_user->currentSalesCoordinators->first());
+        $existingCoordinator = $admin_user->currentSalesCoordinators->first();
+        $coordinatorUnchanged = array_key_exists('coordinator_user_id', $data)
+            && filled($data['coordinator_user_id'] ?? null)
+            && (int) ($data['branch_id'] ?? 0) === (int) $admin_user->branch_id
+            && $existingCoordinator !== null
+            && (int) $data['coordinator_user_id'] === (int) $existingCoordinator->id;
+        $coordinator = $coordinatorUnchanged || ! array_key_exists('coordinator_user_id', $data)
+            ? $existingCoordinator
+            : $this->coordinatorForCreation($actor, $role, $data['coordinator_user_id'], $data['branch_id'] ?? null);
 
-        return $this->locks->execute($request, $admin_user, $data['expected_updated_at'], function (User $user) use ($actor, $data, $branchIds, $projectIds, $role, $coordinator) {
+        return $this->locks->execute($request, $admin_user, $data['expected_updated_at'], function (User $user) use ($actor, $data, $branchIds, $projectIds, $role, $coordinator, $coordinatorUnchanged) {
+            $submittedSalesCategory = $data['sales_category'] ?? null;
+            $salesCategory = $role->slug === 'sales'
+                ? (filled($submittedSalesCategory) ? $submittedSalesCategory : $user->sales_category?->value)
+                : null;
             $old = $user->only(['name', 'email', 'phone', 'role_id', 'sales_category']);
             $user->fill([
                 'name' => $data['name'],
@@ -250,7 +261,7 @@ class AdminUserController extends Controller
                 'role_id' => $data['role_id'],
                 'staff_type' => $role->slug === 'staff' ? $data['staff_type'] : null,
                 'scope_level' => $data['scope_level'] ?? null,
-                'sales_category' => $role->slug === 'sales' ? ($data['sales_category'] ?? null) : null,
+                'sales_category' => $salesCategory,
                 'updated_by' => $actor->id,
             ]);
             if ($user->isDirty('email')) {
@@ -264,7 +275,7 @@ class AdminUserController extends Controller
             if ((int) $user->supervisor_user_id !== (int) $supervisorId) {
                 $this->hierarchy->assignSupervisor($user, $supervisorId, $actor);
             }
-            if ($user->isSales() && array_key_exists('coordinator_user_id', $data)) {
+            if ($user->isSales() && array_key_exists('coordinator_user_id', $data) && ! $coordinatorUnchanged) {
                 $this->salesCoordinators->syncSalesCoordinator($user, $coordinator, $actor);
             }
             $this->salesCoordinators->sync($user, (array) ($data['coordinator_sales_ids'] ?? []));

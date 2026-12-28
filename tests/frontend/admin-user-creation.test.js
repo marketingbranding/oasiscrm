@@ -35,6 +35,65 @@ function runAlpineInitExpression(component) {
     Function('scope', `with (scope) { ${initExpression}; }`)(component);
 }
 
+test('WP-2.48 sales requires Status Sales in step 1 and shows it plus all projects in review', () => {
+    const salesRole = { id: 1, slug: 'sales', name: 'Sales' };
+    const projects = [
+        { id: 10, project_name: 'Proyek Utama', branch_id: 5, branch: { name: 'Cabang' } },
+        { id: 11, project_name: 'Proyek Tambahan', branch_id: 5, branch: { name: 'Cabang' } },
+    ];
+
+    const withoutStatus = registerComponent({
+        proposalMode: true, initialStep: 1, roles: [salesRole], branches: [{ id: 5, name: 'Cabang', code: 'CBG' }],
+        projects, name: 'Sales Baru', email: 'sales@example.test',
+        roleId: 1, primaryBranchId: 5, primaryProjectId: 10, salesCategory: '',
+    });
+    assert.equal(withoutStatus.validateStep(1), false);
+    assert.match(withoutStatus.errorSummary, /Status Sales/);
+
+    const withStatus = registerComponent({
+        proposalMode: true, initialStep: 1, roles: [salesRole], branches: [{ id: 5, name: 'Cabang', code: 'CBG' }],
+        projects, name: 'Sales Baru', email: 'sales@example.test',
+        roleId: 1, primaryBranchId: 5, primaryProjectId: 10,
+        additionalProjectIds: [11], salesCategory: 'INHOUSE',
+    });
+    assert.equal(withStatus.validateStep(1), true);
+    assert.equal(withStatus.salesCategoryLabel, 'Inhouse');
+    assert.deepEqual(withStatus.allSelectedProjects.map((project) => project.id), [10, 11]);
+    assert.deepEqual(withStatus.allProjectNames, ['Proyek Utama', 'Proyek Tambahan']);
+
+    const nonSales = registerComponent({
+        proposalMode: false, initialStep: 1, roles: [{ id: 2, slug: 'supervisor', name: 'Supervisor' }],
+        roleId: 2, salesCategory: '',
+    });
+    assert.equal(nonSales.validateStep(1), false); // nama/email belum diisi, bukan karena status sales
+    nonSales.name = 'Supervisor Baru';
+    nonSales.email = 'supervisor@example.test';
+    assert.equal(nonSales.validateStep(1), true);
+});
+
+test('WP-2.48 create view has required Status Sales field and always-visible additional projects in proposal mode', () => {
+    assert.match(view, /label="Status Sales"/);
+    assert.match(view, /name="sales_category"/);
+    assert.match(view, /x-model="salesCategory"/);
+    assert.match(view, /:required="roleSlug === 'sales'"/);
+    assert.doesNotMatch(view, /x-show="!proposalMode \|\| !primaryProjectId"/);
+    assert.match(view, /Status Sales/);
+    assert.match(view, /Semua proyek/);
+    assert.match(view, /allProjectNames/);
+});
+
+test('WP-2.48.2 x-for selects bind selected value and keep historical selection', () => {
+    assert.match(view, /<template x-for="supervisor in visibleSupervisors"[^>]*>\s*<option[^>]*:selected="String\(supervisor\.id\) === String\(supervisorId\)"/);
+    assert.match(view, /<template x-for="coordinator in visibleCoordinators"[^>]*>\s*<option[^>]*:selected="String\(coordinator\.id\) === String\(coordinatorId\)"/);
+    assert.match(view, /supervisorHistoricalLabel/);
+    assert.match(view, /coordinatorHistoricalLabel/);
+
+    const formView = fs.readFileSync(new URL('../../resources/views/crm/admin-users/_form.blade.php', import.meta.url), 'utf8');
+    assert.match(formView, /<option :value="coordinator\.id" :selected="String\(coordinator\.id\) === String\(coordinatorId\)"/);
+    assert.match(formView, /historicalCoordinatorName/);
+    assert.match(formView, /visibleCoordinators\.some/);
+});
+
 test('proposal prefill renders selected coordinator and primary project options in DOM', () => {
     assert.match(view, /<template x-for="coordinator in visibleCoordinators"[^>]*>\s*<option[^>]*:selected="String\(coordinator\.id\) === String\(coordinatorId\)"/);
     assert.match(view, /<template x-for="project in filteredPrimaryProjects"[^>]*>\s*<option[^>]*:selected="String\(project\.id\) === String\(primaryProjectId\)"/);

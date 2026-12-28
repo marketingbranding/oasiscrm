@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Enums\SalesCategory;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Str;
@@ -17,7 +19,7 @@ class SalesOnboardingProposal extends Model
     public const STATUS_CANCELLED = 'cancelled';
 
     protected $fillable = [
-        'name', 'email', 'phone', 'role_id', 'branch_id', 'project_id', 'coordinator_user_id',
+        'name', 'email', 'phone', 'role_id', 'branch_id', 'project_id', 'project_ids', 'sales_category', 'coordinator_user_id',
         'submitted_by', 'submitted_scope', 'submitted_at', 'status', 'decided_by', 'decided_at',
         'decision_reason', 'decision_token',
     ];
@@ -57,6 +59,8 @@ class SalesOnboardingProposal extends Model
     {
         return [
             'submitted_scope' => 'array',
+            'project_ids' => 'array',
+            'sales_category' => SalesCategory::class,
             'submitted_at' => 'datetime',
             'decided_at' => 'datetime',
         ];
@@ -90,5 +94,31 @@ class SalesOnboardingProposal extends Model
     public function coordinator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'coordinator_user_id');
+    }
+
+    /** @return list<int> */
+    public function allProjectIds(): array
+    {
+        $ids = collect($this->project_ids ?? [])->map(fn ($id): int => (int) $id)->filter()->all();
+
+        return collect([(int) $this->project_id, ...$ids])
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+    }
+
+    public function proposalProjects(): Collection
+    {
+        $ids = $this->allProjectIds();
+        if ($ids === []) {
+            return new Collection;
+        }
+
+        return LeadMaster::query()
+            ->whereIn('id', $ids)
+            ->get()
+            ->sortBy(fn (LeadMaster $project): int => array_search((int) $project->id, $ids, true))
+            ->values();
     }
 }

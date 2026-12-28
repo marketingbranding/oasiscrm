@@ -58,6 +58,7 @@ class SalesBranchEditPermissionCallerTest extends TestCase
             'primary_project_id' => $adminProject->id,
             'assigned_project_ids' => [$adminProject->id],
             'coordinator_user_id' => $adminCoordinator->id,
+            'sales_category' => 'INHOUSE',
             'provisioning_mode' => 'direct',
             'temporary_password' => 'Temporary123',
             'temporary_password_confirmation' => 'Temporary123',

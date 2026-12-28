@@ -2,10 +2,12 @@
 
 namespace App\Http\Requests;
 
+use App\Enums\SalesCategory;
 use App\Models\Branch;
 use App\Models\LeadMaster;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\WorkspaceAccessService;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -27,6 +29,9 @@ class SalesOnboardingProposalRequest extends FormRequest
             'role_id' => ['required', Rule::exists(Role::class, 'id')->where('slug', 'sales')->where('is_active', true)],
             'branch_id' => ['required', Rule::exists(Branch::class, 'id')->where('is_active', true)],
             'project_id' => ['required', Rule::exists(LeadMaster::class, 'id')->where('is_active', true)],
+            'project_ids' => ['nullable', 'array', 'min:1'],
+            'project_ids.*' => ['integer', 'distinct', Rule::exists(LeadMaster::class, 'id')->where('is_active', true)],
+            'sales_category' => ['required', Rule::enum(SalesCategory::class)],
             'coordinator_user_id' => ['required', Rule::exists(User::class, 'id')],
         ];
     }
@@ -46,6 +51,29 @@ class SalesOnboardingProposalRequest extends FormRequest
             $coordinator = User::query()->find((int) $this->input('coordinator_user_id'));
             if ($coordinator?->hasPrimaryRole('sales_coordinator') !== true) {
                 $validator->errors()->add('coordinator_user_id', 'Koordinator harus memiliki primary role Koordinator Sales.');
+            }
+
+            $projectIds = collect([
+                $this->input('project_id'),
+                ...((array) $this->input('project_ids', [])),
+            ])->filter()->map(fn ($id): int => (int) $id)->unique()->values();
+
+            foreach ($projectIds as $projectId) {
+                $project = LeadMaster::query()->find($projectId);
+                if ($project === null) {
+                    continue;
+                }
+                $inProposalBranch = (int) $project->branch_id === (int) $this->input('branch_id');
+                $isAccessible = app(WorkspaceAccessService::class)
+                    ->accessibleProjectsQuery($this->user())
+                    ->whereKey($project->id)
+                    ->exists();
+                if (! $inProposalBranch || ! $isAccessible) {
+                    $validator->errors()->add(
+                        'project_ids',
+                        "Proyek {$project->project_name} tidak berada pada cabang pengajuan atau berada di luar akses Admin Cabang pengaju.",
+                    );
+                }
             }
         }];
     }

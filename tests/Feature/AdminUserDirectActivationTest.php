@@ -249,6 +249,10 @@ class AdminUserDirectActivationTest extends TestCase
             'submit_action' => 'activate',
         ], $overrides);
 
+        if ($role->slug === 'sales') {
+            $payload += ['sales_category' => 'INHOUSE'];
+        }
+
         if ($role->slug === 'sales' && ! isset($payload['coordinator_user_id'])) {
             $coordinator = User::factory()->create([
                 'role_id' => Role::where('slug', 'sales_coordinator')->value('id'),

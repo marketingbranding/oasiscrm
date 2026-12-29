@@ -1,4 +1,4 @@
-export default function organizationWorkspace(nodes, moveUrl, unitMoveUrl, removeStructureUrl, movableUnitIds, canMove = false) {
+export default function organizationWorkspace(nodes, moveUrl, unitMoveUrl, removeStructureUrl, movableUnitIds, canMove = false, teamMoveUrl = '', teamReplaceUrl = '') {
     return {
         nodes,
         moveUrl,
@@ -6,6 +6,8 @@ export default function organizationWorkspace(nodes, moveUrl, unitMoveUrl, remov
         removeStructureUrl,
         movableUnitIds,
         canMove,
+        teamMoveUrl,
+        teamReplaceUrl,
         viewMode: 'tree',
         showUnitLinks: false,
         search: '',
@@ -20,6 +22,9 @@ export default function organizationWorkspace(nodes, moveUrl, unitMoveUrl, remov
         conflictOpen: false,
         conflictMessage: '',
         conflictPreviousFocus: null,
+        teamMove: { salesId: null, salesName: '', fromId: null, fromName: '', destinationId: '', destinations: [], saving: false },
+        teamReplace: { coordinatorId: null, coordinatorName: '', destinationId: '', destinations: [], memberIds: [], memberCount: 0, saving: false },
+        draggedTeamSales: null,
         saving: false,
         scale: 1,
         offsetX: 0,
@@ -150,6 +155,145 @@ export default function organizationWorkspace(nodes, moveUrl, unitMoveUrl, remov
                     ancestor = ancestor.parentElement;
                 }
             });
+        },
+
+        openTeamMove(sales, destinationId = '') {
+            this.teamMove = {
+                salesId: sales.id,
+                salesName: sales.name,
+                fromId: sales.fromId ?? null,
+                fromName: sales.fromName || 'belum memiliki koordinator',
+                destinationId: destinationId ? String(destinationId) : '',
+                destinations: sales.destinations || [],
+                saving: false,
+            };
+            this.$dispatch('oasis:modal-open', { name: 'team-move-sales' });
+        },
+
+        openTeamReplace(coordinator) {
+            this.teamReplace = {
+                coordinatorId: coordinator.id,
+                coordinatorName: coordinator.name,
+                destinationId: '',
+                destinations: coordinator.destinations || [],
+                memberIds: coordinator.memberIds || [],
+                memberCount: coordinator.memberCount || 0,
+                saving: false,
+            };
+            this.$dispatch('oasis:modal-open', { name: 'team-replace-coordinator' });
+        },
+
+        startTeamSalesDrag(event, sales) {
+            this.draggedTeamSales = sales;
+            event.dataTransfer.effectAllowed = 'move';
+            event.dataTransfer.setData('text/plain', String(sales.id));
+        },
+
+        dropTeamSalesOnCoordinator(event, coordinator) {
+            const sales = this.draggedTeamSales;
+            this.draggedTeamSales = null;
+            if (!sales) return;
+
+            const destination = (sales.destinations || []).find((item) => String(item.id) === String(coordinator.id));
+            if (!destination) {
+                window.oasisToast?.(`${sales.name} tidak dapat dipindah ke tim ${coordinator.name}.`, 'error');
+                return;
+            }
+
+            this.openTeamMove(sales, coordinator.id);
+        },
+
+        closeTeamMoveModal() {
+            this.$dispatch('oasis:modal-close', { name: 'team-move-sales' });
+        },
+
+        closeTeamReplaceModal() {
+            this.$dispatch('oasis:modal-close', { name: 'team-replace-coordinator' });
+        },
+
+        async submitTeamMove() {
+            if (this.teamMove.saving || !this.teamMove.salesId || !this.teamMove.destinationId) return;
+
+            this.teamMove.saving = true;
+
+            try {
+                const response = await fetch(this.teamMoveUrl.replace('__USER__', this.teamMove.salesId), {
+                    method: 'PATCH',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
+                    },
+                    body: JSON.stringify({
+                        coordinator_user_id: this.teamMove.destinationId,
+                        expected_coordinator_user_id: this.teamMove.fromId,
+                    }),
+                });
+
+                if (response.status === 409) {
+                    const payload = await response.json().catch(() => null);
+                    this.closeTeamMoveModal();
+                    this.showOrganizationConflict(payload?.message);
+                    return;
+                }
+
+                if (!response.ok) {
+                    const payload = await response.json().catch(() => null);
+                    const validationMessage = Object.values(payload?.errors || {}).flat()[0];
+                    window.oasisToast?.(validationMessage || payload?.message || 'Sales tidak dapat dipindah.', 'error');
+                    return;
+                }
+
+                const payload = await response.json().catch(() => ({}));
+                this.closeTeamMoveModal();
+                window.oasisToast?.(payload.message || 'Sales berhasil dipindah.', 'success');
+                window.setTimeout(() => window.location.reload(), 350);
+            } finally {
+                this.teamMove.saving = false;
+            }
+        },
+
+        async submitTeamReplace() {
+            if (this.teamReplace.saving || !this.teamReplace.coordinatorId || !this.teamReplace.destinationId) return;
+
+            this.teamReplace.saving = true;
+
+            try {
+                const response = await fetch(this.teamReplaceUrl.replace('__USER__', this.teamReplace.coordinatorId), {
+                    method: 'PATCH',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
+                    },
+                    body: JSON.stringify({
+                        new_coordinator_user_id: this.teamReplace.destinationId,
+                        expected_coordinator_user_id: this.teamReplace.coordinatorId,
+                        expected_member_ids: this.teamReplace.memberIds,
+                    }),
+                });
+
+                if (response.status === 409) {
+                    const payload = await response.json().catch(() => null);
+                    this.closeTeamReplaceModal();
+                    this.showOrganizationConflict(payload?.message);
+                    return;
+                }
+
+                if (!response.ok) {
+                    const payload = await response.json().catch(() => null);
+                    const validationMessage = Object.values(payload?.errors || {}).flat()[0];
+                    window.oasisToast?.(validationMessage || payload?.message || 'Koordinator tidak dapat diganti.', 'error');
+                    return;
+                }
+
+                const payload = await response.json().catch(() => ({}));
+                this.closeTeamReplaceModal();
+                window.oasisToast?.(payload.message || 'Seluruh anggota tim berhasil dipindahkan.', 'success');
+                window.setTimeout(() => window.location.reload(), 350);
+            } finally {
+                this.teamReplace.saving = false;
+            }
         },
 
         select(id) {

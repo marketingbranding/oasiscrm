@@ -171,6 +171,12 @@ Route::middleware(['auth', 'active', 'verified', 'password.changed', 'operationa
         Route::patch('/organization/users/{user}/move', [OrganizationWorkspaceController::class, 'move'])
             ->middleware(['permission:organization.move_user', 'not.impersonating'])
             ->name('organization.move');
+        Route::patch('/organization/team-chart/users/{user}/move-coordinator', [OrganizationWorkspaceController::class, 'moveSalesToCoordinator'])
+            ->middleware('not.impersonating')
+            ->name('organization.team-chart.move-sales');
+        Route::patch('/organization/team-chart/coordinators/{user}/replace-coordinator', [OrganizationWorkspaceController::class, 'replaceCoordinator'])
+            ->middleware('not.impersonating')
+            ->name('organization.team-chart.replace-coordinator');
         Route::patch('/organization/users/{user}/unit', [OrganizationWorkspaceController::class, 'moveToUnit'])
             ->middleware(['permission:organization.move_user', 'not.impersonating'])
             ->name('organization.move-unit');

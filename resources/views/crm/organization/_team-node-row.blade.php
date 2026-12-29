@@ -27,6 +27,9 @@
     @if($node['is_coordinator'] && $node['member_count'] === 0)
         <x-crm.status-badge variant="warning">Belum ada tim</x-crm.status-badge>
     @endif
+    @if($node['can_move'] ?? false)
+        <button type="button" data-team-move-sales="{{ $teamUser->id }}" class="border-2 border-black bg-[var(--oasis-yellow)] px-2 py-1 text-xs font-bold" @click.stop="openTeamMove(@js($teamSalesPayload))">Pindah</button>
+    @endif
 </span>
 <span class="mt-1 block w-full text-xs text-gray-600">
     @if($node['is_coordinator'])
@@ -37,5 +40,10 @@
     @endif
     @if($node['supervisor_name'] !== null && (! $teamUser->isSales() || $node['without_coordinator'] || $node['cross_branch']))
         <span>Atasan: {{ $node['supervisor_name'] }}</span>
+    @endif
+    @if($node['can_replace_team'] ?? false)
+        <span class="mt-1 block">
+            <button type="button" data-team-replace-coordinator="{{ $teamUser->id }}" class="border-2 border-black bg-white px-2 py-1 text-xs font-bold" @click.stop="openTeamReplace({ id: {{ (int) $teamUser->id }}, name: @js($teamUser->name), memberCount: {{ $node['member_count'] }}, memberIds: @js($node['team_member_ids'] ?? []), destinations: @js($node['replacement_destinations'] ?? []) })">Ganti koordinator</button>
+        </span>
     @endif
 </span>

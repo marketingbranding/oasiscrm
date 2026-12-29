@@ -10,9 +10,12 @@ use App\Http\Requests\OrganizationUnitMoveRequest;
 use App\Models\OrganizationAssignment;
 use App\Models\OrganizationUnit;
 use App\Models\User;
+use App\Services\ImpersonationService;
 use App\Services\OrganizationGraphService;
 use App\Services\OrganizationScopeService;
 use App\Services\OrganizationTeamChartService;
+use App\Services\SalesCoordinatorAssignmentService;
+use App\Services\UserAdministrationService;
 use App\Services\WorkspaceAccessService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -26,6 +29,9 @@ class OrganizationWorkspaceController extends Controller
         private readonly OrganizationScopeService $scope,
         private readonly WorkspaceAccessService $workspace,
         private readonly OrganizationTeamChartService $teamChart,
+        private readonly SalesCoordinatorAssignmentService $salesCoordinators,
+        private readonly UserAdministrationService $administration,
+        private readonly ImpersonationService $impersonation,
     ) {}
 
     public function index(Request $request): View
@@ -56,7 +62,9 @@ class OrganizationWorkspaceController extends Controller
         $nodes = $this->nodes($units, $users, $assignments);
 
         return view('crm.organization.index', [
-            'teamChart' => $this->teamChart->build($actor, $users, $selectedBranchId),
+            'teamChart' => $this->teamChart->build($actor, $users, $selectedBranchId, $this->impersonation->isActive($request)),
+            'teamMoveUrl' => route('organization.team-chart.move-sales', ['user' => '__USER__']),
+            'teamReplaceUrl' => route('organization.team-chart.replace-coordinator', ['user' => '__USER__']),
             'nodes' => $nodes,
             'flatNodes' => collect($nodes)->flatMap(fn (array $node) => $this->flatten($node))->values(),
             'branches' => $this->workspace->accessibleBranches($actor),
@@ -88,6 +96,78 @@ class OrganizationWorkspaceController extends Controller
         return response()->json([
             'message' => 'Struktur organisasi berhasil diperbarui.',
             'assignment' => $assignment?->load('parent:id,name'),
+        ]);
+    }
+
+    public function moveSalesToCoordinator(Request $request, User $user): JsonResponse
+    {
+        $data = $request->validate([
+            'coordinator_user_id' => ['required', 'integer', 'exists:users,id'],
+            'expected_coordinator_user_id' => ['nullable', 'integer'],
+        ]);
+
+        $actor = $request->user();
+        $destination = User::query()->with('role')->findOrFail((int) $data['coordinator_user_id']);
+        $this->administration->assertCanManage($actor, $user, 'users.update');
+        $this->administration->assertCanManage($actor, $destination, 'users.update');
+
+        try {
+            $previousCoordinator = $this->salesCoordinators->moveSales(
+                $actor,
+                $user,
+                $destination,
+                isset($data['expected_coordinator_user_id']) ? (int) $data['expected_coordinator_user_id'] : null,
+            );
+        } catch (OrganizationAssignmentConflictException) {
+            return response()->json([
+                'message' => "Susunan tim {$user->name} sudah berubah sejak halaman dibuka. Muat ulang lalu coba lagi.",
+            ], 409);
+        }
+
+        return response()->json([
+            'message' => "{$user->name} dipindahkan dari tim ".($previousCoordinator?->name ?? 'belum memiliki koordinator')." ke tim {$destination->name}.",
+        ]);
+    }
+
+    public function replaceCoordinator(Request $request, User $user): JsonResponse
+    {
+        $data = $request->validate([
+            'new_coordinator_user_id' => ['required', 'integer', 'exists:users,id'],
+            'expected_coordinator_user_id' => ['required', 'integer'],
+            'expected_member_ids' => ['required', 'array'],
+            'expected_member_ids.*' => ['integer'],
+        ]);
+
+        $actor = $request->user();
+        $destination = User::query()->with('role')->findOrFail((int) $data['new_coordinator_user_id']);
+        $this->administration->assertCanManage($actor, $user, 'users.update');
+        $this->administration->assertCanManage($actor, $destination, 'users.update');
+
+        $memberIds = $this->salesCoordinators->currentTeamMemberIds($user);
+        $members = User::query()->with('role')->whereIn('id', $memberIds)->get()->keyBy('id');
+        foreach ($memberIds as $memberId) {
+            $member = $members->get($memberId);
+            if ($member instanceof User) {
+                $this->administration->assertCanManage($actor, $member, 'users.update');
+            }
+        }
+
+        try {
+            $movedCount = $this->salesCoordinators->replaceCoordinatorTeam(
+                $actor,
+                $user,
+                $destination,
+                (int) $data['expected_coordinator_user_id'],
+                array_map('intval', $data['expected_member_ids']),
+            );
+        } catch (OrganizationAssignmentConflictException) {
+            return response()->json([
+                'message' => "Susunan tim {$user->name} sudah berubah sejak halaman dibuka. Muat ulang lalu coba lagi.",
+            ], 409);
+        }
+
+        return response()->json([
+            'message' => "Seluruh anggota tim {$user->name} ({$movedCount} sales) dipindahkan ke tim {$destination->name}.",
         ]);
     }
 

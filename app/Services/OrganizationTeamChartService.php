@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\OrganizationAssignment;
 use App\Models\SalesCoordinatorSales;
 use App\Models\User;
+use Closure;
 use Illuminate\Support\Collection;
 
 /**
@@ -21,32 +22,119 @@ class OrganizationTeamChartService
     public function __construct(
         private readonly OrganizationGraphModeService $mode,
         private readonly ReportingHierarchyService $hierarchy,
+        private readonly UserAdministrationService $administration,
     ) {}
 
     /**
      * @param  Collection<int, User>  $users
      * @return array<int, array{branch_id:?int, branch_name:string, user_count:int, summary:array<string,int>, roots:array<int,array<string,mixed>>}>
      */
-    public function build(User $actor, Collection $users, ?int $selectedBranchId = null): array
+    public function build(User $actor, Collection $users, ?int $selectedBranchId = null, bool $isImpersonating = false): array
     {
         $activeUsers = $users
             ->filter(fn (User $user): bool => $user->is_active && $user->isAccountActive())
             ->values();
         $usersById = $activeUsers->keyBy('id');
+        $canManage = $this->canManageResolver($actor, $activeUsers, $isImpersonating);
 
         $groups = $activeUsers->groupBy(fn (User $user): string => $user->branch_id === null ? 'none' : (string) $user->branch_id);
 
-        $chart = $groups->map(function (Collection $groupUsers, string $groupKey) use ($actor, $usersById, $selectedBranchId): array {
+        $chart = $groups->map(function (Collection $groupUsers, string $groupKey) use ($actor, $canManage, $usersById, $selectedBranchId): array {
             $branchId = $groupKey === 'none' ? null : (int) $groupKey;
             $branchName = $groupUsers->first()?->branch?->name ?? 'Tanpa cabang utama';
 
-            return $this->chartForBranch($actor, $groupUsers, $usersById, $branchId, $branchName, $selectedBranchId);
+            return $this->chartForBranch($actor, $groupUsers, $usersById, $branchId, $branchName, $selectedBranchId, $canManage);
         })->values();
 
-        return $chart
+        $chart = $chart
             ->sortBy(fn (array $group): string => $group['branch_id'] === null ? 'zzzz' : $group['branch_name'])
             ->values()
             ->all();
+
+        return $this->annotateReplaceableTeams($chart);
+    }
+
+    /**
+     * Bulk equivalent of UserPolicy::update() visibility for chart actions.
+     * The server still enforces UserAdministrationService::assertCanManage()
+     * on every write; this only decides whether controls are shown.
+     *
+     * @param  Collection<int, User>  $activeUsers
+     */
+    private function canManageResolver(User $actor, Collection $activeUsers, bool $isImpersonating): Closure
+    {
+        if ($isImpersonating || ! $actor->hasPermission('users.update')) {
+            return fn (User $target): bool => false;
+        }
+
+        $manageableIds = $this->administration->visibleQuery($actor)
+            ->whereIn('id', $activeUsers->pluck('id'))
+            ->pluck('id')
+            ->map(fn ($id): int => (int) $id)
+            ->all();
+        $actorRank = $this->hierarchy->roleRank($actor);
+
+        return function (User $target) use ($actor, $actorRank, $manageableIds): bool {
+            if ($target->is($actor) || ! in_array((int) $target->id, $manageableIds, true)) {
+                return false;
+            }
+
+            return $actor->isSuperadmin()
+                || (! $target->isSuperadmin() && $this->hierarchy->roleRank($target) <= $actorRank);
+        };
+    }
+
+    /**
+     * @param  array<int, array{branch_id:?int, branch_name:string, user_count:int, summary:array<string,int>, roots:array<int,array<string,mixed>>}>  $chart
+     * @return array<int, array{branch_id:?int, branch_name:string, user_count:int, summary:array<string,int>, roots:array<int,array<string,mixed>>}>
+     */
+    private function annotateReplaceableTeams(array $chart): array
+    {
+        $membersByCoordinatorId = [];
+        $collectMembers = function (array $nodes) use (&$collectMembers, &$membersByCoordinatorId): void {
+            foreach ($nodes as $node) {
+                $user = $node['user'];
+                if ($user->hasPrimaryRole('sales') && ($node['coordinator_id'] ?? null) !== null) {
+                    $membersByCoordinatorId[(int) $node['coordinator_id']][] = [
+                        'id' => (int) $user->id,
+                        'branch_id' => $user->branch_id,
+                        'can_manage' => (bool) ($node['can_manage'] ?? false),
+                    ];
+                }
+                $collectMembers($node['children'] ?? []);
+            }
+        };
+
+        foreach ($chart as $group) {
+            $collectMembers($group['roots']);
+        }
+
+        $annotate = function (array $node) use (&$annotate, $membersByCoordinatorId): array {
+            if ($node['is_coordinator']) {
+                $members = $membersByCoordinatorId[(int) $node['user']->id] ?? [];
+                $node['team_member_ids'] = collect($members)->pluck('id')->sort()->values()->all();
+                $node['can_replace_team'] = ($node['can_manage'] ?? false)
+                    && ($node['replacement_destinations'] ?? []) !== []
+                    && $members !== []
+                    && collect($members)->every(fn (array $member): bool => $member['can_manage'] && $member['branch_id'] === $node['user']->branch_id);
+            }
+            $node['children'] = collect($node['children'] ?? [])
+                ->map(fn (array $child): array => $annotate($child))
+                ->values()
+                ->all();
+
+            return $node;
+        };
+
+        foreach ($chart as &$group) {
+            $group['roots'] = collect($group['roots'])
+                ->map(fn (array $root): array => $annotate($root))
+                ->values()
+                ->all();
+        }
+        unset($group);
+
+        return $chart;
     }
 
     /**
@@ -54,7 +142,7 @@ class OrganizationTeamChartService
      * @param  Collection<int, User>  $usersById
      * @return array{branch_id:?int, branch_name:string, user_count:int, summary:array<string,int>, roots:array<int,array<string,mixed>>}
      */
-    private function chartForBranch(User $actor, Collection $groupUsers, Collection $usersById, ?int $branchId, string $branchName, ?int $selectedBranchId): array
+    private function chartForBranch(User $actor, Collection $groupUsers, Collection $usersById, ?int $branchId, string $branchName, ?int $selectedBranchId, Closure $canManage): array
     {
         $effectiveMode = $this->mode->modeFor($actor, $branchId ?? $selectedBranchId ?? $actor->branch_id);
         $isGraphMode = $effectiveMode === 'graph';
@@ -68,7 +156,14 @@ class OrganizationTeamChartService
             ? []
             : ($isGraphMode ? $this->graphCoordinatorIds($salesUsers) : $this->legacyCoordinatorIds($salesUsers));
 
-        $infos = $groupUsers->mapWithKeys(function (User $user) use ($coordinatorBySalesId, $reportingParentByUserId, $usersById): array {
+        $manageableCoordinators = $groupUsers
+            ->filter(fn (User $user): bool => $user->hasPrimaryRole('sales_coordinator') && $canManage($user))
+            ->map(fn (User $user): array => ['id' => (int) $user->id, 'name' => $user->name])
+            ->sortBy('name')
+            ->values()
+            ->all();
+
+        $infos = $groupUsers->mapWithKeys(function (User $user) use ($canManage, $coordinatorBySalesId, $reportingParentByUserId, $usersById): array {
             $reportingParentId = $reportingParentByUserId[$user->id] ?? null;
             $reportingParent = $reportingParentId !== null ? $usersById->get($reportingParentId) : null;
             $coordinatorId = $user->hasPrimaryRole('sales')
@@ -91,6 +186,7 @@ class OrganizationTeamChartService
                 'reporting_parent' => $reportingParent,
                 'coordinator' => $coordinator,
                 'coordinator_id' => $coordinatorId,
+                'can_manage' => $canManage($user),
                 'without_coordinator' => $isSales && $coordinator === null,
                 'without_supervisor' => in_array($user->role?->slug, ['sales_coordinator', 'supervisor'], true) && $reportingParentId === null,
                 'cross_branch' => $crossBranch,
@@ -119,8 +215,8 @@ class OrganizationTeamChartService
             }
         }
 
-        $buildNode = function (int $userId) use (&$buildNode, $childrenByParentId, $infos, $memberCountByCoordinatorId): array {
-            $node = $this->node($infos[$userId], $memberCountByCoordinatorId);
+        $buildNode = function (int $userId) use (&$buildNode, $childrenByParentId, $infos, $manageableCoordinators, $memberCountByCoordinatorId): array {
+            $node = $this->node($infos[$userId], $memberCountByCoordinatorId, $manageableCoordinators);
             $node['children'] = collect($childrenByParentId[$userId] ?? [])
                 ->sortBy([
                     fn (int $childId): int => -$infos[$childId]['rank'],
@@ -158,12 +254,24 @@ class OrganizationTeamChartService
         ];
     }
 
-    /** @param array<string,mixed> $info @return array<string,mixed> */
-    private function node(array $info, array $memberCountByCoordinatorId): array
+    /**
+     * @param  array<string,mixed>  $info
+     * @param  array<int, array{id:int,name:string}>  $manageableCoordinators
+     * @return array<string,mixed>
+     */
+    private function node(array $info, array $memberCountByCoordinatorId, array $manageableCoordinators): array
     {
         /** @var User $user */
         $user = $info['user'];
         $isCoordinator = $user->hasPrimaryRole('sales_coordinator');
+        $isSales = $user->hasPrimaryRole('sales');
+        $moveDestinations = $isSales
+            ? collect($manageableCoordinators)
+                ->reject(fn (array $destination): bool => $destination['id'] === ($info['coordinator_id'] ?? null))
+                ->values()
+                ->all()
+            : [];
+        $canManage = (bool) ($info['can_manage'] ?? false);
 
         return [
             'user' => $user,
@@ -171,11 +279,23 @@ class OrganizationTeamChartService
             'member_count' => $isCoordinator ? (int) ($memberCountByCoordinatorId[$user->id] ?? 0) : 0,
             'is_coordinator' => $isCoordinator,
             'primary_project_name' => $isCoordinator ? $this->primaryProjectName($user) : null,
-            'sales_category_label' => $user->hasPrimaryRole('sales')
+            'sales_category_label' => $isSales
                 ? ($user->sales_category?->label() ?? 'Belum ditentukan')
                 : null,
+            'coordinator_id' => $info['coordinator_id'] ?? null,
             'coordinator_name' => $info['coordinator'] instanceof User ? $info['coordinator']->name : null,
             'supervisor_name' => $info['reporting_parent'] instanceof User ? $info['reporting_parent']->name : null,
+            'can_manage' => $canManage,
+            'can_move' => $isSales && $canManage && $moveDestinations !== [],
+            'move_destinations' => $moveDestinations,
+            'can_replace_team' => false,
+            'replacement_destinations' => $isCoordinator
+                ? collect($manageableCoordinators)
+                    ->reject(fn (array $destination): bool => $destination['id'] === (int) $user->id)
+                    ->values()
+                    ->all()
+                : [],
+            'team_member_ids' => [],
             'without_coordinator' => (bool) $info['without_coordinator'],
             'without_supervisor' => (bool) $info['without_supervisor'],
             'cross_branch' => (bool) $info['cross_branch'],

@@ -3,7 +3,7 @@
 @section('title', 'Struktur Organisasi')
 
 @section('content')
-<div x-data="organizationWorkspace(@js($flatNodes), @js(route('organization.move', ['user' => '__USER__'])), @js($unitMoveUrl), @js($removeStructureUrl), @js($movableUnitIds), @js($canMove))" data-org-default-view="tree" class="space-y-5 p-4 md:p-6" @keydown.escape.window="context = null; confirmation = false; unitConfirmation = false; removeConfirmation = false; closeOrganizationConflict(); cancelConnection()" @keydown.delete.window="requestRemoveSelected()">
+<div x-data="organizationWorkspace(@js($flatNodes), @js(route('organization.move', ['user' => '__USER__'])), @js($unitMoveUrl), @js($removeStructureUrl), @js($movableUnitIds), @js($canMove), @js($teamMoveUrl), @js($teamReplaceUrl))" data-org-default-view="tree" class="space-y-5 p-4 md:p-6" @keydown.escape.window="context = null; confirmation = false; unitConfirmation = false; removeConfirmation = false; closeOrganizationConflict(); cancelConnection()" @keydown.delete.window="requestRemoveSelected()">
     <div class="flex flex-wrap items-start justify-between gap-4 border-b-2 border-black pb-4">
         <div>
             <p class="font-[Helvetica] text-xs font-bold uppercase tracking-[0.16em] text-gray-600">Administrasi / Organisasi</p>
@@ -41,7 +41,7 @@
             <button type="button" x-show="viewMode === 'graph'" x-cloak @click="showUnitLinks = !showUnitLinks" class="min-h-11 border-2 border-black px-3 py-2" :class="showUnitLinks ? 'bg-[#e8eddc]' : 'bg-white'" x-text="showUnitLinks ? 'Sembunyikan relasi unit' : 'Tampilkan relasi unit'"></button>
         </div>
         <p data-org-drop-instructions x-show="viewMode !== 'tree'" class="w-full font-[Helvetica] text-xs text-gray-600">Tarik kartu pengguna ke kartu user lain untuk menetapkan atasan, atau ke area Pusat/Cabang untuk memindahkan unit. Gunakan socket atau tindakan keyboard sebagai alternatif drag. Tekan <strong>Delete</strong> untuk mengeluarkan pengguna dari struktur tanpa menghapus akun.</p>
-        <p x-show="viewMode === 'tree'" x-cloak class="w-full font-[Helvetica] text-xs text-gray-600">Bagan Tim hanya untuk melihat. Setiap pengguna ditempatkan menurut cabang utama dan muncul satu kali. Gunakan pencarian nama untuk membuka jalurnya; klik nama untuk membuka Edit Pengguna bila Anda berhak.</p>
+        <p x-show="viewMode === 'tree'" x-cloak class="w-full font-[Helvetica] text-xs text-gray-600">Setiap pengguna ditempatkan menurut cabang utama dan muncul satu kali. Gunakan pencarian nama untuk membuka jalurnya; klik nama untuk membuka Edit Pengguna bila Anda berhak. Sales dapat dipindah dengan tombol Pindah atau dengan menyeret kartunya ke kartu koordinator, selalu setelah konfirmasi.</p>
     </div>
 
     <div class="org-workspace">
@@ -184,6 +184,44 @@
             </div>
         </div>
     </div>
+
+    <x-crm.modal name="team-move-sales" title="Pindah Sales ke Koordinator" description="Perubahan hanya terjadi setelah Anda menekan tombol konfirmasi.">
+        <form @submit.prevent="submitTeamMove" class="space-y-4">
+            <p class="text-sm">Pindahkan <strong x-text="teamMove.salesName"></strong> dari tim <strong x-text="teamMove.fromName"></strong> ke:</p>
+            <x-crm.field label="Koordinator tujuan" for="team-move-destination">
+                <select id="team-move-destination" x-model="teamMove.destinationId" required class="crm-control">
+                    <option value="" disabled>Pilih koordinator</option>
+                    <template x-for="destination in teamMove.destinations" :key="destination.id">
+                        <option :value="destination.id" :selected="String(destination.id) === String(teamMove.destinationId)" x-text="destination.name"></option>
+                    </template>
+                </select>
+            </x-crm.field>
+            <p class="text-xs text-gray-600">Peran, status Sales, cabang utama, proyek, Atasan Langsung, pemilik lead, dan target tidak berubah. Riwayat penugasan lama ditutup dan dicatat atas nama Anda.</p>
+            <div class="flex flex-wrap justify-end gap-2">
+                <x-crm.button type="button" variant="secondary" @click="$dispatch('oasis:modal-close', { name: 'team-move-sales' })">Batal</x-crm.button>
+                <x-crm.button type="submit" variant="primary" x-bind:disabled="teamMove.saving || !teamMove.destinationId"><span x-text="teamMove.saving ? 'Memproses...' : 'Pindahkan'"></span></x-crm.button>
+            </div>
+        </form>
+    </x-crm.modal>
+
+    <x-crm.modal name="team-replace-coordinator" title="Ganti Koordinator" description="Seluruh anggota tim berpindah sekaligus setelah Anda menekan tombol konfirmasi.">
+        <form @submit.prevent="submitTeamReplace" class="space-y-4">
+            <p class="text-sm">Seluruh anggota tim <strong x-text="teamReplace.coordinatorName"></strong> (<span x-text="teamReplace.memberCount"></span> sales) akan dipindah ke:</p>
+            <x-crm.field label="Koordinator pengganti" for="team-replace-destination">
+                <select id="team-replace-destination" x-model="teamReplace.destinationId" required class="crm-control">
+                    <option value="" disabled>Pilih koordinator pengganti</option>
+                    <template x-for="destination in teamReplace.destinations" :key="destination.id">
+                        <option :value="destination.id" :selected="String(destination.id) === String(teamReplace.destinationId)" x-text="destination.name"></option>
+                    </template>
+                </select>
+            </x-crm.field>
+            <p class="text-xs text-gray-600">Peran, status Sales, cabang utama, proyek, Atasan Langsung, pemilik lead, dan target setiap anggota tidak berubah. Riwayat penugasan lama ditutup dan dicatat atas nama Anda.</p>
+            <div class="flex flex-wrap justify-end gap-2">
+                <x-crm.button type="button" variant="secondary" @click="$dispatch('oasis:modal-close', { name: 'team-replace-coordinator' })">Batal</x-crm.button>
+                <x-crm.button type="submit" variant="primary" x-bind:disabled="teamReplace.saving || !teamReplace.destinationId"><span x-text="teamReplace.saving ? 'Memproses...' : 'Pindahkan seluruh tim'"></span></x-crm.button>
+            </div>
+        </form>
+    </x-crm.modal>
 
     <div x-show="conflictOpen" x-cloak class="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-labelledby="organization-conflict-title" @click.self="closeOrganizationConflict()">
         <div x-ref="organizationConflictDialog" @keydown.tab="trapOrganizationConflictFocus($event)" class="w-full max-w-md border-2 border-black bg-white p-5 shadow-[6px_6px_0_#000]">

@@ -6,7 +6,7 @@ export default function organizationWorkspace(nodes, moveUrl, unitMoveUrl, remov
         removeStructureUrl,
         movableUnitIds,
         canMove,
-        viewMode: 'graph',
+        viewMode: 'tree',
         showUnitLinks: false,
         search: '',
         selected: null,
@@ -48,6 +48,7 @@ export default function organizationWorkspace(nodes, moveUrl, unitMoveUrl, remov
             });
             window.addEventListener('resize', this.resizeHandler);
             this.$watch('search', () => this.$nextTick(() => {
+                this.openTeamChartSearchPath();
                 this.fitView();
                 this.refreshConnectors();
             }));
@@ -123,6 +124,32 @@ export default function organizationWorkspace(nodes, moveUrl, unitMoveUrl, remov
             const node = this.nodes.find((item) => String(item.id) === String(id));
 
             return `${node?.name || ''} ${node?.role || ''}`.toLowerCase().includes(this.search.toLowerCase());
+        },
+
+        openTeamChartSearchPath() {
+            const query = this.search.trim().toLowerCase();
+            const items = [...document.querySelectorAll('[data-team-chart-item]')];
+
+            items.forEach((item) => item.classList.remove('org-team-search-match'));
+
+            if (!query) return;
+
+            items.forEach((item) => {
+                const name = (item.getAttribute('data-team-name') || '').toLowerCase();
+                const role = (item.getAttribute('data-team-role') || '').toLowerCase();
+
+                if (!name.includes(query) && !role.includes(query)) return;
+
+                item.classList.add('org-team-search-match');
+
+                let ancestor = item.parentElement;
+                while (ancestor) {
+                    if (ancestor.tagName === 'DETAILS') {
+                        ancestor.open = true;
+                    }
+                    ancestor = ancestor.parentElement;
+                }
+            });
         },
 
         select(id) {

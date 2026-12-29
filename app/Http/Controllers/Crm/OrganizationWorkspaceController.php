@@ -12,6 +12,7 @@ use App\Models\OrganizationUnit;
 use App\Models\User;
 use App\Services\OrganizationGraphService;
 use App\Services\OrganizationScopeService;
+use App\Services\OrganizationTeamChartService;
 use App\Services\WorkspaceAccessService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -24,6 +25,7 @@ class OrganizationWorkspaceController extends Controller
         private readonly OrganizationGraphService $graph,
         private readonly OrganizationScopeService $scope,
         private readonly WorkspaceAccessService $workspace,
+        private readonly OrganizationTeamChartService $teamChart,
     ) {}
 
     public function index(Request $request): View
@@ -54,6 +56,7 @@ class OrganizationWorkspaceController extends Controller
         $nodes = $this->nodes($units, $users, $assignments);
 
         return view('crm.organization.index', [
+            'teamChart' => $this->teamChart->build($actor, $users, $selectedBranchId),
             'nodes' => $nodes,
             'flatNodes' => collect($nodes)->flatMap(fn (array $node) => $this->flatten($node))->values(),
             'branches' => $this->workspace->accessibleBranches($actor),

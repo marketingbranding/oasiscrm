@@ -422,6 +422,11 @@
     animation: oasis-context-in var(--oasis-duration-fast) var(--oasis-ease-standard);
 }
 
+.org-team-search-match > details > summary,
+.org-team-search-match > div {
+    background: var(--oasis-yellow);
+}
+
 .crm-choice-chip {
     display: inline-flex;
     min-height: 2.75rem;

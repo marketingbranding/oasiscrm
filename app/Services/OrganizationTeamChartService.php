@@ -187,7 +187,10 @@ class OrganizationTeamChartService
                 'coordinator' => $coordinator,
                 'coordinator_id' => $coordinatorId,
                 'can_manage' => $canManage($user),
-                'without_coordinator' => $isSales && $coordinator === null,
+                // Keep this predicate aligned with AdminUserUpdateRequest::validDirectSupervisor(); verified email is an explicit chart requirement.
+                'without_coordinator' => $isSales
+                    && $coordinator === null
+                    && ! $this->hasValidDirectSupervisor($reportingParent, $user),
                 'without_supervisor' => in_array($user->role?->slug, ['sales_coordinator', 'supervisor'], true) && $reportingParentId === null,
                 'cross_branch' => $crossBranch,
             ]];
@@ -300,6 +303,19 @@ class OrganizationTeamChartService
             'without_supervisor' => (bool) $info['without_supervisor'],
             'cross_branch' => (bool) $info['cross_branch'],
         ];
+    }
+
+    private function hasValidDirectSupervisor(?User $reportingParent, User $sales): bool
+    {
+        if (! $reportingParent instanceof User) {
+            return false;
+        }
+
+        return $reportingParent->is_active
+            && $reportingParent->isAccountActive()
+            && $reportingParent->hasVerifiedEmail()
+            && in_array($reportingParent->role?->slug, ['supervisor', 'branch_manager', 'manager'], true)
+            && (int) $reportingParent->branch_id === (int) $sales->branch_id;
     }
 
     private function primaryProjectName(User $user): ?string

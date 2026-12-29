@@ -52,6 +52,21 @@ class SalesAttendanceTest extends TestCase
         $this->assertSame('Proyek Aktif', $location['point']->name);
     }
 
+    public function test_br_attendance_chooses_farther_point_when_nearer_point_is_outside_radius(): void
+    {
+        $branch = Branch::create(['code' => 'BGR', 'name' => 'Cabang Bogor', 'is_active' => true]);
+        $user = $this->salesUser($branch);
+        $nearOutside = LocationPoint::create(['name' => 'Titik Dekat di Luar Radius', 'latitude' => 0, 'longitude' => 0, 'radius_meter' => 100, 'is_active' => true]);
+        $nearOutside->branches()->attach($branch);
+        $farInside = LocationPoint::create(['name' => 'Titik Lebih Jauh di Dalam Radius', 'latitude' => 0, 'longitude' => 0.002, 'radius_meter' => 150, 'is_active' => true]);
+        $farInside->branches()->attach($branch);
+
+        $location = $this->service()->nearestEligiblePoint($user, CarbonImmutable::parse('2026-12-29', 'Asia/Jakarta'), 0, 0.0009);
+
+        $this->assertSame($farInside->id, $location['point']->id);
+        $this->assertTrue($location['within_radius']);
+    }
+
     public function test_br_attendance_ignores_inactive_or_expired_project_assignments(): void
     {
         $user = $this->salesUser();
@@ -115,7 +130,7 @@ class SalesAttendanceTest extends TestCase
         $this->assertSame(1, SalesAttendance::query()->where('user_id', $user->id)->count());
     }
 
-    public function test_br_attendance_rejects_duplicate_check_in_and_checkout_before_storing_a_second_photo(): void
+    public function test_br_attendance_rejects_duplicate_check_in_without_storing_a_second_photo(): void
     {
         $branch = Branch::create(['code' => 'YGY', 'name' => 'Cabang Yogyakarta', 'is_active' => true]);
         $user = $this->salesUser($branch);
@@ -125,10 +140,47 @@ class SalesAttendanceTest extends TestCase
         $images->shouldReceive('store')->once()->andReturn(['storage_path' => 'sales-agenda-evidence/1.webp']);
         $service = $this->service($images);
         $this->travelTo(CarbonImmutable::parse('2026-12-29 08:00:00', 'Asia/Jakarta'));
-        $attendance = $service->checkIn($user, ['latitude' => 0, 'longitude' => 0, 'accuracy' => 10], $this->photo());
+        $service->checkIn($user, ['latitude' => 0, 'longitude' => 0, 'accuracy' => 10], $this->photo());
 
         $this->expectException(ValidationException::class);
         $service->checkIn($user, ['latitude' => 0, 'longitude' => 0, 'accuracy' => 10], $this->photo());
+    }
+
+    public function test_br_attendance_rejects_checkout_before_check_in_without_storing_a_photo(): void
+    {
+        $branch = Branch::create(['code' => 'SLO', 'name' => 'Cabang Solo', 'is_active' => true]);
+        $user = $this->salesUser($branch);
+        $point = LocationPoint::create(['name' => 'Kantor Solo', 'latitude' => 0, 'longitude' => 0, 'radius_meter' => 150, 'is_active' => true]);
+        $point->branches()->attach($branch);
+        $attendance = SalesAttendance::create(['user_id' => $user->id, 'attendance_date' => '2026-12-29']);
+        $images = Mockery::mock(SalesAgendaEvidenceImageService::class);
+        $images->shouldReceive('store')->never();
+        $service = $this->service($images);
+        $this->travelTo(CarbonImmutable::parse('2026-12-29 08:00:00', 'Asia/Jakarta'));
+
+        $this->expectException(ValidationException::class);
+        $service->checkOut($user, $attendance, ['latitude' => 0, 'longitude' => 0, 'accuracy' => 10], $this->photo());
+    }
+
+    public function test_br_attendance_rejects_duplicate_checkout_without_storing_a_third_photo(): void
+    {
+        $branch = Branch::create(['code' => 'DPS', 'name' => 'Cabang Denpasar', 'is_active' => true]);
+        $user = $this->salesUser($branch);
+        $point = LocationPoint::create(['name' => 'Kantor Denpasar', 'latitude' => 0, 'longitude' => 0, 'radius_meter' => 150, 'is_active' => true]);
+        $point->branches()->attach($branch);
+        $images = Mockery::mock(SalesAgendaEvidenceImageService::class);
+        $images->shouldReceive('store')->twice()->andReturnUsing(static function (): array {
+            static $index = 0;
+            $index++;
+
+            return ['storage_path' => "sales-agenda-evidence/{$index}.webp"];
+        });
+        $service = $this->service($images);
+        $this->travelTo(CarbonImmutable::parse('2026-12-29 08:00:00', 'Asia/Jakarta'));
+        $attendance = $service->checkIn($user, ['latitude' => 0, 'longitude' => 0, 'accuracy' => 10], $this->photo());
+        $service->checkOut($user, $attendance, ['latitude' => 0, 'longitude' => 0, 'accuracy' => 10], $this->photo());
+
+        $this->expectException(ValidationException::class);
         $service->checkOut($user, $attendance, ['latitude' => 0, 'longitude' => 0, 'accuracy' => 10], $this->photo());
     }
 

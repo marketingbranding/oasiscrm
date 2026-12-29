@@ -16,11 +16,62 @@ function distanceInMeters(latitudeA, longitudeA, latitudeB, longitudeB) {
     return earthRadius * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
+export function waitForVideoMetadata(video, timeoutMs = 10000) {
+    if (video.videoWidth && video.videoHeight) {
+        return Promise.resolve();
+    }
+
+    return new Promise((resolve, reject) => {
+        let timeoutId;
+        const cleanup = () => {
+            video.removeEventListener('loadedmetadata', onLoadedMetadata);
+            video.removeEventListener('error', onError);
+            clearTimeout(timeoutId);
+        };
+        const onLoadedMetadata = () => {
+            cleanup();
+            resolve();
+        };
+        const onError = () => {
+            cleanup();
+            reject(new Error('camera_metadata'));
+        };
+
+        timeoutId = setTimeout(() => {
+            cleanup();
+            reject(new Error('camera_metadata_timeout'));
+        }, timeoutMs);
+        video.addEventListener('loadedmetadata', onLoadedMetadata, { once: true });
+        video.addEventListener('error', onError, { once: true });
+    });
+}
+
+export function locateDevice(geolocation) {
+    return new Promise(resolve => {
+        if (!geolocation) {
+            resolve(null);
+            return;
+        }
+
+        geolocation.getCurrentPosition(resolve, () => resolve(null), {
+            enableHighAccuracy: true,
+            maximumAge: 0,
+            timeout: 15000,
+        });
+    });
+}
+
 export function nearestPoint(points, latitude, longitude) {
-    return points.reduce((nearest, point) => {
-        const distance = distanceInMeters(latitude, longitude, Number(point.latitude), Number(point.longitude));
-        if (!nearest || distance < nearest.distance) {
-            return { point, distance };
+    const candidates = points.map(point => ({
+        point,
+        distance: distanceInMeters(latitude, longitude, Number(point.latitude), Number(point.longitude)),
+    }));
+    const withinRadius = candidates.filter(candidate => Number.isFinite(Number(candidate.point.radius_meter))
+        && candidate.distance <= Number(candidate.point.radius_meter));
+
+    return (withinRadius.length ? withinRadius : candidates).reduce((nearest, candidate) => {
+        if (!nearest || candidate.distance < nearest.distance) {
+            return candidate;
         }
 
         return nearest;
@@ -55,7 +106,7 @@ export default function registerSalesAttendance(Alpine) {
         },
 
         get canSubmit() {
-            return !this.pending && !this.complete && this.points.length > 0 && this.photo && this.latitude !== null && this.accuracy !== null;
+            return !this.pending && !this.complete && this.points.length > 0 && this.photo && this.latitude !== null && this.longitude !== null && this.accuracy !== null;
         },
 
         get actionLabel() {
@@ -88,9 +139,17 @@ export default function registerSalesAttendance(Alpine) {
                     audio: false,
                     video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
                 });
-                this.$refs.video.srcObject = this.stream;
+                const video = this.$refs.video;
+                video.srcObject = this.stream;
+                if (!video.videoWidth || !video.videoHeight) {
+                    await waitForVideoMetadata(video);
+                }
+                if (!video.videoWidth || !video.videoHeight) {
+                    throw new Error('camera_metadata');
+                }
                 this.cameraState = 'ready';
             } catch (error) {
+                this.stopCamera();
                 this.cameraState = 'error';
                 this.error = 'Kamera tidak dapat diaktifkan. Izinkan kamera lalu coba lagi.';
             }
@@ -129,21 +188,22 @@ export default function registerSalesAttendance(Alpine) {
             }, 'image/webp', 0.82);
         },
 
-        locate() {
+        async locate() {
             this.error = '';
-            if (!navigator.geolocation) {
-                this.error = 'Peramban ini tidak mendukung lokasi GPS.';
-                return;
+            const position = await locateDevice(navigator.geolocation);
+            if (!position) {
+                this.error = navigator.geolocation
+                    ? 'Lokasi GPS belum tersedia. Aktifkan lokasi lalu coba ambil foto lagi.'
+                    : 'Peramban ini tidak mendukung lokasi GPS.';
+                return false;
             }
 
-            navigator.geolocation.getCurrentPosition(position => {
-                this.latitude = position.coords.latitude;
-                this.longitude = position.coords.longitude;
-                this.accuracy = position.coords.accuracy;
-                this.nearest = nearestPoint(this.points, this.latitude, this.longitude);
-            }, () => {
-                this.error = 'Lokasi GPS belum tersedia. Aktifkan lokasi lalu coba ambil foto lagi.';
-            }, { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 });
+            this.latitude = position.coords.latitude;
+            this.longitude = position.coords.longitude;
+            this.accuracy = position.coords.accuracy;
+            this.nearest = nearestPoint(this.points, this.latitude, this.longitude);
+
+            return true;
         },
 
         async submit() {
@@ -153,13 +213,18 @@ export default function registerSalesAttendance(Alpine) {
 
             this.pending = true;
             this.error = '';
-            const payload = new FormData();
-            payload.append('photo', this.photo, this.photo.name);
-            payload.append('latitude', String(this.latitude));
-            payload.append('longitude', String(this.longitude));
-            payload.append('accuracy', String(this.accuracy));
 
             try {
+                if (! await this.locate()) {
+                    return;
+                }
+
+                const payload = new FormData();
+                payload.append('photo', this.photo, this.photo.name);
+                payload.append('latitude', String(this.latitude));
+                payload.append('longitude', String(this.longitude));
+                payload.append('accuracy', String(this.accuracy));
+
                 const response = await fetch(this.phase === 'check_out' ? config.checkOutUrl : this.submitUrl, {
                     method: 'POST',
                     credentials: 'same-origin',

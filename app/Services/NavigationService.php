@@ -53,7 +53,7 @@ class NavigationService
                 $user->hasScopedPermission('sales_pocketbook')
                     ? $this->item('Buku Saku Sales', 'sales-pocketbook.index', 'sales', 'sales', ['sales-pocketbook.*', 'sales-leads.*', 'sales-agendas.*', 'sales-reminders.*'], $routeName, 'sales_pocketbook', $moduleMaintenance)
                     : null,
-                $this->attendance->isVisibleToday($user)
+                $this->attendance->isEligible($user)
                     ? $this->item('Absensi Sales OJT', 'sales-attendance.index', 'clock', 'sales', ['sales-attendance.*'], $routeName, 'sales_pocketbook', $moduleMaintenance)
                     : null,
                 ! $isSales && FeatureFlag::enabled('org_hierarchical_monitoring') && ($user->hasPermission('sales_pocketbook.view_team') || $user->hasPermission('sales_pocketbook.view_branch'))

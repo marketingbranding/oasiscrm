@@ -140,19 +140,29 @@ class SalesAttendanceService
     {
         $this->validateCoordinates($latitude, $longitude);
         $nearest = null;
+        $nearestWithinRadius = null;
 
         foreach ($this->eligiblePoints($user, $date) as $point) {
             $distance = $this->distanceInMeters($latitude, $longitude, (float) $point->latitude, (float) $point->longitude);
-            if ($nearest === null || $distance < $nearest['distance_meter'] || ($distance === $nearest['distance_meter'] && $point->id < $nearest['point']->id)) {
-                $nearest = [
-                    'point' => $point,
-                    'distance_meter' => $distance,
-                    'within_radius' => $distance <= $point->radius_meter,
-                ];
+            $candidate = [
+                'point' => $point,
+                'distance_meter' => $distance,
+                'within_radius' => $distance <= $point->radius_meter,
+            ];
+            $isCloser = $nearest === null
+                || $distance < $nearest['distance_meter']
+                || ($distance === $nearest['distance_meter'] && $point->id < $nearest['point']->id);
+
+            if ($isCloser) {
+                $nearest = $candidate;
+            }
+
+            if ($candidate['within_radius'] && ($nearestWithinRadius === null || $isCloser || $distance < $nearestWithinRadius['distance_meter'])) {
+                $nearestWithinRadius = $candidate;
             }
         }
 
-        return $nearest;
+        return $nearestWithinRadius ?? $nearest;
     }
 
     public function checkIn(User $user, array $input, UploadedFile $photo): SalesAttendance

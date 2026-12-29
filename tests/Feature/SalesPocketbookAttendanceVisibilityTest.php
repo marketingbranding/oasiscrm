@@ -96,20 +96,33 @@ class SalesPocketbookAttendanceVisibilityTest extends TestCase
 
         $user->update(['sales_category' => SalesCategory::Inhouse->value]);
         $this->assertFalse(app(SalesDailyReminderService::class)->state($user)['attendanceVisible']);
+        $this->assertNotContains('Absensi Sales OJT', $this->navigationLabels($user));
 
         $user->update(['sales_category' => SalesCategory::Ojt->value]);
         AppSetting::query()->where('key', 'sales_attendance_ojt')->update(['value' => ['mode' => 'off', 'branch_ids' => []]]);
         app(AppSettingResolver::class)->forget('sales_attendance_ojt');
         $this->assertFalse(app(SalesDailyReminderService::class)->state($user)['attendanceVisible']);
+        $this->assertNotContains('Absensi Sales OJT', $this->navigationLabels($user));
 
         AppSetting::query()->where('key', 'sales_attendance_ojt')->update(['value' => ['mode' => 'all', 'branch_ids' => []]]);
         app(AppSettingResolver::class)->forget('sales_attendance_ojt');
         CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-27 08:00:00', config('app.timezone')));
         $this->assertFalse(app(SalesDailyReminderService::class)->state($user)['attendanceVisible']);
+        $this->assertContains('Absensi Sales OJT', $this->navigationLabels($user));
 
         CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-28 08:00:00', config('app.timezone')));
         Holiday::create(['date' => '2026-12-28', 'name' => 'Libur uji absensi']);
         $this->assertFalse(app(SalesDailyReminderService::class)->state($user)['attendanceVisible']);
+        $this->assertContains('Absensi Sales OJT', $this->navigationLabels($user));
+    }
+
+    /** @return list<string> */
+    private function navigationLabels(User $user): array
+    {
+        return collect(app(NavigationService::class)->forUser($user))
+            ->flatMap(fn (array $group): array => $group['children'])
+            ->pluck('label')
+            ->all();
     }
 
     private function ojtSales(): User

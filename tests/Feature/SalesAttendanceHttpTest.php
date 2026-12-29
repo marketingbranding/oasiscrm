@@ -26,7 +26,7 @@ class SalesAttendanceHttpTest extends TestCase
         $user = $this->salesUser();
         $this->enableRollout($user->branch_id);
         $service = Mockery::mock(SalesAttendanceService::class);
-        $service->shouldReceive('isEligible')->once()->andReturnTrue();
+        $service->shouldReceive('isEligible')->zeroOrMoreTimes()->andReturnTrue();
         $service->shouldReceive('isVisibleToday')->zeroOrMoreTimes()->andReturnFalse();
         $service->shouldReceive('state')->once()->andReturn([
             'attendance' => null,

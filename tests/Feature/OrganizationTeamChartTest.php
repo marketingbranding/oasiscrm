@@ -83,26 +83,87 @@ class OrganizationTeamChartTest extends TestCase
         $this->assertSame('Inhouse', $nodesById->get($salesTeam->id)['sales_category_label']);
         $this->assertSame('OJT', $nodesById->get($salesWithoutCoordinator->id)['sales_category_label']);
         $this->assertSame('Belum ditentukan', $nodesById->get($salesExpired->id)['sales_category_label']);
-        $this->assertTrue($nodesById->get($salesWithoutCoordinator->id)['without_coordinator']);
-        $this->assertTrue($nodesById->get($salesExpired->id)['without_coordinator']);
+        $this->assertFalse($nodesById->get($salesWithoutCoordinator->id)['without_coordinator']);
+        $this->assertFalse($nodesById->get($salesExpired->id)['without_coordinator']);
         $this->assertFalse($nodesById->get($salesTeam->id)['without_coordinator']);
         $this->assertSame(0, $nodesById->get($emptyCoordinator->id)['member_count']);
         $this->assertTrue($nodesById->get($spvWithoutParent->id)['without_supervisor']);
         $this->assertFalse($nodesById->get($bm->id)['without_supervisor']);
 
         $this->assertSame([
-            'sales_tanpa_koordinator' => 2,
+            'sales_tanpa_koordinator' => 0,
             'koordinator_tanpa_anggota' => 1,
             'pimpinan_tanpa_atasan' => 1,
             'cabang_berbeda' => 0,
         ], $sloGroup['summary']);
 
         $response->assertSeeText('Belum ada tim');
-        $response->assertSeeText('Tanpa koordinator');
+        $response->assertDontSeeText('Tanpa koordinator');
         $response->assertSeeText('Tanpa atasan');
-        $response->assertSeeText('Sales tanpa koordinator: 2');
+        $response->assertSeeText('Atasan: Spv Slo');
+        $response->assertDontSeeText('Sales tanpa koordinator: 0');
         $response->assertSee(route('admin-users.edit', $salesTeam), false);
         $response->assertDontSee(route('admin-users.edit', $actor), false);
+    }
+
+    public function test_wp2581_sales_directly_under_valid_supervisors_are_not_without_coordinator(): void
+    {
+        $slo = Branch::create(['name' => 'SLO', 'code' => 'SLO', 'is_active' => true]);
+        $mgl = Branch::create(['name' => 'MGL', 'code' => 'MGL', 'is_active' => true]);
+        $actor = $this->user('superadmin', $slo, 'Actor Superadmin');
+        $supervisor = $this->user('supervisor', $slo, 'Spv Sah', supervisor: $actor);
+        $branchManager = $this->user('branch_manager', $slo, 'Bm Sah', supervisor: $actor);
+        $manager = $this->user('manager', $slo, 'Manager Sah', supervisor: $actor);
+        $invalidRole = $this->user('sales_coordinator', $slo, 'Koor Bukan Atasan', supervisor: $actor);
+        $otherBranchSupervisor = $this->user('supervisor', $mgl, 'Spv Cabang Lain');
+        $inactiveSupervisor = $this->user('supervisor', $slo, 'Spv Nonaktif', supervisor: $actor);
+        $inactiveSupervisor->forceFill(['is_active' => false, 'account_status' => AccountStatus::Inactive])->saveQuietly();
+        $unverifiedSupervisor = $this->user('supervisor', $slo, 'Spv Belum Terverifikasi', supervisor: $actor);
+        $unverifiedSupervisor->forceFill(['email_verified_at' => null])->saveQuietly();
+        $staleCoordinator = $this->user('sales_coordinator', $slo, 'Koor Nonaktif');
+        $staleCoordinator->forceFill(['is_active' => false, 'account_status' => AccountStatus::Inactive])->saveQuietly();
+
+        $salesUnderSupervisor = $this->user('sales', $slo, 'Sales Di Bawah Spv', supervisor: $supervisor);
+        $salesUnderBranchManager = $this->user('sales', $slo, 'Sales Di Bawah Bm', supervisor: $branchManager);
+        $salesUnderManager = $this->user('sales', $slo, 'Sales Di Bawah Manager', supervisor: $manager);
+        $salesWithoutEither = $this->user('sales', $slo, 'Sales Tanpa Keduanya');
+        $salesWithOtherBranchSupervisor = $this->user('sales', $slo, 'Sales Atasan Beda Cabang', supervisor: $otherBranchSupervisor);
+        $salesWithInvalidRole = $this->user('sales', $slo, 'Sales Atasan Tidak Sah', supervisor: $invalidRole);
+        $salesWithInactiveSupervisor = $this->user('sales', $slo, 'Sales Atasan Nonaktif', supervisor: $inactiveSupervisor);
+        $salesWithUnverifiedSupervisor = $this->user('sales', $slo, 'Sales Atasan Belum Terverifikasi', supervisor: $unverifiedSupervisor);
+        $salesWithStaleCoordinator = $this->user('sales', $slo, 'Sales Koordinator Basi', supervisor: $supervisor);
+        SalesCoordinatorSales::create([
+            'coordinator_user_id' => $staleCoordinator->id,
+            'sales_user_id' => $salesWithStaleCoordinator->id,
+            'is_active' => true,
+            'started_at' => today()->subWeek(),
+            'ended_at' => null,
+        ]);
+
+        // Keep this matrix aligned with AdminUserUpdateRequest::validDirectSupervisor().
+        $response = $this->actingAs($actor)->get(route('organization.index'))->assertOk();
+        $nodesById = $this->flattenTeamChart($response->viewData('teamChart'));
+
+        $this->assertFalse($nodesById->get($salesUnderSupervisor->id)['without_coordinator']);
+        $this->assertFalse($nodesById->get($salesUnderBranchManager->id)['without_coordinator']);
+        $this->assertFalse($nodesById->get($salesUnderManager->id)['without_coordinator']);
+        $this->assertTrue($nodesById->get($salesWithoutEither->id)['without_coordinator']);
+        $this->assertTrue($nodesById->get($salesWithOtherBranchSupervisor->id)['without_coordinator']);
+        $this->assertTrue($nodesById->get($salesWithInvalidRole->id)['without_coordinator']);
+        $this->assertTrue($nodesById->get($salesWithInactiveSupervisor->id)['without_coordinator']);
+        $this->assertTrue($nodesById->get($salesWithUnverifiedSupervisor->id)['without_coordinator']);
+        $this->assertFalse($nodesById->get($salesWithStaleCoordinator->id)['without_coordinator']);
+
+        $this->assertSame('Spv Sah', $nodesById->get($salesUnderSupervisor->id)['supervisor_name']);
+        $this->assertSame('Bm Sah', $nodesById->get($salesUnderBranchManager->id)['supervisor_name']);
+        $this->assertSame('Manager Sah', $nodesById->get($salesUnderManager->id)['supervisor_name']);
+        $content = $response->getContent();
+        $this->assertStringContainsString('Atasan: Spv Sah', $this->teamNodeMarkup($content, 'Sales Di Bawah Spv'));
+        $this->assertStringContainsString('Atasan: Bm Sah', $this->teamNodeMarkup($content, 'Sales Di Bawah Bm'));
+        $this->assertStringContainsString('Atasan: Manager Sah', $this->teamNodeMarkup($content, 'Sales Di Bawah Manager'));
+        $this->assertStringContainsString('Atasan: Spv Sah', $this->teamNodeMarkup($content, 'Sales Koordinator Basi'));
+        $this->assertStringContainsString('Tanpa koordinator', $this->teamNodeMarkup($content, 'Sales Tanpa Keduanya'));
+        $this->assertSame(5, collect($response->viewData('teamChart'))->sum(fn (array $group): int => $group['summary']['sales_tanpa_koordinator']));
     }
 
     public function test_wp256_bagan_tim_marks_cross_branch_relations_without_moving_users_between_branch_groups(): void
@@ -163,11 +224,13 @@ class OrganizationTeamChartTest extends TestCase
         $spvLegacyWrongTarget = $this->user('supervisor', $slo, 'Spv Legacy Salah');
         $coordinator = $this->user('sales_coordinator', $slo, 'Koor Graf', supervisor: $spvLegacyWrongTarget);
         $sales = $this->user('sales', $slo, 'Sales Graf', supervisor: $spvLegacyWrongTarget, salesCategory: SalesCategory::Inhouse);
+        $salesDirect = $this->user('sales', $slo, 'Sales Langsung Graf', supervisor: $spvLegacyWrongTarget);
 
         $graph = app(OrganizationGraphService::class);
         $graph->assign($spvGraph, $bm);
         $graph->assign($coordinator, $spvGraph);
         $graph->assignSalesTeamMember($sales, $coordinator);
+        $graph->assign($salesDirect, $spvGraph);
         $coordinator->forceFill(['supervisor_user_id' => $spvLegacyWrongTarget->id])->saveQuietly();
         $sales->forceFill(['supervisor_user_id' => $spvLegacyWrongTarget->id])->saveQuietly();
 
@@ -175,9 +238,11 @@ class OrganizationTeamChartTest extends TestCase
         $nodesById = $this->flattenTeamChart($response->viewData('teamChart'));
 
         $this->assertSame([$spvGraph->id], $this->childIds($nodesById, $bm->id));
-        $this->assertSame([$coordinator->id], $this->childIds($nodesById, $spvGraph->id));
+        $this->assertSame([$coordinator->id, $salesDirect->id], $this->childIds($nodesById, $spvGraph->id));
         $this->assertSame([$sales->id], $this->childIds($nodesById, $coordinator->id));
         $this->assertSame([], $this->childIds($nodesById, $spvLegacyWrongTarget->id));
+        $this->assertFalse($nodesById->get($salesDirect->id)['without_coordinator']);
+        $this->assertSame('Spv Graf', $nodesById->get($salesDirect->id)['supervisor_name']);
     }
 
     public function test_wp256_bagan_tim_requires_organization_view_and_rejects_branch_outside_access(): void
@@ -242,7 +307,7 @@ class OrganizationTeamChartTest extends TestCase
         $actor = $this->user('superadmin', $slo, 'Actor Superadmin');
         $bm = $this->user('branch_manager', $slo, 'Bm Slo');
         $spv = $this->user('supervisor', $slo, 'Spv Slo', supervisor: $bm);
-        $this->user('sales', $slo, 'Sales Tanpa Koor', supervisor: $spv, salesCategory: SalesCategory::Ojt);
+        $this->user('sales', $slo, 'Sales Tanpa Koor', salesCategory: SalesCategory::Ojt);
 
         $response = $this->actingAs($actor)->get(route('organization.index'))->assertOk();
         $group = collect($response->viewData('teamChart'))->firstWhere('branch_id', $slo->id);
@@ -286,6 +351,15 @@ class OrganizationTeamChartTest extends TestCase
         }
 
         return collect($nodes);
+    }
+
+    private function teamNodeMarkup(string $content, string $name): string
+    {
+        preg_match('/<li[^>]*data-team-name="'.preg_quote($name, '/').'"[^>]*>.*?<\/li>/s', $content, $matches);
+
+        $this->assertNotSame([], $matches, "Team node not found for {$name}.");
+
+        return $matches[0];
     }
 
     /** @return array<int> */

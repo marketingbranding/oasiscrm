@@ -38,7 +38,7 @@
     @if($node['coordinator_name'] !== null)
         <span>Koordinator: {{ $node['coordinator_name'] }}</span>
     @endif
-    @if($node['supervisor_name'] !== null && (! $teamUser->isSales() || $node['without_coordinator'] || $node['cross_branch']))
+    @if($node['supervisor_name'] !== null && (! $teamUser->isSales() || $node['coordinator_name'] === null || $node['cross_branch']))
         <span>Atasan: {{ $node['supervisor_name'] }}</span>
     @endif
     @if($node['can_replace_team'] ?? false)

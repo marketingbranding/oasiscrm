@@ -3,7 +3,7 @@
 @section('title', 'Struktur Organisasi')
 
 @section('content')
-<div x-data="organizationWorkspace(@js($flatNodes), @js(route('organization.move', ['user' => '__USER__'])), @js($unitMoveUrl), @js($removeStructureUrl), @js($movableUnitIds), @js($canMove))" data-org-default-view="graph" class="space-y-5 p-4 md:p-6" @keydown.escape.window="context = null; confirmation = false; unitConfirmation = false; removeConfirmation = false; closeOrganizationConflict(); cancelConnection()" @keydown.delete.window="requestRemoveSelected()">
+<div x-data="organizationWorkspace(@js($flatNodes), @js(route('organization.move', ['user' => '__USER__'])), @js($unitMoveUrl), @js($removeStructureUrl), @js($movableUnitIds), @js($canMove))" data-org-default-view="tree" class="space-y-5 p-4 md:p-6" @keydown.escape.window="context = null; confirmation = false; unitConfirmation = false; removeConfirmation = false; closeOrganizationConflict(); cancelConnection()" @keydown.delete.window="requestRemoveSelected()">
     <div class="flex flex-wrap items-start justify-between gap-4 border-b-2 border-black pb-4">
         <div>
             <p class="font-[Helvetica] text-xs font-bold uppercase tracking-[0.16em] text-gray-600">Administrasi / Organisasi</p>
@@ -32,6 +32,7 @@
             <input type="search" x-model.debounce.150ms="search" placeholder="Nama pengguna..." class="border-2 border-black px-3 py-2 text-sm font-normal">
         </label>
         <div class="flex flex-wrap items-center gap-2 font-[Helvetica] text-xs font-bold uppercase">
+            <button type="button" @click="viewMode = 'tree'" class="min-h-11 border-2 border-black px-3 py-2" :class="viewMode === 'tree' ? 'bg-[var(--oasis-yellow)]' : 'bg-white'">Bagan Tim</button>
             <button type="button" @click="viewMode = 'zones'" class="min-h-11 border-2 border-black px-3 py-2" :class="viewMode === 'zones' ? 'bg-[var(--oasis-yellow)]' : 'bg-white'">Area unit</button>
             <button type="button" @click="viewMode = 'graph'; $nextTick(() => fitView())" class="min-h-11 border-2 border-black bg-white px-3 py-2" :class="viewMode === 'graph' ? 'bg-[var(--oasis-yellow)]' : 'bg-white'">Lihat hierarchy</button>
             <button type="button" x-show="viewMode === 'graph'" x-cloak @click="fitView()" class="min-h-11 border-2 border-black bg-white px-3 py-2">Fit view</button>
@@ -39,10 +40,15 @@
             <button type="button" x-show="viewMode === 'graph'" x-cloak @click="toggleFullscreen()" class="min-h-11 border-2 border-black bg-white px-3 py-2">Fullscreen</button>
             <button type="button" x-show="viewMode === 'graph'" x-cloak @click="showUnitLinks = !showUnitLinks" class="min-h-11 border-2 border-black px-3 py-2" :class="showUnitLinks ? 'bg-[#e8eddc]' : 'bg-white'" x-text="showUnitLinks ? 'Sembunyikan relasi unit' : 'Tampilkan relasi unit'"></button>
         </div>
-        <p data-org-drop-instructions class="w-full font-[Helvetica] text-xs text-gray-600">Tarik kartu pengguna ke kartu user lain untuk menetapkan atasan, atau ke area Pusat/Cabang untuk memindahkan unit. Gunakan socket atau tindakan keyboard sebagai alternatif drag. Tekan <strong>Delete</strong> untuk mengeluarkan pengguna dari struktur tanpa menghapus akun.</p>
+        <p data-org-drop-instructions x-show="viewMode !== 'tree'" class="w-full font-[Helvetica] text-xs text-gray-600">Tarik kartu pengguna ke kartu user lain untuk menetapkan atasan, atau ke area Pusat/Cabang untuk memindahkan unit. Gunakan socket atau tindakan keyboard sebagai alternatif drag. Tekan <strong>Delete</strong> untuk mengeluarkan pengguna dari struktur tanpa menghapus akun.</p>
+        <p x-show="viewMode === 'tree'" x-cloak class="w-full font-[Helvetica] text-xs text-gray-600">Bagan Tim hanya untuk melihat. Setiap pengguna ditempatkan menurut cabang utama dan muncul satu kali. Gunakan pencarian nama untuk membuka jalurnya; klik nama untuk membuka Edit Pengguna bila Anda berhak.</p>
     </div>
 
     <div class="org-workspace">
+        <section x-show="viewMode === 'tree'" x-cloak class="min-w-0 space-y-5" aria-label="Bagan tim per cabang">
+            @include('crm.organization._team-chart')
+        </section>
+
         <section x-show="viewMode === 'zones'" class="hidden min-h-[32rem] min-w-0 border-2 border-black bg-[#f5f0df] md:block" aria-label="Area unit organisasi">
             <div class="flex items-center justify-between border-b-2 border-black bg-black px-3 py-2 font-[Helvetica] text-xs font-bold uppercase text-white">
                 <span>Area Unit Organisasi</span>
@@ -103,7 +109,7 @@
             </div>
         </section>
 
-        <section class="border-2 border-black bg-white p-3 md:hidden" aria-label="Daftar hierarki organisasi">
+        <section x-show="viewMode !== 'tree'" class="border-2 border-black bg-white p-3 md:hidden" aria-label="Daftar hierarki organisasi">
             <div class="mb-3 flex items-center justify-between gap-3 border-b-2 border-black pb-2"><span class="font-[Helvetica] text-xs font-bold uppercase">Area Unit Organisasi</span><span class="text-[10px] text-gray-600">Tekan Delete untuk mengeluarkan user</span></div>
             <div class="space-y-3">
                 <template x-for="zone in zones" :key="`mobile-${zone.id}`">

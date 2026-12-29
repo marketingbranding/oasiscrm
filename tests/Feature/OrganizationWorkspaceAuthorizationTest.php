@@ -91,7 +91,7 @@ class OrganizationWorkspaceAuthorizationTest extends TestCase
         $styles = file_get_contents(resource_path('css/app.css'));
 
         foreach ([
-            "viewMode: 'graph'",
+            "viewMode: 'tree'",
             'startNodeDrag',
             'nodeDropTarget',
             'openNodeDropConfirmation',

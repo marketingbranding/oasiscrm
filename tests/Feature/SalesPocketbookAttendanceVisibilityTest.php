@@ -45,6 +45,10 @@ class SalesPocketbookAttendanceVisibilityTest extends TestCase
             'attendance_date' => '2026-12-28',
             'check_in_at' => '2026-12-28 08:00:00',
         ]);
+        $this->travelTo('2026-12-28 16:59:59');
+        $this->assertFalse($service->state($user)['attendanceNeedsAction']);
+
+        $this->travelTo('2026-12-28 17:00:00');
         $state = $service->state($user);
         $this->assertSame('Absen pulang', $state['attendanceAction']);
         $this->assertTrue($state['attendanceNeedsAction']);
@@ -53,6 +57,45 @@ class SalesPocketbookAttendanceVisibilityTest extends TestCase
         $state = $service->state($user);
         $this->assertFalse($state['attendanceNeedsAction']);
         $this->assertNotContains(SalesDailyReminderService::ATTENDANCE_KEY, $state['reminderKeys']);
+    }
+
+    public function test_br01_br02_checkout_reminder_follows_configured_end_time_but_missing_check_in_stays_visible(): void
+    {
+        $user = $this->ojtSales();
+        $service = app(SalesDailyReminderService::class);
+        foreach (['2026-12-28' => 'weekday', '2027-01-08' => 'friday'] as $date => $type) {
+            $key = "sales_agenda.{$type}_end_time";
+            AppSetting::updateOrCreate(['key' => $key], ['value' => '18:15', 'group' => 'sales_agenda']);
+            app(AppSettingResolver::class)->forget($key);
+            $this->travelTo("{$date} 23:59:00");
+            $state = $service->state($user);
+            $this->assertTrue($state['attendanceNeedsAction']);
+            $this->assertSame('Absen masuk', $state['attendanceAction']);
+
+            SalesAttendance::create(['user_id' => $user->id, 'attendance_date' => $date, 'check_in_at' => "{$date} 08:00:00"]);
+            $this->travelTo("{$date} 18:14:59");
+            $this->assertNotContains(SalesDailyReminderService::ATTENDANCE_KEY, $service->state($user)['reminderKeys']);
+            $this->travelTo("{$date} 18:15:00");
+            $this->assertContains(SalesDailyReminderService::ATTENDANCE_KEY, $service->state($user)['reminderKeys']);
+        }
+    }
+
+    public function test_br_attendance_dismissing_lead_and_agenda_keeps_only_attendance_visible(): void
+    {
+        $this->travelTo('2026-12-28 08:00:00');
+        $user = $this->ojtSales();
+        app(SalesPocketbookOnboardingService::class)->skip($user);
+        $this->actingAs($user)->postJson(route('sales-reminders.dismiss'), [
+            'reminder_key' => SalesDailyReminderService::KEY,
+        ])->assertOk();
+
+        $state = app(SalesDailyReminderService::class)->state($user);
+        $this->assertTrue($state['shouldShow']);
+        $this->assertSame([SalesDailyReminderService::ATTENDANCE_KEY], $state['reminderKeys']);
+        $this->get(route('sales-pocketbook.index'))->assertSeeText('Absensi belum lengkap')->assertDontSee('data-agenda-input-url');
+
+        $this->travelTo('2026-12-29 08:00:00');
+        $this->assertContains(SalesDailyReminderService::KEY, app(SalesDailyReminderService::class)->state($user)['reminderKeys']);
     }
 
     public function test_br_attendance_dismissal_is_separate_and_date_scoped(): void
@@ -65,8 +108,10 @@ class SalesPocketbookAttendanceVisibilityTest extends TestCase
         ])->assertOk();
 
         $state = app(SalesDailyReminderService::class)->state($user);
+        $this->assertTrue($state['shouldShow']);
         $this->assertFalse($state['attendanceNeedsAction']);
         $this->assertContains(SalesDailyReminderService::KEY, $state['reminderKeys']);
+        $this->get(route('sales-pocketbook.index'))->assertSee('data-agenda-input-url')->assertDontSeeText('Absensi belum lengkap');
         $this->assertNotContains(SalesDailyReminderService::ATTENDANCE_KEY, $state['reminderKeys']);
 
         CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-29 08:00:00', config('app.timezone')));
@@ -114,6 +159,18 @@ class SalesPocketbookAttendanceVisibilityTest extends TestCase
         Holiday::create(['date' => '2026-12-28', 'name' => 'Libur uji absensi']);
         $this->assertFalse(app(SalesDailyReminderService::class)->state($user)['attendanceVisible']);
         $this->assertContains('Absensi Sales OJT', $this->navigationLabels($user));
+    }
+
+    public function test_legacy_account_sees_attendance_unless_password_change_is_required(): void
+    {
+        $user = $this->ojtSales();
+        $user->update(['password_changed_at' => null, 'must_change_password' => false]);
+        $this->assertContains('Absensi Sales OJT', $this->navigationLabels($user));
+        $this->actingAs($user)->get(route('sales-attendance.index'))->assertOk();
+
+        $user->update(['password_changed_at' => now(), 'must_change_password' => true]);
+        $this->assertNotContains('Absensi Sales OJT', $this->navigationLabels($user));
+        $this->get(route('sales-attendance.index'))->assertRedirect(route('password.change'));
     }
 
     /** @return list<string> */

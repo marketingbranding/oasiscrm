@@ -1,27 +1,32 @@
-import { lockBodyScroll, unlockBodyScroll } from './body-scroll-lock';
+import { lockBodyScroll, unlockBodyScroll } from './body-scroll-lock.js';
 
 export default function registerSalesDailyReminder(Alpine) {
     Alpine.data('salesDailyReminder', config => ({
         open: Boolean(config.shouldShow),
         hideToday: false,
+        hideAttendanceToday: false,
+        showActivity: false,
+        showAttendance: false,
+
+        get selectedKeys() {
+            return [
+                this.showActivity && this.hideToday && config.reminderKey,
+                this.showAttendance && this.hideAttendanceToday && config.attendanceKey,
+            ].filter(Boolean);
+        },
         dismissed: false,
         dismissPromise: null,
         actionPending: false,
         trigger: null,
         bodyLockOwner: 'sales-daily-reminder',
 
-        dismissedStorageKey() {
-            try {
-                const today = config.today || new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date());
-                return `sales-daily-reminder-dismissed:${today}`;
-            } catch (e) {
-                return null;
-            }
+        dismissedStorageKey(reminderKey) {
+            return `sales-daily-reminder-dismissed:${config.userId}:${config.today}:${reminderKey}`;
         },
 
-        dismissedToday() {
+        dismissedToday(reminderKey) {
             try {
-                const key = this.dismissedStorageKey();
+                const key = this.dismissedStorageKey(reminderKey);
                 return Boolean(key && window.localStorage.getItem(key) === '1');
             } catch (e) {
                 return false;
@@ -30,8 +35,11 @@ export default function registerSalesDailyReminder(Alpine) {
 
         rememberDismissal() {
             try {
-                const key = this.dismissedStorageKey();
-                if (key) window.localStorage.setItem(key, '1');
+                const keys = this.selectedKeys.length ? this.selectedKeys : config.reminderKeys;
+                for (const reminderKey of keys) {
+                    const key = this.dismissedStorageKey(reminderKey);
+                    window.localStorage.setItem(key, '1');
+                }
             } catch (e) {
                 // Penyimpanan lokal tidak tersedia; pengingat dapat muncul lagi.
             }
@@ -39,7 +47,9 @@ export default function registerSalesDailyReminder(Alpine) {
 
         init() {
             if (!this.open) return;
-            if (this.dismissedToday()) {
+            this.showActivity = config.reminderKeys.includes(config.reminderKey) && !this.dismissedToday(config.reminderKey);
+            this.showAttendance = config.reminderKeys.includes(config.attendanceKey) && !this.dismissedToday(config.attendanceKey);
+            if (!this.showActivity && !this.showAttendance) {
                 this.open = false;
                 return;
             }
@@ -59,13 +69,12 @@ export default function registerSalesDailyReminder(Alpine) {
         },
 
         async persistDismissal() {
-            if (!this.hideToday || this.dismissed) return;
+            if (!this.selectedKeys.length || this.dismissed) return;
             if (this.dismissPromise) return this.dismissPromise;
 
             const controller = new AbortController();
             const timeout = window.setTimeout(() => controller.abort(), 3000);
-            const reminderKeys = config.reminderKeys?.length ? config.reminderKeys : [config.reminderKey];
-            this.dismissPromise = Promise.all(reminderKeys.map(reminderKey => fetch(config.dismissUrl, {
+            this.dismissPromise = Promise.all(this.selectedKeys.map(reminderKey => fetch(config.dismissUrl, {
                 method: 'POST',
                 signal: controller.signal,
                 headers: {
@@ -114,7 +123,7 @@ export default function registerSalesDailyReminder(Alpine) {
             await this.hideForNavigation();
             const persisted = await this.persistDismissal();
             const destination = new URL(url, window.location.origin);
-            if (this.hideToday && persisted === false) destination.searchParams.set('reminder_dismiss_failed', '1');
+            if (persisted === false) destination.searchParams.set('reminder_dismiss_failed', '1');
             window.location.assign(destination.toString());
         },
 

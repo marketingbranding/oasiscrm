@@ -22,22 +22,26 @@ class SalesDailyReminderService
 
     public function state(User $user): array
     {
-        $today = CarbonImmutable::now(config('app.timezone'))->toDateString();
+        $now = CarbonImmutable::now(config('app.timezone'));
+        $today = $now->toDateString();
         if (! $user->isSales()) {
             return $this->emptyState($today);
         }
 
         $hasAssignedProject = $this->workspaceAccess->accessibleProjectsQuery($user)->exists();
-        $isFreeDay = $this->calendar->isFreeDay(CarbonImmutable::parse($today), $user->branch_id);
-        $attendanceVisible = $this->attendance->isVisibleToday($user);
+        $schedule = $this->calendar->schedule($now, $user->branch_id);
+        $isFreeDay = $schedule['is_free_day'];
+        $attendanceVisible = ! $isFreeDay && $this->attendance->isEligible($user);
         $todayAttendance = $attendanceVisible
             ? SalesAttendance::query()->where('user_id', $user->id)->whereDate('attendance_date', $today)->first()
             : null;
-        $attendanceDismissed = $user->dailyReminderDismissals()
-            ->where('reminder_key', self::ATTENDANCE_KEY)
+        $dismissed = $user->dailyReminderDismissals()
             ->whereDate('dismissed_for_date', $today)
-            ->exists();
-        $attendanceNeedsAction = $attendanceVisible && $todayAttendance?->check_out_at === null && ! $attendanceDismissed;
+            ->pluck('reminder_key');
+        $attendanceNeedsAction = $attendanceVisible
+            && ! $dismissed->contains(self::ATTENDANCE_KEY)
+            && $todayAttendance?->check_out_at === null
+            && ($todayAttendance?->check_in_at === null || $now->format('H:i') >= $schedule['end_time']);
         $todayLeadCount = SalesLead::query()->visibleTo($user)->activeForLeadViews()
             ->where('sales_user_id', $user->id)
             ->whereDate('lead_date', $today)
@@ -54,17 +58,12 @@ class SalesDailyReminderService
             ->where('status', 'done')
             ->whereRaw("TRIM(COALESCE(activity_result, '')) = ''")
             ->count();
-        $dismissed = $user->dailyReminderDismissals()
-            ->where('reminder_key', self::KEY)
-            ->whereDate('dismissed_for_date', $today)
-            ->exists();
-        $activityNeedsReminder = ($missingAgendaResultCount > 0
-            || (! $isFreeDay && ($todayLeadCount === 0 || $todayAgendaCount === 0)))
-            && ! ($todayLeadCount > 0 && $todayAgendaCount > 0);
-        $needsReminder = $attendanceNeedsAction || $activityNeedsReminder;
+        $activityNeedsReminder = ! $dismissed->contains(self::KEY)
+            && ($missingAgendaResultCount > 0 || ! $isFreeDay)
+            && ($todayLeadCount === 0 || $todayAgendaCount === 0);
 
         return [
-            'shouldShow' => $needsReminder && ! $dismissed,
+            'shouldShow' => $attendanceNeedsAction || $activityNeedsReminder,
             'today' => $today,
             'todayLeadCount' => $todayLeadCount,
             'todayAgendaCount' => $todayAgendaCount,

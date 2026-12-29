@@ -33,20 +33,11 @@ class SalesAttendanceService
         return $user->isAccountActive()
             && $user->is_active
             && $user->email_verified_at !== null
-            && $user->password_changed_at !== null
+            && ! $user->must_change_password
             && $user->isSales()
             && $user->sales_category === SalesCategory::Ojt
             && $user->hasPermission('sales_attendance.manage_own')
             && FeatureFlag::enabledForBranch('sales_attendance_ojt', $user->branch_id);
-    }
-
-    public function isVisibleToday(User $user): bool
-    {
-        if (! $this->isEligible($user)) {
-            return false;
-        }
-
-        return ! $this->calendar->schedule(CarbonImmutable::now(config('app.timezone')), $user->branch_id)['is_free_day'];
     }
 
     /**
@@ -65,7 +56,7 @@ class SalesAttendanceService
             'attendance' => $attendance,
             'schedule' => $schedule,
             'is_free_day' => $schedule['is_free_day'],
-            'status_label' => $schedule['is_free_day'] ? 'Absen tambahan' : null,
+            'status_label' => ! $attendance?->check_in_at ? 'Belum ada absensi' : ($schedule['is_free_day'] ? 'Absen tambahan' : null),
             'location_points' => $this->eligiblePoints($user, $date)
                 ->map(fn (LocationPoint $point): array => [
                     'name' => $point->name,

@@ -1,16 +1,151 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { formatDistance, locateDevice, nearestPoint, waitForVideoMetadata } from '../../resources/js/sales-attendance.js';
+import registerAttendance, { formatDistance, locateDevice, nearestPoint, waitForVideoMetadata } from '../../resources/js/sales-attendance.js';
+import registerReminder from '../../resources/js/sales-daily-reminder.js';
+
+function component(register, config) {
+    let instance;
+    register({ data(name, factory) { instance = factory(config); } });
+    return instance;
+}
 
 const source = readFileSync(new URL('../../resources/js/sales-attendance.js', import.meta.url), 'utf8');
 const view = readFileSync(new URL('../../resources/views/crm/sales-attendance/index.blade.php', import.meta.url), 'utf8');
-const reminderSource = readFileSync(new URL('../../resources/js/sales-daily-reminder.js', import.meta.url), 'utf8');
+test('each dismissal posts only the selected key and leaves the other reminder visible on reload', async t => {
+    const storage = new Map();
+    const posted = [];
+    globalThis.window = { setTimeout, clearTimeout, localStorage: { getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value) } };
+    globalThis.document = { body: { style: {} }, querySelector: () => null };
+    t.after(() => { delete globalThis.window; delete globalThis.document; });
+    t.mock.method(globalThis, 'fetch', async (_, options) => {
+        posted.push(JSON.parse(options.body).reminder_key);
+        return { ok: true };
+    });
+    const config = { userId: 7, today: '2026-12-29', shouldShow: true, reminderKey: 'activity', attendanceKey: 'attendance', reminderKeys: ['activity', 'attendance'] };
+    const load = options => {
+        const reminder = component(registerReminder, options);
+        reminder.$nextTick = () => {};
+        reminder.init();
+        return reminder;
+    };
+    for (const activity of [true, false]) {
+        storage.clear();
+        posted.length = 0;
+        const reminder = load(config);
+        reminder.hideToday = activity;
+        reminder.hideAttendanceToday = !activity;
+        await reminder.close();
+        assert.deepEqual(posted, [activity ? 'activity' : 'attendance']);
+        const next = load(config);
+        assert.equal(next.open, true);
+        assert.equal(next.showActivity, !activity);
+        assert.equal(next.showAttendance, activity);
+        assert.equal(load({ ...config, today: '2026-12-30' }).showAttendance, true);
+        assert.equal(load({ ...config, userId: 8 }).showActivity, true);
+    }
+    storage.clear();
+    posted.length = 0;
+    const both = load(config);
+    both.hideToday = both.hideAttendanceToday = true;
+    both.$root = {};
+    both.$nextTick = callback => callback();
+    window.requestAnimationFrame = callback => callback();
+    let destination;
+    window.location = { origin: 'https://example.test', assign: url => { destination = url; } };
+    await both.navigate('/attendance');
+    assert.deepEqual(posted, ['activity', 'attendance']);
+    assert.equal(destination, 'https://example.test/attendance');
+});
 const serviceWorker = readFileSync(new URL('../../public/service-worker.js', import.meta.url), 'utf8');
 
- test('attendance uses camera capture and high-accuracy geolocation without a gallery input', () => {
+test('activating the camera after a failed switch retries the last working camera', async t => {
+    Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: {
+        async getUserMedia({ video }) {
+            if (video.facingMode.ideal === 'environment') throw new Error('Camera unavailable');
+            return { getTracks: () => [] };
+        },
+    } });
+    t.after(() => { delete navigator.mediaDevices; });
+    const page = component(registerAttendance, {});
+    page.$refs = { video: { videoWidth: 640, videoHeight: 480 } };
+    await page.startCamera();
+    assert.equal(page.cameraState, 'ready');
+    await page.switchCamera();
+    assert.equal(page.cameraState, 'error');
+    assert.equal(page.stream, null);
+    await page.startCamera();
+    assert.equal(page.cameraState, 'ready');
+    assert.equal(page.error, '');
+});
+
+test('front camera switches, captures JPEG, retries GPS and discards the previous photo on retake', async t => {
+    const cameras = [];
+    const stopped = [];
+    const coords = { latitude: 1, longitude: 2, accuracy: 5 };
+    const fixes = [null, coords, null, coords, null, coords, { latitude: 3, longitude: 4, accuracy: 6 }];
+    const fetch = t.mock.method(globalThis, 'fetch', async () => ({ ok: true, json: async () => ({}) }));
+    let reloaded = false;
+    globalThis.window = { location: { reload() { reloaded = true; } } };
+    Object.defineProperties(navigator, {
+        mediaDevices: { configurable: true, value: { async getUserMedia({ video }) {
+            const facing = video.facingMode.ideal;
+            cameras.push(facing);
+            return { getTracks: () => [{ stop: () => stopped.push(facing) }] };
+        } } },
+        geolocation: { configurable: true, value: { getCurrentPosition(resolve, reject) {
+            const position = fixes.shift();
+            if (position) resolve({ coords: position }); else reject();
+        } } },
+    });
+    t.after(() => { delete navigator.mediaDevices; delete navigator.geolocation; delete globalThis.window; });
+    const page = component(registerAttendance, { points: [{ ...coords, radius_meter: 100 }], checkOutUrl: '/checkout' });
+    page.$refs = {
+        video: { videoWidth: 640, videoHeight: 480, readyState: 4 },
+        canvas: { getContext: () => ({ drawImage() {} }), toBlob: (done, type) => done(new Blob(['photo'], { type })) },
+    };
+    await page.startCamera();
+    assert.deepEqual(cameras, ['user']);
+    await page.switchCamera();
+    assert.deepEqual(cameras, ['user', 'environment']);
+    assert.deepEqual(stopped, ['user']);
+    await page.capture();
+    const photo = page.photo;
+    assert.equal(photo.type, 'image/jpeg');
+    assert.equal(photo.name, 'absensi-check_in.jpg');
+    assert.deepEqual(stopped, cameras);
+    assert.match(page.error, /GPS/);
+    assert.equal(page.canSubmit, false);
+    await page.locate();
+    assert.equal(page.photo, photo);
+    assert.equal(page.canSubmit, true);
+    await page.submit();
+    assert.equal(fetch.mock.callCount(), 0);
+    assert.equal(page.canSubmit, false);
+    assert.equal(page.photo, photo);
+    await page.locate();
+    await page.startCamera();
+    assert.equal(page.photo, null);
+    assert.equal(page.nearest, null);
+    assert.equal(page.canSubmit, false);
+
+    page.attendance = { check_in_at: '08:00' };
+    await page.capture();
+    assert.match(page.error, /GPS/);
+    await page.locate();
+    await page.submit();
+    assert.equal(reloaded, true);
+    const [url, { body }] = fetch.mock.calls[0].arguments;
+    assert.equal(url, '/checkout');
+    assert.equal(body.get('photo').name, 'absensi-check_out.jpg');
+    assert.equal(body.get('photo').type, 'image/jpeg');
+    assert.equal(body.get('latitude'), '3');
+    assert.equal(body.get('longitude'), '4');
+    assert.equal(body.get('accuracy'), '6');
+});
+
+test('attendance uses camera capture and high-accuracy geolocation without a gallery input', () => {
     assert.match(source, /navigator\.mediaDevices\?\.getUserMedia/);
-    assert.match(source, /facingMode: \{ ideal: 'environment' \}/);
     assert.match(source, /geolocation\.getCurrentPosition/);
     assert.match(source, /enableHighAccuracy: true/);
     assert.match(source, /await this\.locate\(\)/);
@@ -55,9 +190,7 @@ test('attendance camera metadata and GPS helpers execute their failure and refre
     assert.equal(await locateDevice({ getCurrentPosition(resolve, reject) { reject(new Error('denied')); } }), null);
 });
 
-test('attendance reminder keeps dismissal keys separate and service worker never caches CRM HTML', () => {
-    assert.match(reminderSource, /config\.reminderKeys\?\.length/);
-    assert.match(reminderSource, /body: JSON\.stringify\(\{ reminder_key: reminderKey \}\)/);
+test('service worker never caches CRM HTML', () => {
     assert.match(serviceWorker, /if \(request\.mode === 'navigate'\)/);
     assert.match(serviceWorker, /networkFirstNavigate\(request\)/);
     assert.doesNotMatch(serviceWorker, /cache\.put\(request[\s\S]*request\.mode === 'navigate'/);
@@ -66,7 +199,10 @@ test('attendance reminder keeps dismissal keys separate and service worker never
 test('attendance presents required labels and nearest point feedback', () => {
     assert.match(view, /Ambil foto/);
     assert.match(view, /Aktifkan kamera/);
-    assert.match(view, /Absen tambahan/);
+    assert.match(view, /Ganti kamera/);
+    assert.match(view, /Ambil ulang/);
+    assert.match(view, /Pratinjau foto/);
+    assert.match(view, /Cek lokasi lagi/);
     assert.match(view, /Tepat waktu|Terlambat|Pulang cepat/);
     assert.match(view, /Server memilih ulang titik dan radius saat dikirim/);
     assert.equal(formatDistance(125), '125 meter');

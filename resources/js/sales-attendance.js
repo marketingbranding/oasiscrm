@@ -87,11 +87,11 @@ export default function registerSalesAttendance(Alpine) {
         csrf: config.csrf,
         submitUrl: config.submitUrl,
         cameraState: 'idle',
+        facingMode: 'user',
         stream: null,
         photo: null,
-        latitude: null,
-        longitude: null,
-        accuracy: null,
+        locating: false,
+        coords: null,
         nearest: null,
         pending: false,
         error: '',
@@ -106,7 +106,7 @@ export default function registerSalesAttendance(Alpine) {
         },
 
         get canSubmit() {
-            return !this.pending && !this.complete && this.points.length > 0 && this.photo && this.latitude !== null && this.longitude !== null && this.accuracy !== null;
+            return !this.pending && !this.complete && this.points.length > 0 && !!this.photo && !!this.coords;
         },
 
         get actionLabel() {
@@ -125,7 +125,16 @@ export default function registerSalesAttendance(Alpine) {
             window.addEventListener('pagehide', () => this.stopCamera(), { once: true });
         },
 
-        async startCamera() {
+        switchCamera() {
+            return this.startCamera(this.facingMode === 'user' ? 'environment' : 'user');
+        },
+
+        async startCamera(facingMode = this.facingMode) {
+            if (this.pending || this.complete || this.locating || this.cameraState === 'starting') return;
+            this.cameraState = 'starting';
+            this.photo = null;
+            this.coords = null;
+            this.nearest = null;
             this.error = '';
             if (!navigator.mediaDevices?.getUserMedia) {
                 this.error = 'Peramban ini tidak mendukung akses kamera.';
@@ -137,7 +146,7 @@ export default function registerSalesAttendance(Alpine) {
             try {
                 this.stream = await navigator.mediaDevices.getUserMedia({
                     audio: false,
-                    video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+                    video: { facingMode: { ideal: facingMode }, width: { ideal: 1280 }, height: { ideal: 720 } },
                 });
                 const video = this.$refs.video;
                 video.srcObject = this.stream;
@@ -147,6 +156,7 @@ export default function registerSalesAttendance(Alpine) {
                 if (!video.videoWidth || !video.videoHeight) {
                     throw new Error('camera_metadata');
                 }
+                this.facingMode = facingMode;
                 this.cameraState = 'ready';
             } catch (error) {
                 this.stopCamera();
@@ -163,7 +173,7 @@ export default function registerSalesAttendance(Alpine) {
             }
         },
 
-        capture() {
+        async capture() {
             this.error = '';
             if (!this.stream || this.cameraState !== 'ready') {
                 this.error = 'Aktifkan kamera terlebih dahulu.';
@@ -172,36 +182,45 @@ export default function registerSalesAttendance(Alpine) {
 
             const video = this.$refs.video;
             const canvas = this.$refs.canvas;
-            canvas.width = video.videoWidth;
-            canvas.height = video.videoHeight;
-            canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
-            canvas.toBlob(blob => {
-                if (!blob) {
-                    this.error = 'Foto tidak dapat diproses. Coba ambil ulang.';
-                    return;
-                }
-
-                this.photo = new File([blob], `absensi-${this.phase}.webp`, { type: 'image/webp' });
-                this.cameraState = 'captured';
-                this.stopCamera();
-                this.locate();
-            }, 'image/webp', 0.82);
+            if (video.readyState < 2) {
+                this.error = 'Gambar kamera belum siap. Coba lagi.';
+                return;
+            }
+            this.cameraState = 'capturing';
+            try {
+                canvas.width = video.videoWidth;
+                canvas.height = video.videoHeight;
+                canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+                const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.82));
+                if (blob?.type !== 'image/jpeg') throw new Error('camera_jpeg');
+                this.photo = new File([blob], `absensi-${this.phase}.jpg`, { type: blob.type });
+            } catch {
+                this.cameraState = 'ready';
+                this.error = 'Foto tidak dapat diproses. Coba ambil ulang.';
+                return;
+            }
+            this.cameraState = 'captured';
+            this.stopCamera();
+            await this.locate();
         },
 
         async locate() {
+            if (this.locating) return false;
+            this.locating = true;
             this.error = '';
-            const position = await locateDevice(navigator.geolocation);
+            this.coords = null;
+            this.nearest = null;
+            const position = await locateDevice(navigator.geolocation).catch(() => null);
+            this.locating = false;
             if (!position) {
                 this.error = navigator.geolocation
-                    ? 'Lokasi GPS belum tersedia. Aktifkan lokasi lalu coba ambil foto lagi.'
+                    ? 'Lokasi GPS belum tersedia. Aktifkan lokasi lalu pilih Cek lokasi lagi.'
                     : 'Peramban ini tidak mendukung lokasi GPS.';
                 return false;
             }
 
-            this.latitude = position.coords.latitude;
-            this.longitude = position.coords.longitude;
-            this.accuracy = position.coords.accuracy;
-            this.nearest = nearestPoint(this.points, this.latitude, this.longitude);
+            this.coords = position.coords;
+            this.nearest = nearestPoint(this.points, this.coords.latitude, this.coords.longitude);
 
             return true;
         },
@@ -221,9 +240,9 @@ export default function registerSalesAttendance(Alpine) {
 
                 const payload = new FormData();
                 payload.append('photo', this.photo, this.photo.name);
-                payload.append('latitude', String(this.latitude));
-                payload.append('longitude', String(this.longitude));
-                payload.append('accuracy', String(this.accuracy));
+                payload.append('latitude', String(this.coords.latitude));
+                payload.append('longitude', String(this.coords.longitude));
+                payload.append('accuracy', String(this.coords.accuracy));
 
                 const response = await fetch(this.phase === 'check_out' ? config.checkOutUrl : this.submitUrl, {
                     method: 'POST',

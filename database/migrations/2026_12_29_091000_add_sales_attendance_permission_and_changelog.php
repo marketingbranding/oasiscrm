@@ -36,7 +36,7 @@ return new class extends Migration
             ['version' => null, 'title' => self::CHANGELOG_TITLE],
             [
                 'category' => 'added',
-                'description' => 'Sales aktif kategori OJT dapat mencatat absen masuk dan pulang melalui foto kamera langsung serta lokasi GPS pada titik yang diizinkan.',
+                'description' => 'Sales OJT dapat mengganti kamera, meninjau atau mengulang foto, dan memeriksa ulang GPS tanpa memotret lagi. Status masuk dan pulang tampil terpisah. Pengingat absensi terpisah dari Lead dan Agenda, dengan pengingat pulang mulai jam pulang sesuai Pengaturan.',
                 'created_by' => null,
                 'created_at' => now(),
                 'updated_at' => now(),

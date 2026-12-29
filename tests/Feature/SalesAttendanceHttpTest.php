@@ -6,6 +6,7 @@ use App\Enums\AccountStatus;
 use App\Enums\SalesCategory;
 use App\Models\AppSetting;
 use App\Models\Branch;
+use App\Models\LocationPoint;
 use App\Models\Role;
 use App\Models\SalesAttendance;
 use App\Models\User;
@@ -14,6 +15,7 @@ use App\Services\SalesAttendanceService;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Mockery;
 use Tests\TestCase;
 
@@ -27,7 +29,6 @@ class SalesAttendanceHttpTest extends TestCase
         $this->enableRollout($user->branch_id);
         $service = Mockery::mock(SalesAttendanceService::class);
         $service->shouldReceive('isEligible')->zeroOrMoreTimes()->andReturnTrue();
-        $service->shouldReceive('isVisibleToday')->zeroOrMoreTimes()->andReturnFalse();
         $service->shouldReceive('state')->once()->andReturn([
             'attendance' => null,
             'schedule' => ['is_free_day' => false, 'start_time' => '08:00', 'end_time' => '17:00'],
@@ -44,6 +45,53 @@ class SalesAttendanceHttpTest extends TestCase
             ->assertHeader('Permissions-Policy', 'camera=(self), geolocation=(self)')
             ->assertSee('2026-12-29')
             ->assertSee('Absensi Sales OJT');
+    }
+
+    public function test_br_attendance_preserves_late_arrival_after_on_time_checkout(): void
+    {
+        $this->travelTo('2026-12-29 17:30:00');
+        $user = $this->salesUser();
+        $this->enableRollout($user->branch_id);
+        SalesAttendance::create([
+            'user_id' => $user->id, 'attendance_date' => '2026-12-29',
+            'check_in_at' => '2026-12-29 08:30:00', 'check_in_status' => 'terlambat',
+            'check_out_at' => '2026-12-29 17:15:00', 'check_out_status' => 'tepat_waktu',
+        ]);
+
+        $this->actingAs($user)->get(route('sales-attendance.index'))
+            ->assertSeeTextInOrder(['Masuk', '08:30', 'Terlambat', 'Pulang', '17:15', 'Tepat waktu', 'Jadwal']);
+    }
+
+    public function test_br08_br09_free_day_only_shows_additional_attendance_after_check_in(): void
+    {
+        $this->travelTo('2026-12-27 10:00:00');
+        $user = $this->salesUser();
+        $this->enableRollout($user->branch_id);
+        $this->actingAs($user)->get(route('sales-attendance.index'))
+            ->assertSeeText('Belum ada absensi')->assertDontSeeText('Absen tambahan');
+
+        SalesAttendance::create(['user_id' => $user->id, 'attendance_date' => '2026-12-27', 'check_in_at' => now()]);
+        $this->get(route('sales-attendance.index'))->assertSeeText('Absen tambahan')->assertDontSeeText('Belum ada absensi');
+    }
+
+    public function test_br_attendance_jpeg_upload_is_stored_and_readable_as_private_webp(): void
+    {
+        $this->travelTo('2026-12-29 08:00:00');
+        Storage::fake('agenda_evidence');
+        $user = $this->salesUser();
+        $this->enableRollout($user->branch_id);
+        $point = LocationPoint::create(['name' => 'Kantor', 'latitude' => 0, 'longitude' => 0, 'radius_meter' => 150, 'is_active' => true]);
+        $point->branches()->attach($user->branch_id);
+
+        $this->actingAs($user)->postJson(route('sales-attendance.check-in'), [
+            'photo' => UploadedFile::fake()->image('absensi-check_in.jpg', 640, 360),
+            'latitude' => '0', 'longitude' => '0', 'accuracy' => '5',
+        ])->assertOk();
+
+        $attendance = SalesAttendance::where('user_id', $user->id)->sole();
+        Storage::disk('agenda_evidence')->assertExists($attendance->check_in_photo_path);
+        $this->get(route('sales-attendance.photo', [$attendance, 'check_in']))
+            ->assertOk()->assertHeader('Content-Type', 'image/webp')->assertHeader('Cache-Control', 'no-store, private');
     }
 
     public function test_br_attendance_check_in_uses_validated_fields_and_redirects_to_index(): void

@@ -8,7 +8,7 @@
         $status = $attendance?->check_out_status ?? $attendance?->check_in_status;
         $statusLabel = $state['is_free_day'] ? 'Absen tambahan' : $status?->label();
     @endphp
-    <main class="sales-attendance-page mx-auto max-w-3xl space-y-5 px-4 py-6 sm:px-6"
+    <main class="sales-attendance-page mx-auto max-w-3xl space-y-5 px-4 py-6 sm:px-6" data-server-date="{{ now(config('app.timezone'))->toDateString() }}"
           x-data="salesAttendance(@js([
               'points' => $state['location_points'],
               'attendance' => $attendance,

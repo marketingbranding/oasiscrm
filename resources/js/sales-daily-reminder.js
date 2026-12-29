@@ -64,7 +64,8 @@ export default function registerSalesDailyReminder(Alpine) {
 
             const controller = new AbortController();
             const timeout = window.setTimeout(() => controller.abort(), 3000);
-            this.dismissPromise = fetch(config.dismissUrl, {
+            const reminderKeys = config.reminderKeys?.length ? config.reminderKeys : [config.reminderKey];
+            this.dismissPromise = Promise.all(reminderKeys.map(reminderKey => fetch(config.dismissUrl, {
                 method: 'POST',
                 signal: controller.signal,
                 headers: {
@@ -72,9 +73,9 @@ export default function registerSalesDailyReminder(Alpine) {
                     'Content-Type': 'application/json',
                     'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || '',
                 },
-                body: JSON.stringify({ reminder_key: config.reminderKey }),
-            }).then(async response => {
-                if (!response.ok) throw new Error();
+                body: JSON.stringify({ reminder_key: reminderKey }),
+            }))).then(responses => {
+                if (responses.some(response => !response.ok)) throw new Error();
                 this.dismissed = true;
                 return true;
             }).catch(() => {

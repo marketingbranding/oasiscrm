@@ -283,6 +283,7 @@ class SalesAgendaController extends Controller
             'dismissUrl' => route('sales-reminders.dismiss'),
             'agendaInputUrl' => route('sales-agendas.index', ['tab' => 'agenda']).'#agenda-input',
             'missingResultUrl' => route('sales-agendas.index', ['tab' => 'agenda']).'#agenda-list',
+            'attendanceUrl' => route('sales-attendance.index'),
         ];
         $canExport = $request->user()->hasPermission('sales_pocketbook.export_own');
         $submissionAttention = $this->submissionAttention->summaryFor($request->user(), CarbonImmutable::now(config('app.timezone')));

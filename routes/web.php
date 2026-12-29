@@ -101,7 +101,7 @@ Route::middleware(['auth', 'active', 'verified', 'password.changed', 'operationa
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
     Route::get('/team-history', [TeamHistoryController::class, 'index'])->name('team-history.index');
 
-    Route::prefix('sales-attendance')->name('sales-attendance.')->middleware('permission:sales_attendance.manage_own')->group(function (): void {
+    Route::prefix('sales-attendance')->name('sales-attendance.')->middleware(['permission:sales_attendance.manage_own', 'attendance.device'])->group(function (): void {
         Route::get('/', [SalesAttendanceController::class, 'index'])->name('index');
         Route::post('/check-in', [SalesAttendanceController::class, 'checkIn'])->middleware('not.impersonating')->name('check-in');
         Route::post('/{attendance}/check-out', [SalesAttendanceController::class, 'checkOut'])->middleware('not.impersonating')->name('check-out');

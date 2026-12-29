@@ -17,7 +17,7 @@ class SalesDailyReminderController extends Controller
     {
         abort_unless($request->user()->isSales(), 403);
         $validator = Validator::make($request->all(), [
-            'reminder_key' => ['required', 'string', Rule::in([SalesDailyReminderService::KEY])],
+            'reminder_key' => ['required', 'string', Rule::in([SalesDailyReminderService::KEY, SalesDailyReminderService::ATTENDANCE_KEY])],
             'user_id' => ['prohibited'],
             'dismissed_for_date' => ['prohibited'],
         ]);
@@ -32,7 +32,7 @@ class SalesDailyReminderController extends Controller
         $now = now();
         $identity = [
             'user_id' => $request->user()->id,
-            'reminder_key' => SalesDailyReminderService::KEY,
+            'reminder_key' => $request->string('reminder_key')->toString(),
             'dismissed_for_date' => $today,
         ];
         DB::table('user_daily_reminder_dismissals')->insertOrIgnore($identity + [

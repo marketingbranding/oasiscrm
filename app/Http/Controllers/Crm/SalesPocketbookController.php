@@ -267,6 +267,7 @@ class SalesPocketbookController extends Controller
             'reminder_action' => 'result',
         ]);
         $dailyReminder['dismissUrl'] = route('sales-reminders.dismiss');
+        $dailyReminder['attendanceUrl'] = route('sales-attendance.index');
 
         $syncBranch = ($selectedBranchId ? $branches->firstWhere('id', $selectedBranchId) : null)
             ?? ($user->isSales() ? $branches->firstWhere('id', $defaultProject?->branch_id ?? $user->branch_id) : null);

@@ -5,6 +5,8 @@ import { formatDistance, nearestPoint } from '../../resources/js/sales-attendanc
 
 const source = readFileSync(new URL('../../resources/js/sales-attendance.js', import.meta.url), 'utf8');
 const view = readFileSync(new URL('../../resources/views/crm/sales-attendance/index.blade.php', import.meta.url), 'utf8');
+const reminderSource = readFileSync(new URL('../../resources/js/sales-daily-reminder.js', import.meta.url), 'utf8');
+const serviceWorker = readFileSync(new URL('../../public/service-worker.js', import.meta.url), 'utf8');
 
  test('attendance uses camera capture and high-accuracy geolocation without a gallery input', () => {
     assert.match(source, /navigator\.mediaDevices\?\.getUserMedia/);
@@ -21,6 +23,14 @@ test('attendance stops camera tracks and blocks duplicate submission', () => {
     assert.match(source, /this\.stream\?\.getTracks\(\)\.forEach\(track => track\.stop\(\)\)/);
     assert.match(source, /get canSubmit\(\) \{[\s\S]*!this\.pending/);
     assert.match(source, /if \(!this\.canSubmit\) \{\s+return;/);
+});
+
+test('attendance reminder keeps dismissal keys separate and service worker never caches CRM HTML', () => {
+    assert.match(reminderSource, /config\.reminderKeys\?\.length/);
+    assert.match(reminderSource, /body: JSON\.stringify\(\{ reminder_key: reminderKey \}\)/);
+    assert.match(serviceWorker, /if \(request\.mode === 'navigate'\)/);
+    assert.match(serviceWorker, /networkFirstNavigate\(request\)/);
+    assert.doesNotMatch(serviceWorker, /cache\.put\(request[\s\S]*request\.mode === 'navigate'/);
 });
 
 test('attendance presents required labels and nearest point feedback', () => {

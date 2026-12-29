@@ -1,6 +1,7 @@
 <div x-data="salesDailyReminder(@js([
         ...$dailyReminder,
         'reminderKey' => \App\Services\SalesDailyReminderService::KEY,
+         'reminderKeys' => $dailyReminder['reminderKeys'],
     ]))"
      x-show="open" x-cloak
      @keydown.escape.window="if (open && !conflictOpen()) close()"
@@ -29,6 +30,9 @@
                 @if($dailyReminder['missingAgendaResultCount'] > 0)
                     <p class="sales-daily-reminder-status-item sales-daily-reminder-status-item--warning"><strong>Hasil belum lengkap</strong><span>Ada {{ $dailyReminder['missingAgendaResultCount'] }} kegiatan selesai yang belum memiliki hasil.</span></p>
                 @endif
+                @if($dailyReminder['attendanceNeedsAction'])
+                    <p class="sales-daily-reminder-status-item sales-daily-reminder-status-item--warning"><strong>Absensi belum lengkap</strong><span>{{ $dailyReminder['attendanceAction'] }} untuk mencatat absensi hari ini.</span></p>
+                @endif
             </div>
             <label for="sales-daily-reminder-hide-today" class="sales-daily-reminder-option">
                 <input id="sales-daily-reminder-hide-today" type="checkbox" x-model="hideToday">
@@ -41,6 +45,9 @@
                 <button type="button" :disabled="actionPending" :aria-busy="actionPending" data-agenda-input-url="{{ $dailyReminder['agendaInputUrl'] }}" @click="navigate($el.dataset.agendaInputUrl)" class="crm-button crm-button--secondary crm-button--md">Isi Kegiatan</button>
                 @if($dailyReminder['missingAgendaResultCount'] > 0)
                     <x-crm.button type="button" variant="secondary" ::disabled="actionPending" ::aria-busy="actionPending" data-missing-result-url="{{ $dailyReminder['missingResultUrl'] }}" @click="navigate($el.dataset.missingResultUrl)">Lengkapi Hasil</x-crm.button>
+                @endif
+                @if($dailyReminder['attendanceNeedsAction'])
+                    <x-crm.button type="button" variant="primary" accent="sales" ::disabled="actionPending" ::aria-busy="actionPending" data-attendance-url="{{ $dailyReminder['attendanceUrl'] }}" @click="navigate($el.dataset.attendanceUrl)">{{ $dailyReminder['attendanceAction'] }}</x-crm.button>
                 @endif
                 <x-crm.button type="button" variant="ghost" ::disabled="actionPending" ::aria-busy="actionPending" @click="close()">Nanti Saja</x-crm.button>
                 <span class="sr-only" aria-live="polite" x-text="actionPending ? 'Tindakan sedang diproses.' : ''"></span>

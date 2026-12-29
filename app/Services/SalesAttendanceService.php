@@ -3,10 +3,12 @@
 namespace App\Services;
 
 use App\Enums\SalesAttendanceStatus;
+use App\Enums\SalesCategory;
 use App\Models\ActivityLog;
 use App\Models\LocationPoint;
 use App\Models\SalesAttendance;
 use App\Models\User;
+use App\Support\FeatureFlag;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\UploadedFile;
@@ -25,6 +27,27 @@ class SalesAttendanceService
         private readonly SalesWorkCalendarService $calendar,
         private readonly SalesAgendaEvidenceImageService $images,
     ) {}
+
+    public function isEligible(User $user): bool
+    {
+        return $user->isAccountActive()
+            && $user->is_active
+            && $user->email_verified_at !== null
+            && $user->password_changed_at !== null
+            && $user->isSales()
+            && $user->sales_category === SalesCategory::Ojt
+            && $user->hasPermission('sales_attendance.manage_own')
+            && FeatureFlag::enabledForBranch('sales_attendance_ojt', $user->branch_id);
+    }
+
+    public function isVisibleToday(User $user): bool
+    {
+        if (! $this->isEligible($user)) {
+            return false;
+        }
+
+        return ! $this->calendar->schedule(CarbonImmutable::now(config('app.timezone')), $user->branch_id)['is_free_day'];
+    }
 
     /**
      * @return array{attendance:?SalesAttendance,schedule:array<string,mixed>,is_free_day:bool,status_label:?string,location_points:list<array<string,mixed>>}

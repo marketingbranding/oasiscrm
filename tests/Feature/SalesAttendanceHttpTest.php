@@ -26,6 +26,8 @@ class SalesAttendanceHttpTest extends TestCase
         $user = $this->salesUser();
         $this->enableRollout($user->branch_id);
         $service = Mockery::mock(SalesAttendanceService::class);
+        $service->shouldReceive('isEligible')->once()->andReturnTrue();
+        $service->shouldReceive('isVisibleToday')->zeroOrMoreTimes()->andReturnFalse();
         $service->shouldReceive('state')->once()->andReturn([
             'attendance' => null,
             'schedule' => ['is_free_day' => false, 'start_time' => '08:00', 'end_time' => '17:00'],
@@ -50,6 +52,7 @@ class SalesAttendanceHttpTest extends TestCase
         $this->enableRollout($user->branch_id);
         $attendance = new SalesAttendance(['user_id' => $user->id, 'attendance_date' => '2026-12-29']);
         $service = Mockery::mock(SalesAttendanceService::class);
+        $service->shouldReceive('isEligible')->once()->andReturnTrue();
         $service->shouldReceive('checkIn')->once()->withArgs(function (User $actual, array $input, UploadedFile $photo) use ($user): bool {
             return $actual->is($user)
                 && $input === ['photo' => $input['photo'] ?? null, 'latitude' => '0', 'longitude' => '0', 'accuracy' => '10'];

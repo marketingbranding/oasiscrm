@@ -203,6 +203,63 @@ class OrganizationTeamChartTest extends TestCase
         $this->actingAs($sales)->get(route('organization.index'))->assertForbidden();
     }
 
+    public function test_wp2561_summary_shows_susunan_lengkap_without_warning_counts_when_all_zero(): void
+    {
+        $slo = Branch::create(['name' => 'SLO', 'code' => 'SLO', 'is_active' => true]);
+        $actor = $this->user('superadmin', $slo, 'Actor Superadmin');
+        $bm = $this->user('branch_manager', $slo, 'Bm Slo');
+        $spv = $this->user('supervisor', $slo, 'Spv Slo', supervisor: $bm);
+        $coordinator = $this->user('sales_coordinator', $slo, 'Koor Slo', supervisor: $spv);
+        $sales = $this->user('sales', $slo, 'Sales Slo', supervisor: $spv, salesCategory: SalesCategory::Inhouse);
+        SalesCoordinatorSales::create([
+            'coordinator_user_id' => $coordinator->id,
+            'sales_user_id' => $sales->id,
+            'is_active' => true,
+            'started_at' => today()->subWeek(),
+            'ended_at' => null,
+        ]);
+
+        $response = $this->actingAs($actor)->get(route('organization.index'))->assertOk();
+        $group = collect($response->viewData('teamChart'))->firstWhere('branch_id', $slo->id);
+        $this->assertSame([
+            'sales_tanpa_koordinator' => 0,
+            'koordinator_tanpa_anggota' => 0,
+            'pimpinan_tanpa_atasan' => 0,
+            'cabang_berbeda' => 0,
+        ], $group['summary']);
+
+        $response->assertSeeText('Susunan lengkap')
+            ->assertSee('crm-status-badge--success', false)
+            ->assertDontSeeText('Sales tanpa koordinator: 0')
+            ->assertDontSeeText('Koordinator tanpa anggota: 0')
+            ->assertDontSeeText('Koordinator/SPV tanpa atasan: 0')
+            ->assertDontSeeText('Cabang berbeda: 0');
+    }
+
+    public function test_wp2561_summary_only_shows_problems_with_nonzero_counts(): void
+    {
+        $slo = Branch::create(['name' => 'SLO', 'code' => 'SLO', 'is_active' => true]);
+        $actor = $this->user('superadmin', $slo, 'Actor Superadmin');
+        $bm = $this->user('branch_manager', $slo, 'Bm Slo');
+        $spv = $this->user('supervisor', $slo, 'Spv Slo', supervisor: $bm);
+        $this->user('sales', $slo, 'Sales Tanpa Koor', supervisor: $spv, salesCategory: SalesCategory::Ojt);
+
+        $response = $this->actingAs($actor)->get(route('organization.index'))->assertOk();
+        $group = collect($response->viewData('teamChart'))->firstWhere('branch_id', $slo->id);
+        $this->assertSame([
+            'sales_tanpa_koordinator' => 1,
+            'koordinator_tanpa_anggota' => 0,
+            'pimpinan_tanpa_atasan' => 0,
+            'cabang_berbeda' => 0,
+        ], $group['summary']);
+
+        $response->assertSeeText('Sales tanpa koordinator: 1')
+            ->assertDontSeeText('Susunan lengkap')
+            ->assertDontSeeText('Koordinator tanpa anggota: 0')
+            ->assertDontSeeText('Koordinator/SPV tanpa atasan: 0')
+            ->assertDontSeeText('Cabang berbeda: 0');
+    }
+
     public function test_wp256_bagan_tim_search_opens_team_path_in_workspace_script(): void
     {
         $script = file_get_contents(resource_path('js/organization-workspace.js'));

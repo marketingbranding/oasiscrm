@@ -4,11 +4,20 @@
             <div class="min-w-0">
                 <h2 class="font-[Helvetica] text-base font-bold uppercase tracking-wide">{{ $branchGroup['branch_name'] }}</h2>
                 <p class="mt-1 text-xs text-gray-600">{{ $branchGroup['user_count'] }} pengguna aktif pada cabang utama ini.</p>
+                @php
+                    $teamSummaryItems = array_filter([
+                        'Sales tanpa koordinator' => $branchGroup['summary']['sales_tanpa_koordinator'],
+                        'Koordinator tanpa anggota' => $branchGroup['summary']['koordinator_tanpa_anggota'],
+                        'Koordinator/SPV tanpa atasan' => $branchGroup['summary']['pimpinan_tanpa_atasan'],
+                        'Cabang berbeda' => $branchGroup['summary']['cabang_berbeda'],
+                    ], fn (int $count): bool => $count > 0);
+                @endphp
                 <ul class="mt-3 flex flex-wrap gap-2" aria-label="Ringkasan masalah {{ $branchGroup['branch_name'] }}">
-                    <li><x-crm.status-badge variant="warning">Sales tanpa koordinator: {{ $branchGroup['summary']['sales_tanpa_koordinator'] }}</x-crm.status-badge></li>
-                    <li><x-crm.status-badge variant="warning">Koordinator tanpa anggota: {{ $branchGroup['summary']['koordinator_tanpa_anggota'] }}</x-crm.status-badge></li>
-                    <li><x-crm.status-badge variant="warning">Koordinator/SPV tanpa atasan: {{ $branchGroup['summary']['pimpinan_tanpa_atasan'] }}</x-crm.status-badge></li>
-                    <li><x-crm.status-badge variant="warning">Cabang berbeda: {{ $branchGroup['summary']['cabang_berbeda'] }}</x-crm.status-badge></li>
+                    @forelse($teamSummaryItems as $teamSummaryLabel => $teamSummaryCount)
+                        <li><x-crm.status-badge variant="warning">{{ $teamSummaryLabel }}: {{ $teamSummaryCount }}</x-crm.status-badge></li>
+                    @empty
+                        <li><x-crm.status-badge variant="success">Susunan lengkap</x-crm.status-badge></li>
+                    @endforelse
                 </ul>
             </div>
         </x-slot:header>

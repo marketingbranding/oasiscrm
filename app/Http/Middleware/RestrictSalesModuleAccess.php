@@ -14,6 +14,7 @@ class RestrictSalesModuleAccess
         'sales-leads.*',
         'sales-agendas.*',
         'sales-reminders.*',
+        'sales-attendance.*',
         'presence.*',
         'notifications.*',
         'announcements.*',

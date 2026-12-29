@@ -130,6 +130,7 @@ class AppSettingCatalog
             'lead_stages_v3' => self::scopedFeatureFlag('Tahap Lead v3'),
             'transaction_events_v3' => self::scopedFeatureFlag('Event transaksi v3'),
             'dana_talangan_primary_source' => self::scopedFeatureFlag('Sumber utama Dana Talangan per cabang'),
+            'sales_attendance_ojt' => self::scopedFeatureFlag('Absensi Sales OJT'),
             'theme_tinta' => self::scopedFeatureFlag('Tema Tinta & Stabilo'),
             'ai.send_names' => [
                 'group' => 'ai',

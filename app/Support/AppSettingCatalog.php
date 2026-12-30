@@ -7,7 +7,7 @@ use InvalidArgumentException;
 class AppSettingCatalog
 {
     /**
-     * @return array<string, array{group:string,type:string,default:mixed,label:string,description:string,rules:array<int, mixed>,feature_flag?:bool}>
+     * @return array<string, array{group:string,type:string,default:mixed,label:string,description:string,rules:array<int, mixed>,feature_flag?:bool,min?:int}>
      */
     public static function definitions(): array
     {
@@ -53,6 +53,23 @@ class AppSettingCatalog
                 'description' => 'Mulai tanggal ini menit yang beririsan dengan jam istirahat tidak dihitung ke target harian (WP-2.36). Tanggal hanya-baca: ditetapkan saat migrasi dijalankan dan tidak diubah dari layar Pengaturan.',
                 'rules' => ['nullable', 'string', 'date_format:Y-m-d'],
                 'readonly' => true,
+            ],
+            'sales_attendance.leave_backdate_days' => [
+                'group' => 'sales_attendance',
+                'type' => 'integer',
+                'default' => 3,
+                'min' => 0,
+                'label' => 'Batas mundur izin atau sakit Sales OJT',
+                'description' => 'Jumlah hari kalender sebelum hari ini yang boleh dipilih sebagai tanggal mulai. Isi 0 untuk mulai hari ini atau setelahnya.',
+                'rules' => ['integer', 'min:0', 'max:365'],
+            ],
+            'sales_attendance.leave_max_days' => [
+                'group' => 'sales_attendance',
+                'type' => 'integer',
+                'default' => 14,
+                'label' => 'Durasi maksimal izin atau sakit Sales OJT',
+                'description' => 'Jumlah hari kerja maksimal dalam satu pengajuan, di luar akhir pekan dan hari libur nasional atau cabang.',
+                'rules' => ['integer', 'min:1', 'max:365'],
             ],
             'sales_monitoring.stale_lead_days' => [
                 'group' => 'sales_monitoring',
@@ -176,7 +193,7 @@ class AppSettingCatalog
     }
 
     /**
-     * @return array{group:string,type:string,default:mixed,label:string,description:string,rules:array<int, mixed>,feature_flag?:bool}
+     * @return array{group:string,type:string,default:mixed,label:string,description:string,rules:array<int, mixed>,feature_flag?:bool,min?:int}
      */
     public static function definition(string $key): array
     {

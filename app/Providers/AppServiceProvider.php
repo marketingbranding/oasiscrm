@@ -10,6 +10,7 @@ use App\Models\ContentItem;
 use App\Models\DanaTalangan;
 use App\Models\Permission;
 use App\Models\SalesAttendance;
+use App\Models\SalesAttendanceLeave;
 use App\Models\SalesDailyPlan;
 use App\Models\SalesLead;
 use App\Models\SalesLeadTarget;
@@ -19,6 +20,7 @@ use App\Observers\ConsumerLegacyIdentityObserver;
 use App\Policies\CommentPolicy;
 use App\Policies\ContentItemPolicy;
 use App\Policies\DanaTalanganPolicy;
+use App\Policies\SalesAttendanceLeavePolicy;
 use App\Policies\SalesAttendancePolicy;
 use App\Policies\SalesDailyPlanPolicy;
 use App\Policies\SalesLeadPolicy;
@@ -31,6 +33,7 @@ use App\Services\ModuleMaintenanceService;
 use App\Services\NavigationService;
 use App\Services\OrganizationGraphShadowService;
 use App\Services\OrganizationScopeService;
+use App\Services\SalesAttendanceLeaveAccess;
 use App\Services\WorkPlannerReminderService;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -73,11 +76,19 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(SalesLead::class, SalesLeadPolicy::class);
         Gate::policy(SalesDailyPlan::class, SalesDailyPlanPolicy::class);
         Gate::policy(SalesAttendance::class, SalesAttendancePolicy::class);
+        Gate::policy(SalesAttendanceLeave::class, SalesAttendanceLeavePolicy::class);
         Gate::policy(SalesLeadTarget::class, SalesLeadTargetPolicy::class);
         Gate::define('viewDesignSystem', fn (User $user): bool => $user->isSuperadmin());
         Gate::define('manageMarisonMigration', fn (User $user): bool => $user->isSuperadmin());
         Gate::before(function (User $user, string $ability): ?bool {
             return Permission::isRegistered($ability) ? $user->hasPermission($ability) : null;
+        });
+
+        View::composer('crm.sales-pocketbook.partials.attendance-recap-link', function (\Illuminate\View\View $view): void {
+            $user = Auth::user();
+            if ($user?->can('review', SalesAttendanceLeave::class)) {
+                $view->with('pendingLeaveCount', app(SalesAttendanceLeaveAccess::class)->pendingCount($user));
+            }
         });
 
         View::composer('layouts.crm', function ($view) {

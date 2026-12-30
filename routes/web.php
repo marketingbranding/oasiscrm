@@ -54,6 +54,7 @@ use App\Http\Controllers\Crm\SalesAgendaEvidenceController;
 use App\Http\Controllers\Crm\SalesAgendaExportController;
 use App\Http\Controllers\Crm\SalesAgendaTaskController;
 use App\Http\Controllers\Crm\SalesAttendanceController;
+use App\Http\Controllers\Crm\SalesAttendanceLeaveController;
 use App\Http\Controllers\Crm\SalesAttendanceRecapController;
 use App\Http\Controllers\Crm\SalesDailyReminderController;
 use App\Http\Controllers\Crm\SalesFeeReportController;
@@ -240,6 +241,21 @@ Route::middleware(['auth', 'active', 'verified', 'password.changed', 'operationa
     Route::post('/comments/{comment}/moderate', [CommentModerationController::class, 'store'])->middleware(['permission:comments.moderate', 'throttle:60,1'])->name('comments.moderate');
 
     Route::middleware('module.maintenance:sales_pocketbook')->group(function () {
+        Route::prefix('sales-attendance/leaves')->name('sales-attendance.leaves.')->group(function (): void {
+            Route::middleware('permission:sales_attendance.request_leave')->group(function (): void {
+                Route::get('/', [SalesAttendanceLeaveController::class, 'index'])->name('index');
+                Route::post('/', [SalesAttendanceLeaveController::class, 'store'])->middleware('not.impersonating')->name('store');
+                Route::post('/{leave}/cancel', [SalesAttendanceLeaveController::class, 'cancel'])->middleware('not.impersonating')->name('cancel');
+            });
+            Route::get('/{leave}/photo', [SalesAttendanceLeaveController::class, 'photo'])
+                ->middleware('permissions.any:sales_attendance.request_leave,sales_attendance.approve_leave')->name('photo');
+        });
+        Route::prefix('sales-attendance-approvals')->name('sales-attendance-approvals.')->middleware('permission:sales_attendance.approve_leave')->group(function (): void {
+            Route::get('/', [SalesAttendanceLeaveController::class, 'approvals'])->name('index');
+            Route::post('/{leave}/approve', [SalesAttendanceLeaveController::class, 'approve'])->middleware('not.impersonating')->name('approve');
+            Route::post('/{leave}/reject', [SalesAttendanceLeaveController::class, 'reject'])->middleware('not.impersonating')->name('reject');
+        });
+
         Route::get('/buku-saku-sales/onboarding', [SalesPocketbookOnboardingController::class, 'show'])->middleware('permission:sales_pocketbook.view_own')->name('sales-pocketbook.onboarding.show');
         Route::post('/buku-saku-sales/onboarding/skip', [SalesPocketbookOnboardingController::class, 'skip'])->middleware('permission:sales_pocketbook.view_own')->name('sales-pocketbook.onboarding.skip');
         Route::post('/buku-saku-sales/onboarding/complete', [SalesPocketbookOnboardingController::class, 'complete'])->middleware('permission:sales_pocketbook.view_own')->name('sales-pocketbook.onboarding.complete');

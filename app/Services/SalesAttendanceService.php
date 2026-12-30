@@ -189,6 +189,8 @@ class SalesAttendanceService
         try {
             return DB::transaction(function () use ($user, $input, $photo, $date, &$storedPath): SalesAttendance {
                 $this->validateGpsInput($input);
+                // Kunci yang sama dengan pengajuan izin agar pemeriksaan bentrok tidak mendahului absen yang sedang disimpan.
+                User::query()->lockForUpdate()->findOrFail($user->id, ['id']);
                 $attendance = SalesAttendance::query()
                     ->where('user_id', $user->id)
                     ->whereDate('attendance_date', $date->toDateString())

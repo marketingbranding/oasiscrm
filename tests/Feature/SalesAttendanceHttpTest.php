@@ -9,6 +9,7 @@ use App\Models\Branch;
 use App\Models\LocationPoint;
 use App\Models\Role;
 use App\Models\SalesAttendance;
+use App\Models\SalesAttendanceLeave;
 use App\Models\User;
 use App\Services\AppSettingResolver;
 use App\Services\SalesAttendanceService;
@@ -45,6 +46,37 @@ class SalesAttendanceHttpTest extends TestCase
             ->assertHeader('Permissions-Policy', 'camera=(self), geolocation=(self)')
             ->assertSee('2026-12-29')
             ->assertSee('Absensi Sales OJT');
+    }
+
+    public function test_wp262_leave_dates_render_in_indonesian_on_owner_and_approval_pages(): void
+    {
+        $user = $this->salesUser();
+        $this->enableRollout($user->branch_id);
+        SalesAttendanceLeave::create([
+            'user_id' => $user->id,
+            'branch_id' => $user->branch_id,
+            'type' => 'izin',
+            'start_date' => '2026-12-31',
+            'end_date' => '2026-12-31',
+            'reason' => 'Keperluan keluarga',
+            'status' => 'pending',
+        ]);
+        $admin = User::factory()->create([
+            'role_id' => Role::query()->where('slug', 'superadmin')->value('id'),
+            'branch_id' => $user->branch_id,
+            'account_status' => AccountStatus::Active->value,
+            'email_verified_at' => now(),
+            'password_changed_at' => now(),
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($user)->get(route('sales-attendance.leaves.index'))
+            ->assertOk()
+            ->assertSeeText('31 Des 2026 – 31 Des 2026');
+        $this->actingAs($admin)->get(route('sales-attendance-approvals.index'))
+            ->assertOk()
+            ->assertSeeText('31 Des 2026 – 31 Des 2026')
+            ->assertDontSeeText('31 Dec 2026');
     }
 
     public function test_br_attendance_index_links_back_to_buku_saku(): void
@@ -131,16 +163,27 @@ class SalesAttendanceHttpTest extends TestCase
 
     public function test_br_attendance_routes_have_one_permission_contract_and_no_reporter_route(): void
     {
-        $routes = collect(app('router')->getRoutes()->getRoutesByName())
-            ->filter(fn ($route, string $name): bool => str_starts_with($name, 'sales-attendance.'));
+        $routes = collect(app('router')->getRoutes()->getRoutesByName());
+        $attendanceRoutes = $routes->filter(fn ($route, string $name): bool => in_array($name, [
+            'sales-attendance.check-in',
+            'sales-attendance.check-out',
+            'sales-attendance.index',
+            'sales-attendance.photo',
+        ], true));
 
         $this->assertSame([
             'sales-attendance.check-in',
             'sales-attendance.check-out',
             'sales-attendance.index',
             'sales-attendance.photo',
-        ], $routes->keys()->sort()->values()->all());
-        $this->assertSame([], $routes->filter(fn ($route): bool => ! in_array('permission:sales_attendance.manage_own', $route->middleware(), true))->all());
+        ], $attendanceRoutes->keys()->sort()->values()->all());
+        $this->assertSame([], $attendanceRoutes->filter(fn ($route): bool => ! in_array('permission:sales_attendance.manage_own', $route->middleware(), true))->all());
+        $this->assertSame([
+            'sales-attendance.leaves.cancel',
+            'sales-attendance.leaves.index',
+            'sales-attendance.leaves.photo',
+            'sales-attendance.leaves.store',
+        ], $routes->filter(fn ($route, string $name): bool => str_starts_with($name, 'sales-attendance.leaves.'))->keys()->sort()->values()->all());
     }
 
     private function salesUser(): User

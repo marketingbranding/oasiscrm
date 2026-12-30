@@ -24,23 +24,31 @@
     $formatTime = static function ($at): string {
         return $at ? $at->timezone(config('app.timezone'))->format('H:i') : '-';
     };
+    $statusLabels = [
+        'checked_in' => 'Sudah masuk',
+        'late' => 'Terlambat',
+        'not_yet' => 'Belum absen',
+        'izin' => 'Izin',
+        'sakit' => 'Sakit',
+        'pending' => 'Menunggu persetujuan',
+    ];
 @endphp
 
-<x-crm.page-header variant="canonical" eyebrow="Absensi Sales" title="Rekap Absensi OJT" description="Siapa sudah dan belum absen, lengkap dengan foto, titik, jarak, dan akurasi GPS. Halaman ini hanya lihat." />
+<x-crm.page-header variant="canonical" eyebrow="Absensi Sales" title="Rekap Absensi OJT" description="Lihat absensi harian dan status pengajuan izin atau sakit.">
+    @can('review', \App\Models\SalesAttendanceLeave::class)
+        <x-slot:actions>
+            <x-crm.button variant="secondary" :href="route('sales-attendance-approvals.index')">Persetujuan izin/sakit</x-crm.button>
+        </x-slot:actions>
+    @endcan
+</x-crm.page-header>
 
-<div class="grid gap-3 sm:grid-cols-3" aria-label="Ringkasan absensi">
-    <div class="border-2 border-black bg-white p-3">
-        <p class="text-sm text-[var(--oasis-text-muted)]">Sudah masuk</p>
-        <p class="mt-1 text-2xl font-black">{{ $summary['checked_in'] }}</p>
-    </div>
-    <div class="border-2 border-black bg-white p-3">
-        <p class="text-sm text-[var(--oasis-text-muted)]">Terlambat</p>
-        <p class="mt-1 text-2xl font-black">{{ $summary['late'] }}</p>
-    </div>
-    <div class="border-2 border-black bg-white p-3">
-        <p class="text-sm text-[var(--oasis-text-muted)]">Belum absen</p>
-        <p class="mt-1 text-2xl font-black">{{ $summary['not_yet'] }}</p>
-    </div>
+<div class="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6" aria-label="Ringkasan absensi">
+    @foreach($statusLabels as $key => $label)
+        <div class="flex flex-col justify-between gap-1 border-2 border-black bg-white p-3">
+            <p class="text-sm text-[var(--oasis-text-muted)]">{{ $label }}</p>
+            <p class="text-2xl font-black">{{ $summary[$key] }}</p>
+        </div>
+    @endforeach
 </div>
 
 <form method="GET" action="{{ route('sales-attendance-recap.index') }}">
@@ -96,7 +104,7 @@
                                     <span class="text-xs">{{ $attendance->check_in_status->label() }}</span>
                                 @endif
                             @else
-                                <span class="font-bold">Belum absen</span>
+                                <span class="font-bold">{{ $statusLabels[$row['status']] }}</span>
                             @endif
                         </td>
                         <td>

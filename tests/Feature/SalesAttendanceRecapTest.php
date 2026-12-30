@@ -10,6 +10,7 @@ use App\Models\Holiday;
 use App\Models\LocationPoint;
 use App\Models\Role;
 use App\Models\SalesAttendance;
+use App\Models\SalesAttendanceLeave;
 use App\Models\SalesCoordinatorSales;
 use App\Models\User;
 use App\Services\AppSettingResolver;
@@ -81,7 +82,7 @@ class SalesAttendanceRecapTest extends TestCase
             ->assertSeeText('Belum absen')
             ->assertDontSeeText('Sales Tim Lain')
             ->assertSee('href="'.e(route('sales-attendance-recap.photo', [$attendance, 'check_in'])).'"', false);
-        $this->assertSame(['checked_in' => 1, 'late' => 1, 'not_yet' => 1], $response->viewData('summary'));
+        $this->assertSame(['checked_in' => 1, 'late' => 1, 'not_yet' => 1, 'izin' => 0, 'sakit' => 0, 'pending' => 0], $response->viewData('summary'));
 
         $this->get(route('sales-attendance-recap.photo', [$attendance, 'check_in']))->assertOk();
         $this->get(route('sales-attendance-recap.photo', [$attendance, 'check_out']))->assertOk();
@@ -123,7 +124,7 @@ class SalesAttendanceRecapTest extends TestCase
 
         $this->actingAs($this->user('branch_manager', $old))->get($recap)
             ->assertSeeText('Sales Mutasi')->assertSeeText('Kantor Asal')->assertSeeText('Absen tambahan')
-            ->assertViewHas('summary', ['checked_in' => 1, 'late' => 0, 'not_yet' => 0]);
+            ->assertViewHas('summary', ['checked_in' => 1, 'late' => 0, 'not_yet' => 0, 'izin' => 0, 'sakit' => 0, 'pending' => 0]);
         $this->get($photo)->assertOk();
         $this->actingAs($this->user('branch_manager', $new))->get($recap)
             ->assertOk()->assertDontSeeText('Sales Mutasi')->assertViewHas('rows', []);
@@ -343,7 +344,7 @@ class SalesAttendanceRecapTest extends TestCase
             ->assertSeeText('Absen tambahan')
             ->assertDontSeeText('Sales A Absen Libur')
             ->assertSeeText('Sales B Belum Regular');
-        $this->assertSame(['checked_in' => 1, 'late' => 0, 'not_yet' => 1], $response->viewData('summary'));
+        $this->assertSame(['checked_in' => 1, 'late' => 0, 'not_yet' => 1, 'izin' => 0, 'sakit' => 0, 'pending' => 0], $response->viewData('summary'));
     }
 
     public function test_wp260_supervisor_workspace_branch_assignment_expands_visible_branches(): void
@@ -456,7 +457,7 @@ class SalesAttendanceRecapTest extends TestCase
             ->assertOk()
             ->assertSeeText('Alpha Sales')
             ->assertDontSeeText('Beta Sales');
-        $this->assertSame(['checked_in' => 1, 'late' => 1, 'not_yet' => 0], $response->viewData('summary'));
+        $this->assertSame(['checked_in' => 1, 'late' => 1, 'not_yet' => 0, 'izin' => 0, 'sakit' => 0, 'pending' => 0], $response->viewData('summary'));
         $this->actingAs($supervisor)->get(route('sales-attendance-recap.index', ['date' => '2026-12-27']))
             ->assertOk()
             ->assertSeeText('Absen tambahan');
@@ -501,6 +502,105 @@ class SalesAttendanceRecapTest extends TestCase
         $this->actingAs($coordinator);
         $html = view('crm.sales-pocketbook.partials.attendance-recap-link')->render();
         $this->assertStringNotContainsString('Rekap Absensi OJT', $html);
+    }
+
+    public function test_wp262_recap_counts_only_team_leave_without_private_details(): void
+    {
+        $this->travelTo('2026-12-28 09:00:00');
+        $branch = $this->branch();
+        $this->enableFlag([$branch->id]);
+        $coordinator = $this->user('sales_coordinator', $branch);
+        foreach (['Alpha' => 'approved', 'Beta' => 'approved', 'Delta' => 'pending', 'Gamma' => 'cancelled', 'Omega' => 'rejected'] as $name => $status) {
+            $sales = $this->ojtSales($branch, $name);
+            SalesCoordinatorSales::create(['coordinator_user_id' => $coordinator->id, 'sales_user_id' => $sales->id]);
+            $this->leave($sales, $status, $name === 'Beta' ? 'sakit' : 'izin');
+        }
+        $this->leave($this->ojtSales($branch, 'Tim lain'), 'approved');
+
+        $response = $this->actingAs($coordinator)->get(route('sales-attendance-recap.index'))
+            ->assertSeeTextInOrder(['Alpha', 'Izin', 'Beta', 'Sakit', 'Delta', 'Menunggu persetujuan', 'Gamma', 'Belum absen', 'Omega', 'Belum absen'])
+            ->assertDontSeeText('Tim lain')->assertDontSee('alasan privat')->assertDontSee('bukti-privat.jpg')
+            ->assertViewHas('summary', ['checked_in' => 0, 'late' => 0, 'not_yet' => 2, 'izin' => 1, 'sakit' => 1, 'pending' => 1]);
+        $this->assertCount(5, $response->viewData('rows'));
+        $this->assertStringNotContainsString('privat', serialize($response->viewData('rows')));
+    }
+
+    public function test_wp262_transfer_hides_leave_in_destination_and_actual_check_in_wins_across_filters(): void
+    {
+        $this->travelTo('2026-12-28 09:00:00');
+        $origin = $this->branch();
+        $destination = $this->branch();
+        $this->enableFlag([$origin->id, $destination->id]);
+        $sales = $this->ojtSales($origin, 'Sales Mutasi');
+        $this->leave($sales, 'pending');
+        $sales->update(['branch_id' => $destination->id]);
+        $all = route('sales-attendance-recap.index');
+        $atOrigin = route('sales-attendance-recap.index', ['branch_id' => $origin->id]);
+        $atDestination = route('sales-attendance-recap.index', ['branch_id' => $destination->id]);
+
+        $this->actingAs($this->user('pusat', $destination))->get($atOrigin)
+            ->assertSeeTextInOrder(['Sales Mutasi', 'Menunggu persetujuan']);
+        $this->get($atDestination)->assertViewHas('rows', []);
+        $this->enableFlag([$destination->id]);
+        $this->get($all)->assertViewHas('rows', []);
+        $this->get($atOrigin)->assertForbidden();
+
+        $this->enableFlag([$origin->id, $destination->id]);
+        $this->attendance($sales, '2026-12-28');
+        $this->get($atOrigin)->assertViewHas('rows', []);
+        $this->get($atDestination)->assertSeeTextInOrder(['Sales Mutasi', '08:05']);
+        $this->get($all)->assertViewHas('summary', ['checked_in' => 1, 'late' => 1, 'not_yet' => 0, 'izin' => 0, 'sakit' => 0, 'pending' => 0]);
+        $this->get(route('sales-attendance-recap.index', ['date' => '2026-12-29']))
+            ->assertSeeTextInOrder(['Sales Mutasi', 'Menunggu persetujuan']);
+    }
+
+    public function test_wp262_br08_br09_leave_follows_current_calendar_of_request_branch(): void
+    {
+        $this->travelTo('2026-12-25 09:00:00');
+        $origin = $this->branch();
+        $destination = $this->branch();
+        $this->enableFlag([$origin->id, $destination->id]);
+        $sales = $this->ojtSales($origin, 'Sales Kalender');
+        $this->leave($sales, 'approved', 'sakit');
+        $sales->update(['branch_id' => $destination->id]);
+        Holiday::create(['date' => '2026-12-25', 'name' => 'Libur tujuan', 'branch_id' => $destination->id]);
+        Holiday::create(['date' => '2026-12-29', 'name' => 'Libur nasional']);
+        $monday = route('sales-attendance-recap.index', ['date' => '2026-12-28']);
+
+        $this->actingAs($this->user('branch_manager', $origin))->get(route('sales-attendance-recap.index'))
+            ->assertSeeTextInOrder(['Sales Kalender', 'Sakit']);
+        foreach (['2026-12-26', '2026-12-27', '2026-12-29'] as $date) {
+            $this->get(route('sales-attendance-recap.index', ['date' => $date]))->assertViewHas('rows', []);
+        }
+        $this->get($monday)->assertSeeTextInOrder(['Sales Kalender', 'Sakit']);
+        Holiday::create(['date' => '2026-12-28', 'name' => 'Libur asal', 'branch_id' => $origin->id]);
+        $this->get($monday)->assertViewHas('rows', []);
+    }
+
+    public function test_wp262_recap_links_only_reviewers_to_the_approval_queue(): void
+    {
+        $branch = $this->branch();
+        $this->enableFlag([$branch->id]);
+        $recap = route('sales-attendance-recap.index');
+        $queue = route('sales-attendance-approvals.index');
+
+        $this->actingAs($this->user('branch_manager', $branch))->get($recap)->assertSee($queue);
+        $this->actingAs($this->user('superadmin', $branch))->get($recap)->assertSee($queue);
+        $this->actingAs($this->user('pusat', $branch))->get($recap)->assertOk()->assertDontSee($queue);
+    }
+
+    private function leave(User $sales, string $status, string $type = 'izin'): void
+    {
+        SalesAttendanceLeave::create([
+            'user_id' => $sales->id,
+            'branch_id' => $sales->branch_id,
+            'type' => $type,
+            'status' => $status,
+            'start_date' => '2026-12-25',
+            'end_date' => '2026-12-29',
+            'reason' => 'alasan privat',
+            'photo_path' => 'bukti-privat.jpg',
+        ]);
     }
 
     /** @return list<string> */

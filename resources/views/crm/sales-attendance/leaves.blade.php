@@ -74,7 +74,7 @@
             <div class="divide-y divide-[var(--oasis-border)]">
                 @forelse($leaves as $leave)
                     @php
-                        $period = $leave->start_date->translatedFormat('d M Y').' – '.$leave->end_date->translatedFormat('d M Y');
+                        $period = $leave->start_date->locale('id')->translatedFormat('d M Y').' – '.$leave->end_date->locale('id')->translatedFormat('d M Y');
                         $variant = match ($leave->status) {
                             'approved' => 'success', 'rejected' => 'danger', 'pending' => 'pending', default => 'neutral',
                         };

@@ -32,7 +32,7 @@
             <div class="divide-y divide-[var(--oasis-border)]">
                 @forelse($leaves as $leave)
                     @php
-                        $period = $leave->start_date->translatedFormat('d M Y').' – '.$leave->end_date->translatedFormat('d M Y');
+                        $period = $leave->start_date->locale('id')->translatedFormat('d M Y').' – '.$leave->end_date->locale('id')->translatedFormat('d M Y');
                         $rejectError = in_array(old('leave_id'), [$leave->id, (string) $leave->id], true) ? $errors->first('rejection_reason') : null;
                     @endphp
                     <article class="grid gap-3 p-4 text-sm" aria-labelledby="leave-{{ $leave->id }}">

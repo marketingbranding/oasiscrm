@@ -86,7 +86,7 @@
                                 <span class="ml-1 border border-black bg-[var(--oasis-yellow)] px-1.5 py-0.5 text-xs font-bold">Absen tambahan</span>
                             @endif
                         </td>
-                        <td>{{ $row['user']->branch?->name ?? '-' }}</td>
+                        <td>{{ $row['branch']?->name ?? '-' }}</td>
                         <td>
                             @if($attendance?->check_in_at)
                                 <strong>{{ $formatTime($attendance->check_in_at) }}</strong>

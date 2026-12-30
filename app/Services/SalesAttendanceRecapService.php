@@ -16,6 +16,7 @@ class SalesAttendanceRecapService
 {
     public function __construct(
         private readonly SalesTeamScopeService $teamScope,
+        private readonly OrganizationGraphModeService $graphMode,
         private readonly WorkspaceAccessService $workspaceAccess,
         private readonly SalesWorkCalendarService $calendar,
     ) {}
@@ -59,40 +60,37 @@ class SalesAttendanceRecapService
      */
     public function visibleBranchIds(User $actor): array
     {
+        return $this->recapScope($actor)['branches'];
+    }
+
+    /**
+     * Tim mengikuti cabang Sales saat ini, terpisah dari filter cabang catatan.
+     *
+     * @return array{branches:list<int>,team:?list<int>}
+     */
+    private function recapScope(User $actor): array
+    {
         if (! $this->canAccessRecap($actor)) {
-            return [];
+            return ['branches' => [], 'team' => []];
         }
 
-        $branchIds = match (true) {
-            $actor->isSuperadmin() || $actor->hasPrimaryRole('pusat') => Branch::query()->where('is_active', true)->pluck('id')->all(),
-            $actor->hasPrimaryRole('sales_coordinator') => $this->coordinatorVisibleBranchIds($actor),
-            default => $this->workspaceAccess->accessibleBranchIds($actor),
-        };
+        $workspace = $actor->isSuperadmin() || $actor->hasPrimaryRole('pusat')
+            ? Branch::query()->where('is_active', true)->pluck('id')->all()
+            : $this->workspaceAccess->accessibleBranchIds($actor);
+        $branches = array_values(array_filter($workspace,
+            fn (int $id): bool => FeatureFlag::enabledForBranch('sales_attendance_ojt', $id)
+        ));
+        $team = $branches && $actor->hasPrimaryRole('sales_coordinator') ? $this->coordinatorTeamIds($actor) : null;
 
-        return collect($branchIds)
-            ->map(fn ($id): int => (int) $id)
-            ->filter(fn (int $id): bool => FeatureFlag::enabledForBranch('sales_attendance_ojt', $id))
-            ->unique()
-            ->values()
-            ->all();
+        return ['branches' => $team === [] ? [] : $branches, 'team' => $team];
     }
 
     public function canViewAttendance(User $actor, SalesAttendance $attendance): bool
     {
-        if (! $this->canAccessRecap($actor)) {
-            return false;
-        }
+        $scope = $this->recapScope($actor);
 
-        $target = $attendance->user;
-        if (! $target || ! in_array((int) $target->branch_id, $this->visibleBranchIds($actor), true)) {
-            return false;
-        }
-
-        if ($actor->hasPrimaryRole('sales_coordinator')) {
-            return $this->teamScope->currentSalesQuery($actor, (int) $target->branch_id)->whereKey($target->id)->exists();
-        }
-
-        return true;
+        return in_array((int) $attendance->branch_id, $scope['branches'], true)
+            && ($scope['team'] === null || in_array((int) $attendance->user_id, $scope['team'], true));
     }
 
     /**
@@ -100,112 +98,93 @@ class SalesAttendanceRecapService
      * catatan tetap tampil pada hari kerja; pada hari libur hanya yang
      * absen. Catatan dari orang yang sudah tidak OJT tetap disertakan.
      *
-     * @return array{rows:list<array{user:User,attendance:?SalesAttendance,is_free_day:bool}>,summary:array{checked_in:int,late:int,not_yet:int}}
+     * @return array{rows:list<array{user:User,branch:?Branch,attendance:?SalesAttendance,is_free_day:bool}>,summary:array{checked_in:int,late:int,not_yet:int}}
      */
     public function rows(User $actor, CarbonImmutable $date, ?int $branchId = null, ?string $name = null): array
     {
         $date = $date->setTimezone(config('app.timezone'));
-        $branchIds = $this->visibleBranchIds($actor);
+        ['branches' => $branchIds, 'team' => $teamSalesIds] = $this->recapScope($actor);
         if ($branchId !== null) {
             $branchIds = array_values(array_intersect($branchIds, [$branchId]));
         }
-        $isCoordinator = $actor->hasPrimaryRole('sales_coordinator');
 
         $freeDayByBranch = [];
         foreach ($branchIds as $id) {
             $freeDayByBranch[$id] = $this->calendar->schedule($date, $id)['is_free_day'];
         }
 
-        $teamSalesIds = $isCoordinator
-            ? $this->coordinatorTeamIds($actor, $branchIds)
-            : [];
-
-        $attendances = SalesAttendance::query()
-            ->with(['user.branch'])
-            ->whereDate('attendance_date', $date->toDateString())
-            ->when($isCoordinator, fn (Builder $query) => $query->whereIn('user_id', $teamSalesIds))
-            ->when(! $isCoordinator, fn (Builder $query) => $query->whereHas('user', fn (Builder $user) => $user->whereIn('users.branch_id', $branchIds)))
+        $daily = SalesAttendance::query()->whereDate('attendance_date', $date->toDateString());
+        $attendances = (clone $daily)
+            ->with(['user', 'branch'])
+            ->whereIn('branch_id', $branchIds)
+            ->when($teamSalesIds !== null, fn (Builder $query) => $query->whereIn('user_id', $teamSalesIds))
             ->get();
 
-        $rowsByUserId = [];
+        $rows = [];
         foreach ($attendances as $attendance) {
-            $user = $attendance->user;
-            if (! $user || ! in_array((int) $user->branch_id, $branchIds, true)) {
+            if (! $attendance->user) {
                 continue;
             }
-            $rowsByUserId[$user->id] = [
-                'user' => $user,
+            $rows[] = [
+                'user' => $attendance->user,
+                'branch' => $attendance->branch,
                 'attendance' => $attendance,
-                'is_free_day' => $freeDayByBranch[(int) $user->branch_id] ?? false,
+                'is_free_day' => $freeDayByBranch[$attendance->branch_id],
             ];
         }
 
-        $candidates = $isCoordinator
-            ? User::query()->with('branch')->whereIn('id', $teamSalesIds)->whereIn('branch_id', $branchIds)->get()
-            : User::query()
-                ->with('branch')
-                ->whereHas('role', fn (Builder $role) => $role->where('slug', 'sales'))
-                ->whereIn('branch_id', $branchIds)
-                ->where('account_status', AccountStatus::Active->value)
-                ->where('is_active', true)
-                ->get();
+        // Absen di cabang lain bukan berarti belum absen di cabang baru.
+        $candidates = User::query()
+            ->with('branch')
+            ->whereIn('branch_id', array_keys($freeDayByBranch, false, true))
+            ->whereNotIn('id', $daily->select('user_id'))
+            ->when($teamSalesIds !== null, fn (Builder $query) => $query->whereIn('id', $teamSalesIds))
+            ->when($date->endOfDay()->isPast(), fn (Builder $query) => $query->where('created_at', '<', $date->addDay()->startOfDay()))
+            ->whereHas('role', fn (Builder $role) => $role->where('slug', 'sales'))
+            ->where('account_status', AccountStatus::Active->value)
+            ->where('is_active', true)
+            ->where('sales_category', SalesCategory::Ojt->value)
+            ->get();
 
         foreach ($candidates as $user) {
-            if (isset($rowsByUserId[$user->id]) || $user->sales_category !== SalesCategory::Ojt) {
-                continue;
-            }
-            if ($freeDayByBranch[(int) $user->branch_id] ?? true) {
-                continue;
-            }
-            $rowsByUserId[$user->id] = [
+            $rows[] = [
                 'user' => $user,
+                'branch' => $user->branch,
                 'attendance' => null,
                 'is_free_day' => false,
             ];
         }
 
-        $rows = array_values($rowsByUserId);
         if (filled($name)) {
             $needle = mb_strtolower($name);
             $rows = array_values(array_filter($rows, fn (array $row): bool => str_contains(mb_strtolower($row['user']->name), $needle)));
         }
-        usort($rows, fn (array $a, array $b): int => [$a['user']->branch?->name ?? '', $a['user']->name] <=> [$b['user']->branch?->name ?? '', $b['user']->name]);
+        usort($rows, fn (array $a, array $b): int => [$a['branch']?->name ?? '', $a['user']->name] <=> [$b['branch']?->name ?? '', $b['user']->name]);
 
         return [
             'rows' => $rows,
             'summary' => [
                 'checked_in' => count(array_filter($rows, fn (array $row): bool => $row['attendance']?->check_in_at !== null)),
-                'late' => count(array_filter($rows, fn (array $row): bool => $row['attendance']?->check_in_status === SalesAttendanceStatus::Late)),
+                'late' => count(array_filter($rows, fn (array $row): bool => ! $row['is_free_day'] && $row['attendance']?->check_in_status === SalesAttendanceStatus::Late)),
                 'not_yet' => count(array_filter($rows, fn (array $row): bool => $row['attendance'] === null)),
             ],
         ];
     }
 
     /**
-     * Cabang konteks koordinator yang benar-benar memiliki anggota tim
-     * saat ini. Query tim dipanggil per cabang agar pemilihan mode
-     * graf/legacy mengikuti cabang tersebut.
+     * Saat graf aktif sebagian, gunakan mode cabang Sales sekarang, bukan
+     * cabang absen atau cabang yang boleh dibuka koordinator.
      *
      * @return list<int>
      */
-    private function coordinatorVisibleBranchIds(User $actor): array
+    private function coordinatorTeamIds(User $actor): array
     {
-        return collect($this->workspaceAccess->accessibleBranchIds($actor))
-            ->filter(fn (int $id): bool => $this->teamScope->currentSalesQuery($actor, $id)->where('users.branch_id', $id)->exists())
-            ->values()
-            ->all();
-    }
+        if ($this->graphMode->configuredMode() !== 'graph') {
+            return $this->teamScope->currentSalesQuery($actor)->pluck('users.id')->all();
+        }
 
-    /**
-     * ID tim koordinator saat ini, digabung dari query per cabang.
-     *
-     * @param  list<int>  $branchIds
-     * @return list<int>
-     */
-    private function coordinatorTeamIds(User $actor, array $branchIds): array
-    {
         $ids = [];
-        foreach ($branchIds as $branchId) {
+        foreach (Branch::query()->pluck('id') as $branchId) {
             $ids = [
                 ...$ids,
                 ...$this->teamScope->currentSalesQuery($actor, (int) $branchId)

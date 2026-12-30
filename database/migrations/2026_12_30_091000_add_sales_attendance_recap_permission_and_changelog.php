@@ -38,7 +38,7 @@ return new class extends Migration
             ['version' => null, 'title' => self::CHANGELOG_TITLE],
             [
                 'category' => 'added',
-                'description' => 'Koordinator, Supervisor, Branch Manager, Admin Cabang, role pusat, dan superadmin dapat melihat rekap absensi Sales OJT berdasarkan tanggal, cabang, dan nama, lengkap dengan jam masuk dan pulang, status, titik lokasi, jarak, akurasi, dan foto absen sesuai lingkup tim atau cabangnya. Sales tetap hanya melihat absennya sendiri.',
+                'description' => 'Koordinator, Supervisor, Branch Manager, Admin Cabang, role pusat, dan superadmin dapat melihat rekap absensi Sales OJT berdasarkan tanggal, cabang, dan nama, lengkap dengan jam masuk dan pulang, status, titik lokasi, jarak, akurasi, dan foto absen sesuai lingkup tim atau cabangnya. Riwayat dan foto mengikuti cabang saat absen masuk. Daftar Belum absen mengikuti cabang saat ini dan tidak mencakup tanggal sebelum akun dibuat. Sales tetap hanya melihat absennya sendiri.',
                 'created_by' => null,
                 'created_at' => now(),
                 'updated_at' => now(),

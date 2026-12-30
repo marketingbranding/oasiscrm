@@ -7,6 +7,7 @@ use App\Enums\SalesCategory;
 use App\Models\AppSetting;
 use App\Models\Branch;
 use App\Models\Holiday;
+use App\Models\LocationPoint;
 use App\Models\Role;
 use App\Models\SalesAttendance;
 use App\Models\SalesCoordinatorSales;
@@ -14,9 +15,11 @@ use App\Models\User;
 use App\Services\AppSettingResolver;
 use App\Services\NavigationService;
 use App\Services\OrganizationGraphService;
+use App\Services\SalesAttendanceService;
 use App\Support\PermissionCatalog;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
@@ -83,6 +86,121 @@ class SalesAttendanceRecapTest extends TestCase
         $this->get(route('sales-attendance-recap.photo', [$attendance, 'check_in']))->assertOk();
         $this->get(route('sales-attendance-recap.photo', [$attendance, 'check_out']))->assertOk();
         $this->get(route('sales-attendance-recap.photo', [$otherAttendance, 'check_in']))->assertForbidden();
+    }
+
+    public function test_wp260_migration_backfills_existing_attendances_from_their_own_users(): void
+    {
+        $migration = require database_path('migrations/2026_12_30_114251_add_branch_id_to_sales_attendances_table.php');
+        $migration->down();
+        $branch = $this->branch();
+        $sales = $this->ojtSales($branch, 'Sales Lama');
+        $unassigned = $this->user('sales', $branch, ['branch_id' => null]);
+        $legacy = SalesAttendance::create(['user_id' => $sales->id, 'attendance_date' => '2026-12-28']);
+        $unknown = SalesAttendance::create(['user_id' => $unassigned->id, 'attendance_date' => '2026-12-28']);
+
+        $migration->up();
+        $sales->update(['branch_id' => $this->branch()->id]);
+
+        $this->assertSame($branch->id, $legacy->fresh()->branch_id);
+        $this->assertNull($unknown->fresh()->branch_id);
+    }
+
+    public function test_wp260_transfer_keeps_recap_calendar_and_photos_in_the_check_in_branch(): void
+    {
+        $this->travelTo('2026-12-28 09:00:00');
+        Storage::fake('agenda_evidence')->put('attendance/default-in.webp', 'photo');
+        $old = $this->branch();
+        $old->update(['name' => 'Kantor Asal']);
+        $new = $this->branch();
+        $this->enableFlag([$old->id, $new->id]);
+        Holiday::create(['date' => '2026-12-28', 'name' => 'Libur Asal', 'branch_id' => $old->id]);
+        $sales = $this->ojtSales($old, 'Sales Mutasi');
+        $attendance = $this->attendance($sales, '2026-12-28');
+        $this->travelTo('2026-12-29 09:00:00');
+        $sales->update(['branch_id' => $new->id]);
+        $recap = route('sales-attendance-recap.index', ['date' => '2026-12-28']);
+        $photo = route('sales-attendance-recap.photo', [$attendance, 'check_in']);
+
+        $this->actingAs($this->user('branch_manager', $old))->get($recap)
+            ->assertSeeText('Sales Mutasi')->assertSeeText('Kantor Asal')->assertSeeText('Absen tambahan')
+            ->assertViewHas('summary', ['checked_in' => 1, 'late' => 0, 'not_yet' => 0]);
+        $this->get($photo)->assertOk();
+        $this->actingAs($this->user('branch_manager', $new))->get($recap)
+            ->assertOk()->assertDontSeeText('Sales Mutasi')->assertViewHas('rows', []);
+        $this->get($photo)->assertForbidden();
+        $this->get(route('sales-attendance-recap.index'))->assertSeeText('Sales Mutasi')->assertSeeText('Belum absen');
+
+        $this->actingAs($this->user('pusat', $new))->get(route('sales-attendance-recap.index', ['date' => '2026-12-28', 'branch_id' => $old->id]))
+            ->assertSeeText('Sales Mutasi')->assertSee('<td>Kantor Asal</td>', false);
+        $this->enableFlag([$new->id]);
+        $this->get($recap)->assertOk()->assertViewHas('rows', []);
+        $this->get($photo)->assertForbidden();
+    }
+
+    public function test_wp260_coordinator_needs_both_current_team_and_access_to_the_record_branch(): void
+    {
+        $this->travelTo('2026-12-28 09:00:00');
+        Storage::fake('agenda_evidence')->put('attendance/default-in.webp', 'photo');
+        $old = $this->branch();
+        $new = $this->branch();
+        $this->enableFlag([$old->id, $new->id]);
+        $sales = $this->ojtSales($old, 'Sales Dua Cabang');
+        $attendance = $this->attendance($sales, '2026-12-28');
+        $sales->update(['branch_id' => $new->id]);
+        $coordinator = $this->user('sales_coordinator', $new);
+        $membership = SalesCoordinatorSales::create(['coordinator_user_id' => $coordinator->id, 'sales_user_id' => $sales->id]);
+        $recap = route('sales-attendance-recap.index');
+        $photo = route('sales-attendance-recap.photo', [$attendance, 'check_in']);
+
+        $this->actingAs($coordinator)->get($recap)->assertOk()->assertViewHas('rows', []);
+        $this->get($photo)->assertForbidden();
+        $coordinator->branches()->attach($old->id, ['is_current' => true, 'can_view' => true]);
+        $this->actingAs($coordinator->fresh())->get(route('sales-attendance-recap.index', ['branch_id' => $old->id]))
+            ->assertSeeText('Sales Dua Cabang');
+        $this->get($photo)->assertOk();
+        $this->enableFlag([$new->id]);
+        $this->get($recap)->assertOk()->assertViewHas('rows', []);
+        $this->get($photo)->assertForbidden();
+        $this->enableFlag([$old->id, $new->id]);
+        $coordinator->branches()->updateExistingPivot($new->id, ['is_current' => false]);
+        $this->actingAs($coordinator->fresh())->get($recap)->assertOk()->assertSeeText('Sales Dua Cabang');
+        $this->get($photo)->assertOk();
+        $membership->update(['is_active' => false]);
+        $this->get($photo)->assertForbidden();
+    }
+
+    public function test_wp260_same_day_transfer_keeps_the_check_in_calendar_until_checkout(): void
+    {
+        $this->travelTo('2026-12-28 17:30:00');
+        Storage::fake('agenda_evidence');
+        $old = $this->branch();
+        $new = $this->branch();
+        $this->enableFlag([$old->id, $new->id]);
+        Holiday::create(['date' => '2026-12-28', 'name' => 'Libur Tujuan', 'branch_id' => $new->id]);
+        $sales = $this->ojtSales($old, 'Sales Pindah Siang');
+        $attendance = $this->attendance($sales, '2026-12-28');
+        $sales->update(['branch_id' => $new->id]);
+        $point = LocationPoint::create(['name' => 'Kantor Baru', 'latitude' => 0, 'longitude' => 0, 'radius_meter' => 150, 'is_active' => true]);
+        $point->branches()->attach($new);
+        $service = app(SalesAttendanceService::class);
+
+        $result = $service->checkOut($sales, $attendance, ['latitude' => 0, 'longitude' => 0, 'accuracy' => 5], UploadedFile::fake()->image('foto.jpg'));
+
+        $this->assertSame($old->id, $result->branch_id);
+        $this->assertNotNull($result->check_out_status);
+        $this->assertFalse($service->state($sales, CarbonImmutable::now())['is_free_day']);
+        $this->assertFalse($service->todayCardState($sales)['is_free_day']);
+    }
+
+    public function test_wp260_unknown_record_branch_never_falls_back_to_the_current_branch(): void
+    {
+        $this->travelTo('2026-12-28 09:00:00');
+        $branch = $this->branch();
+        $this->enableFlag([$branch->id]);
+        $attendance = $this->attendance($this->ojtSales($branch, 'Sales Tanpa Cabang'), '2026-12-28', ['branch_id' => null]);
+
+        $this->actingAs($this->user('pusat', $branch))->get(route('sales-attendance-recap.index'))->assertOk()->assertViewHas('rows', []);
+        $this->get(route('sales-attendance-recap.photo', [$attendance, 'check_in']))->assertForbidden();
     }
 
     public function test_wp260_supervisor_and_branch_manager_see_whole_branch_not_other_branches(): void
@@ -295,8 +413,12 @@ class SalesAttendanceRecapTest extends TestCase
         $this->enableFlag([$branch->id]);
         $coordinator = $this->user('sales_coordinator', $branch);
         $supervisor = $this->user('supervisor', $branch);
+        $this->travelTo('2026-12-28 23:59:00');
         $currentSales = $this->ojtSales($branch, 'Sales Tim Sekarang');
         $formerSales = $this->ojtSales($branch, 'Sales Sudah Keluar Tim');
+        $this->travelTo('2026-12-29 09:00:00');
+        $newSales = $this->ojtSales($branch, 'Sales Baru Terdaftar');
+        SalesCoordinatorSales::create(['coordinator_user_id' => $coordinator->id, 'sales_user_id' => $newSales->id]);
         SalesCoordinatorSales::create(['coordinator_user_id' => $coordinator->id, 'sales_user_id' => $currentSales->id]);
         SalesCoordinatorSales::create([
             'coordinator_user_id' => $coordinator->id,
@@ -310,10 +432,12 @@ class SalesAttendanceRecapTest extends TestCase
         $this->actingAs($coordinator)->get(route('sales-attendance-recap.index', ['date' => '2026-12-28']))
             ->assertOk()
             ->assertSeeText('Sales Tim Sekarang')
-            ->assertDontSeeText('Sales Sudah Keluar Tim');
+            ->assertDontSeeText('Sales Sudah Keluar Tim')
+            ->assertDontSeeText('Sales Baru Terdaftar');
         $this->actingAs($supervisor)->get(route('sales-attendance-recap.index', ['date' => '2026-12-28']))
             ->assertOk()
-            ->assertSeeText('Sales Sudah Keluar Tim');
+            ->assertSeeText('Sales Sudah Keluar Tim')
+            ->assertDontSeeText('Sales Baru Terdaftar');
     }
 
     public function test_wp260_filters_by_name_and_date(): void
@@ -430,6 +554,7 @@ class SalesAttendanceRecapTest extends TestCase
     {
         return SalesAttendance::create(array_merge([
             'user_id' => $sales->id,
+            'branch_id' => $sales->branch_id,
             'attendance_date' => $date,
             'check_in_at' => "{$date} 08:05:00",
             'check_in_latitude' => 0,

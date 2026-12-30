@@ -2,7 +2,7 @@
 
 return [
     'database' => ['label' => 'Database', 'description' => 'Data konsumen dan sinkronisasi spreadsheet cabang.', 'route_patterns' => ['database.*']],
-    'sales_pocketbook' => ['label' => 'Buku Saku Sales', 'description' => 'Lead, agenda, laporan, dan siklus penjualan.', 'route_patterns' => ['sales-pocketbook.*', 'sales-fee-reports.*', 'sales-leads.*', 'sales-agendas.*', 'coordinator-leads.*', 'sales-reminders.*']],
+    'sales_pocketbook' => ['label' => 'Buku Saku Sales', 'description' => 'Lead, agenda, laporan, dan siklus penjualan.', 'route_patterns' => ['sales-pocketbook.*', 'sales-attendance-recap.*', 'sales-fee-reports.*', 'sales-leads.*', 'sales-agendas.*', 'coordinator-leads.*', 'sales-reminders.*']],
     'promo' => ['label' => 'Promo', 'description' => 'Pengelolaan promo penjualan.', 'route_patterns' => ['promos.*']],
     'consumer_progress' => ['label' => 'Konsumen Progress', 'description' => 'Pemantauan progres konsumen.', 'route_patterns' => ['konsumen-progress.*', 'consumer-comparison.*']],
     'dana_talangan' => ['label' => 'Dana Talangan', 'description' => 'Pengelolaan Dana Talangan.', 'route_patterns' => ['dana-talangan.*']],

@@ -124,6 +124,8 @@ class ModuleMaintenanceTest extends TestCase
     {
         $this->assertRouteModule('promos.index', 'promo');
         $this->assertRouteModule('sales-pocketbook.index', 'sales_pocketbook');
+        $this->assertRouteModule('sales-attendance-recap.index', 'sales_pocketbook');
+        $this->assertRouteModule('sales-attendance-recap.photo', 'sales_pocketbook');
         $this->setModule('promo', true);
         $this->actingAs($this->user('staff'))->get(route('promos.index'))->assertServiceUnavailable();
         $this->setModule('sales_pocketbook', true);
@@ -139,7 +141,7 @@ class ModuleMaintenanceTest extends TestCase
                 }
             }
         }
-        $this->assertCount(194, $matched);
+        $this->assertCount(196, $matched);
     }
 
     public function test_other_modules_remain_accessible_two_can_run_and_disable_is_independent(): void

@@ -152,6 +152,7 @@
         }
      }"
      >
+    @include('crm.sales-pocketbook.partials.attendance-recap-link')
 
     @if($errors->any())<x-crm.alert variant="error" title="Data belum tersimpan">{{ $errors->first() }}</x-crm.alert>@endif
 

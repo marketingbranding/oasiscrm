@@ -69,6 +69,7 @@ class PrdV3RolePermissionParityTest extends TestCase
             $expected = $snapshot['effective_permissions_by_primary_role'][$legacyRole];
             if ($staffType === 'admin_cabang') {
                 $expected = array_merge($expected, $snapshot['wp_2_45_target_permissions']['admin']);
+                $expected = array_merge($expected, $snapshot['wp_2_60_target_permissions']['admin']);
             }
             if ($staffType === 'sales') {
                 $expected[] = 'consumer_progress.manage';

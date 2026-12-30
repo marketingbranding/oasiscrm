@@ -114,6 +114,7 @@ class SalesAttendanceTest extends TestCase
 
         $checkedIn = $service->checkIn($user, ['latitude' => 0, 'longitude' => 0, 'accuracy' => 10], $this->photo());
 
+        $this->assertSame($branch->id, $checkedIn->branch_id);
         $this->assertSame('2026-12-29', $checkedIn->attendance_date->toDateString());
         $this->assertSame(SalesAttendanceStatus::OnTime, $checkedIn->check_in_status);
         $this->assertSame('Kantor Semarang', $checkedIn->check_in_location_name);

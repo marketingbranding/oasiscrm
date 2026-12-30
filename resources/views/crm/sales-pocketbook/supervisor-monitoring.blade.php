@@ -60,6 +60,7 @@
     $detailLeadTotal = (int) array_sum($selectedSalesStageCounts ?? []);
 @endphp
 <div class="spv-mon-page space-y-4 {{ $detailSalesId ? 'has-sales-detail' : '' }}" x-data="{ rangeOpen: false, filterSheetOpen: false, downloadOpen: false }">
+    @include('crm.sales-pocketbook.partials.attendance-recap-link')
     @if($teamMonitoring)<div class="tema-tinta-monitoring-wrapper">@include('crm.sales-pocketbook.partials.tema-tinta-monitoring-tim', ['teamMonitoring' => $teamMonitoring])</div>@endif
 
     <x-crm.page-header variant="canonical" class="spv-mon-header" eyebrow="Buku Saku Sales, hanya lihat" title="Monitoring tim">

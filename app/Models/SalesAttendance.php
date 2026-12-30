@@ -10,6 +10,7 @@ class SalesAttendance extends Model
 {
     protected $fillable = [
         'user_id',
+        'branch_id',
         'attendance_date',
         'check_in_at',
         'check_in_latitude',
@@ -50,6 +51,11 @@ class SalesAttendance extends Model
             'check_out_status' => SalesAttendanceStatus::class,
             'check_out_radius_meter' => 'integer',
         ];
+    }
+
+    public function branch(): BelongsTo
+    {
+        return $this->belongsTo(Branch::class);
     }
 
     public function user(): BelongsTo

@@ -46,17 +46,11 @@ class SalesAttendanceService
     public function state(User $user, CarbonImmutable $date): array
     {
         $date = $date->setTimezone(config('app.timezone'));
-        $schedule = $this->calendar->schedule($date, $user->branch_id);
-        $attendance = SalesAttendance::query()
-            ->where('user_id', $user->id)
-            ->whereDate('attendance_date', $date->toDateString())
-            ->first();
+        $day = $this->dayState($user, $date);
 
         return [
-            'attendance' => $attendance,
-            'schedule' => $schedule,
-            'is_free_day' => $schedule['is_free_day'],
-            'status_label' => ! $attendance?->check_in_at ? 'Belum ada absensi' : ($schedule['is_free_day'] ? 'Absen tambahan' : null),
+            ...$day,
+            'status_label' => ! $day['attendance']?->check_in_at ? 'Belum ada absensi' : ($day['is_free_day'] ? 'Absen tambahan' : null),
             'location_points' => $this->eligiblePoints($user, $date)
                 ->map(fn (LocationPoint $point): array => [
                     'name' => $point->name,
@@ -81,14 +75,20 @@ class SalesAttendanceService
             return null;
         }
 
-        $date = CarbonImmutable::now(config('app.timezone'));
-        $schedule = $this->calendar->schedule($date, $user->branch_id);
+        return $this->dayState($user, CarbonImmutable::now(config('app.timezone')));
+    }
+
+    /** @return array{attendance:?SalesAttendance,schedule:array<string,mixed>,is_free_day:bool} */
+    private function dayState(User $user, CarbonImmutable $date): array
+    {
+        $attendance = SalesAttendance::query()
+            ->where('user_id', $user->id)
+            ->whereDate('attendance_date', $date->toDateString())
+            ->first();
+        $schedule = $this->calendar->schedule($date, $attendance?->branch_id ?? $user->branch_id);
 
         return [
-            'attendance' => SalesAttendance::query()
-                ->where('user_id', $user->id)
-                ->whereDate('attendance_date', $date->toDateString())
-                ->first(),
+            'attendance' => $attendance,
             'schedule' => $schedule,
             'is_free_day' => $schedule['is_free_day'],
         ];
@@ -209,6 +209,7 @@ class SalesAttendanceService
                     'user_id' => $user->id,
                     'attendance_date' => $date->toDateString(),
                 ]);
+                $attendance->branch_id = $user->branch_id;
                 $attendance->fill($this->snapshotAttributes('check_in', $date, $input, $location, $status, $storedPath));
                 $attendance->save();
 
@@ -250,7 +251,7 @@ class SalesAttendanceService
                 $location = $this->validatedLocation($user, $date, $input);
                 $stored = $this->images->store($photo);
                 $storedPath = $stored['storage_path'] ?? $stored['file_path'] ?? null;
-                $schedule = $this->calendar->schedule($date, $user->branch_id);
+                $schedule = $this->calendar->schedule($date, $locked->branch_id ?? $user->branch_id);
                 $status = $this->checkOutStatus($date, $schedule['end_time']);
                 $locked->fill($this->snapshotAttributes('check_out', $date, $input, $location, $status, $storedPath));
                 $locked->save();

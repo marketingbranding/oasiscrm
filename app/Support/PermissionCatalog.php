@@ -15,6 +15,7 @@ class PermissionCatalog
         'Komentar' => 'Akses komentar pada data yang dapat dilihat.',
         'Administrasi Sistem' => 'Pengaturan teknis dan konfigurasi utama OASIS.',
         'Organisasi' => 'Akses struktur organisasi, peran, dan hubungan atasan-bawahan.',
+        'Absensi Sales' => 'Akses pencatatan absen masuk dan pulang Sales.',
     ];
 
     private const MODULES = [
@@ -88,6 +89,7 @@ class PermissionCatalog
             ['name' => 'Mengelola Daily Plan tim', 'slug' => 'sales_daily_plans.manage_team', 'description' => 'Mengubah planning Daily Plan TEAM yang sudah dikirim.', 'group_name' => 'Daily Plan Sales'],
             ['name' => 'Mengirim Daily Plan sendiri', 'slug' => 'sales_daily_plans.submit_own', 'description' => 'Mengirim Daily Plan sendiri setelah total efektif tepat 420 menit.', 'group_name' => 'Daily Plan Sales'],
             ['name' => 'Mengatur target Lead Sales', 'slug' => 'sales_pocketbook.targets_manage', 'description' => 'Menetapkan target Lead bulanan per Sales.', 'group_name' => 'Buku Saku Sales'],
+            ['name' => 'Mengelola absen masuk dan pulang sendiri', 'slug' => 'sales_attendance.manage_own', 'description' => 'Mencatat absen masuk dan pulang sendiri melalui kamera dan GPS.', 'group_name' => 'Absensi Sales'],
             ['name' => 'Membuat Tugas & Konten', 'slug' => 'work_planner.create', 'description' => 'Membuat item Tugas & Konten.', 'group_name' => 'Tugas & Konten'],
             ['name' => 'Memperbarui Tugas & Konten', 'slug' => 'work_planner.update', 'description' => 'Memperbarui item Tugas & Konten sesuai lingkup akses.', 'group_name' => 'Tugas & Konten'],
             ['name' => 'Menetapkan Tugas & Konten', 'slug' => 'work_planner.assign', 'description' => 'Menetapkan item Tugas & Konten kepada pengguna lain.', 'group_name' => 'Tugas & Konten'],
@@ -188,6 +190,7 @@ class PermissionCatalog
         return [
             'sales' => [
                 'sales_pocketbook.view_own', 'sales_pocketbook.manage_own', 'sales_pocketbook.export_own',
+                'sales_attendance.manage_own',
                 'sales_targets.view_own', 'sales_daily_plans.view_own', 'sales_daily_plans.manage_own', 'sales_daily_plans.submit_own',
                 ...$comments,
             ],

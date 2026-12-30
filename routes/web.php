@@ -53,6 +53,7 @@ use App\Http\Controllers\Crm\SalesAgendaEvidenceArchiveController;
 use App\Http\Controllers\Crm\SalesAgendaEvidenceController;
 use App\Http\Controllers\Crm\SalesAgendaExportController;
 use App\Http\Controllers\Crm\SalesAgendaTaskController;
+use App\Http\Controllers\Crm\SalesAttendanceController;
 use App\Http\Controllers\Crm\SalesDailyReminderController;
 use App\Http\Controllers\Crm\SalesFeeReportController;
 use App\Http\Controllers\Crm\SalesLeadCompletionController;
@@ -99,6 +100,13 @@ Route::middleware(['auth', 'active', 'verified', 'password.changed', 'operationa
     })->name('return-home');
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
     Route::get('/team-history', [TeamHistoryController::class, 'index'])->name('team-history.index');
+
+    Route::prefix('sales-attendance')->name('sales-attendance.')->middleware(['permission:sales_attendance.manage_own', 'attendance.device'])->group(function (): void {
+        Route::get('/', [SalesAttendanceController::class, 'index'])->name('index');
+        Route::post('/check-in', [SalesAttendanceController::class, 'checkIn'])->middleware('not.impersonating')->name('check-in');
+        Route::post('/{attendance}/check-out', [SalesAttendanceController::class, 'checkOut'])->middleware('not.impersonating')->name('check-out');
+        Route::get('/{attendance}/photo/{phase}', [SalesAttendanceController::class, 'photo'])->name('photo');
+    });
 
     Route::prefix('admin/izin-akses-khusus')->name('admin.access-grants.')->middleware(['permission:system.settings_manage', 'system.admin:settings'])->group(function (): void {
         Route::get('/', [AccessGrantController::class, 'index'])->name('index');

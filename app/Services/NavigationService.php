@@ -13,7 +13,10 @@ use LogicException;
 
 class NavigationService
 {
-    public function __construct(private readonly SystemAdministrationAuthorizationService $systemAdministration) {}
+    public function __construct(
+        private readonly SystemAdministrationAuthorizationService $systemAdministration,
+        private readonly SalesAttendanceService $attendance,
+    ) {}
 
     public function forUser(User $user, ?string $routeName = null, array $moduleMaintenance = []): array
     {
@@ -49,6 +52,9 @@ class NavigationService
             $this->group('sales', 'Sales', 'sales', [
                 $user->hasScopedPermission('sales_pocketbook')
                     ? $this->item('Buku Saku Sales', 'sales-pocketbook.index', 'sales', 'sales', ['sales-pocketbook.*', 'sales-leads.*', 'sales-agendas.*', 'sales-reminders.*'], $routeName, 'sales_pocketbook', $moduleMaintenance)
+                    : null,
+                $this->attendance->isEligible($user)
+                    ? $this->item('Absensi Sales OJT', 'sales-attendance.index', 'clock', 'sales', ['sales-attendance.*'], $routeName, 'sales_pocketbook', $moduleMaintenance)
                     : null,
                 ! $isSales && FeatureFlag::enabled('org_hierarchical_monitoring') && ($user->hasPermission('sales_pocketbook.view_team') || $user->hasPermission('sales_pocketbook.view_branch'))
                     ? $this->item('Riwayat Tim', 'team-history.index', 'history', 'sales', ['team-history.*'], $routeName, 'sales_pocketbook', $moduleMaintenance)

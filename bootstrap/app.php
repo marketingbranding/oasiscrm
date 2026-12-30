@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\AllowAttendanceDevicePermissions;
 use App\Http\Middleware\AllPermissionsMiddleware;
 use App\Http\Middleware\AnyPermissionMiddleware;
 use App\Http\Middleware\CheckBranch;
@@ -32,6 +33,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->redirectUsersTo(fn (Request $request) => route($request->user()?->landingRouteName() ?? 'dashboard'));
         $middleware->alias([
+            'attendance.device' => AllowAttendanceDevicePermissions::class,
             'role' => CheckRole::class,
             'branch' => CheckBranch::class,
             'password.changed' => EnsurePasswordChanged::class,

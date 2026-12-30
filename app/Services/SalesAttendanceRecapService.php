@@ -7,6 +7,7 @@ use App\Enums\SalesAttendanceStatus;
 use App\Enums\SalesCategory;
 use App\Models\Branch;
 use App\Models\SalesAttendance;
+use App\Models\SalesAttendanceLeave;
 use App\Models\User;
 use App\Support\FeatureFlag;
 use Carbon\CarbonImmutable;
@@ -98,7 +99,7 @@ class SalesAttendanceRecapService
      * catatan tetap tampil pada hari kerja; pada hari libur hanya yang
      * absen. Catatan dari orang yang sudah tidak OJT tetap disertakan.
      *
-     * @return array{rows:list<array{user:User,branch:?Branch,attendance:?SalesAttendance,is_free_day:bool}>,summary:array{checked_in:int,late:int,not_yet:int}}
+     * @return array{rows:list<array{user:User,branch:?Branch,attendance:?SalesAttendance,is_free_day:bool,status:string}>,summary:array{checked_in:int,late:int,not_yet:int,izin:int,sakit:int,pending:int}}
      */
     public function rows(User $actor, CarbonImmutable $date, ?int $branchId = null, ?string $name = null): array
     {
@@ -113,7 +114,9 @@ class SalesAttendanceRecapService
             $freeDayByBranch[$id] = $this->calendar->schedule($date, $id)['is_free_day'];
         }
 
-        $daily = SalesAttendance::query()->whereDate('attendance_date', $date->toDateString());
+        $workingBranches = array_keys($freeDayByBranch, false, true);
+        $daily = SalesAttendance::query()->whereDate('attendance_date', $date->toDateString())->whereNotNull('check_in_at');
+        $activeLeave = SalesAttendanceLeave::query()->active()->covering($date->toDateString());
         $attendances = (clone $daily)
             ->with(['user', 'branch'])
             ->whereIn('branch_id', $branchIds)
@@ -130,14 +133,38 @@ class SalesAttendanceRecapService
                 'branch' => $attendance->branch,
                 'attendance' => $attendance,
                 'is_free_day' => $freeDayByBranch[$attendance->branch_id],
+                'status' => 'checked_in',
             ];
         }
 
-        // Absen di cabang lain bukan berarti belum absen di cabang baru.
+        // Absen di cabang mana pun mengalahkan pengajuan di cabang asal.
+        $checkedInIds = $daily->select('user_id');
+        $leaves = (clone $activeLeave)
+            ->with(['user:id,name', 'branch:id,name'])
+            ->whereIn('branch_id', $workingBranches)
+            ->whereNotIn('user_id', $checkedInIds)
+            ->when($teamSalesIds !== null, fn (Builder $query) => $query->whereIn('user_id', $teamSalesIds))
+            ->get(['user_id', 'branch_id', 'status', 'type']);
+
+        foreach ($leaves as $leave) {
+            if (! $leave->user) {
+                continue;
+            }
+            $rows[] = [
+                'user' => $leave->user,
+                'branch' => $leave->branch,
+                'attendance' => null,
+                'is_free_day' => false,
+                'status' => $leave->status === 'approved' ? $leave->type : 'pending',
+            ];
+        }
+
+        // Setelah mutasi, pengajuan aktif tetap berlaku meski flag cabang asal mati.
         $candidates = User::query()
             ->with('branch')
-            ->whereIn('branch_id', array_keys($freeDayByBranch, false, true))
-            ->whereNotIn('id', $daily->select('user_id'))
+            ->whereIn('branch_id', $workingBranches)
+            ->whereNotIn('id', $checkedInIds)
+            ->whereNotIn('id', $activeLeave->select('user_id'))
             ->when($teamSalesIds !== null, fn (Builder $query) => $query->whereIn('id', $teamSalesIds))
             ->when($date->endOfDay()->isPast(), fn (Builder $query) => $query->where('created_at', '<', $date->addDay()->startOfDay()))
             ->whereHas('role', fn (Builder $role) => $role->where('slug', 'sales'))
@@ -152,6 +179,7 @@ class SalesAttendanceRecapService
                 'branch' => $user->branch,
                 'attendance' => null,
                 'is_free_day' => false,
+                'status' => 'not_yet',
             ];
         }
 
@@ -161,12 +189,17 @@ class SalesAttendanceRecapService
         }
         usort($rows, fn (array $a, array $b): int => [$a['branch']?->name ?? '', $a['user']->name] <=> [$b['branch']?->name ?? '', $b['user']->name]);
 
+        $counts = array_count_values(array_column($rows, 'status'));
+
         return [
             'rows' => $rows,
             'summary' => [
-                'checked_in' => count(array_filter($rows, fn (array $row): bool => $row['attendance']?->check_in_at !== null)),
+                'checked_in' => $counts['checked_in'] ?? 0,
                 'late' => count(array_filter($rows, fn (array $row): bool => ! $row['is_free_day'] && $row['attendance']?->check_in_status === SalesAttendanceStatus::Late)),
-                'not_yet' => count(array_filter($rows, fn (array $row): bool => $row['attendance'] === null)),
+                'not_yet' => $counts['not_yet'] ?? 0,
+                'izin' => $counts['izin'] ?? 0,
+                'sakit' => $counts['sakit'] ?? 0,
+                'pending' => $counts['pending'] ?? 0,
             ],
         ];
     }

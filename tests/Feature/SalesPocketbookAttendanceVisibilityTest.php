@@ -9,6 +9,7 @@ use App\Models\Branch;
 use App\Models\Holiday;
 use App\Models\Role;
 use App\Models\SalesAttendance;
+use App\Models\SalesAttendanceLeave;
 use App\Models\User;
 use App\Services\AppSettingResolver;
 use App\Services\NavigationService;
@@ -57,6 +58,94 @@ class SalesPocketbookAttendanceVisibilityTest extends TestCase
         $state = $service->state($user);
         $this->assertFalse($state['attendanceNeedsAction']);
         $this->assertNotContains(SalesDailyReminderService::ATTENDANCE_KEY, $state['reminderKeys']);
+    }
+
+    public function test_wp262_active_leave_suppresses_only_check_in_even_after_transfer_and_origin_flag_off(): void
+    {
+        $this->travelTo('2026-12-28 17:00:00');
+        $user = $this->ojtSales();
+        $leave = SalesAttendanceLeave::create([
+            'user_id' => $user->id,
+            'branch_id' => $user->branch_id,
+            'type' => 'sakit',
+            'status' => 'pending',
+            'start_date' => '2026-12-28',
+            'end_date' => '2026-12-28',
+            'reason' => 'Istirahat',
+            'photo_path' => 'bukti.jpg',
+        ]);
+        $service = app(SalesDailyReminderService::class);
+        $this->assertSame([SalesDailyReminderService::KEY], $service->state($user)['reminderKeys']);
+
+        $destination = Branch::create(['code' => 'BRNEW', 'name' => 'Cabang Baru', 'is_active' => true]);
+        $user->update(['branch_id' => $destination->id]);
+        AppSetting::where('key', 'sales_attendance_ojt')->update(['value' => ['mode' => 'branches', 'branch_ids' => [$destination->id]]]);
+        app(AppSettingResolver::class)->forget('sales_attendance_ojt');
+        $this->assertSame([SalesDailyReminderService::KEY], $service->state($user)['reminderKeys']);
+        $leave->update(['status' => 'approved']);
+        $this->assertFalse($service->state($user)['attendanceNeedsAction']);
+
+        SalesAttendance::create([
+            'user_id' => $user->id,
+            'branch_id' => $destination->id,
+            'attendance_date' => '2026-12-28',
+            'check_in_at' => '2026-12-28 08:00:00',
+        ]);
+        $state = $service->state($user);
+        $this->assertSame('Absen pulang', $state['attendanceAction']);
+        $this->assertContains(SalesDailyReminderService::ATTENDANCE_KEY, $state['reminderKeys']);
+        $this->travelTo('2026-12-29 08:00:00');
+        $this->assertTrue($service->state($user)['attendanceNeedsAction']);
+    }
+
+    public function test_wp262_reminder_uses_snapshot_branch_calendar_after_transfer(): void
+    {
+        $this->travelTo('2026-12-28 08:00:00');
+        $user = $this->ojtSales();
+        $origin = $user->branch_id;
+        Holiday::create(['date' => '2026-12-28', 'name' => 'Libur cabang asal', 'branch_id' => $origin]);
+        SalesAttendanceLeave::create([
+            'user_id' => $user->id,
+            'branch_id' => $origin,
+            'type' => 'izin',
+            'status' => 'approved',
+            'start_date' => '2026-12-28',
+            'end_date' => '2026-12-28',
+            'reason' => 'Keperluan keluarga',
+        ]);
+
+        $destination = Branch::create(['code' => 'BRNEW', 'name' => 'Cabang Tujuan', 'is_active' => true]);
+        $user->update(['branch_id' => $destination->id]);
+        AppSetting::where('key', 'sales_attendance_ojt')->update([
+            'value' => ['mode' => 'branches', 'branch_ids' => [$destination->id]],
+        ]);
+        app(AppSettingResolver::class)->forget('sales_attendance_ojt');
+
+        $state = app(SalesDailyReminderService::class)->state($user->fresh());
+        $this->assertTrue($state['attendanceVisible']);
+        $this->assertTrue($state['attendanceNeedsAction']);
+        $this->assertContains(SalesDailyReminderService::ATTENDANCE_KEY, $state['reminderKeys']);
+    }
+
+    public function test_wp262_rejected_and_cancelled_leave_do_not_hide_check_in_reminder(): void
+    {
+        $this->travelTo('2026-12-28 08:00:00');
+        $user = $this->ojtSales();
+        foreach (['rejected', 'cancelled'] as $status) {
+            SalesAttendanceLeave::create([
+                'user_id' => $user->id,
+                'branch_id' => $user->branch_id,
+                'type' => 'izin',
+                'status' => $status,
+                'start_date' => '2026-12-28',
+                'end_date' => '2026-12-28',
+                'reason' => 'Keperluan keluarga',
+            ]);
+        }
+
+        $state = app(SalesDailyReminderService::class)->state($user);
+        $this->assertSame('Absen masuk', $state['attendanceAction']);
+        $this->assertContains(SalesDailyReminderService::ATTENDANCE_KEY, $state['reminderKeys']);
     }
 
     public function test_br01_br02_checkout_reminder_follows_configured_end_time_but_missing_check_in_stays_visible(): void

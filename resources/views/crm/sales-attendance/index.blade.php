@@ -18,8 +18,13 @@
               'checkOutUrl' => $attendance ? route('sales-attendance.check-out', $attendance) : null,
           ]))">
         <header class="border-b-2 border-black pb-4">
-            <div class="mb-4">
+            <div class="mb-4 flex flex-wrap justify-between gap-2">
                 <x-crm.button variant="secondary" size="sm" :href="route('sales-agendas.index')">Kembali ke Buku Saku</x-crm.button>
+                @can('create', \App\Models\SalesAttendanceLeave::class)
+                    <x-crm.button size="sm" :href="route('sales-attendance.leaves.index')">
+                        {{ app(\App\Services\ImpersonationService::class)->isActive(request()) ? 'Riwayat izin/sakit' : 'Ajukan izin/sakit' }}
+                    </x-crm.button>
+                @endcan
             </div>
             <p class="crm-type-label uppercase tracking-[0.18em] text-[var(--oasis-text-muted)]">Buku Saku Sales</p>
             <h1 class="crm-type-page-title mt-2">Absensi OJT</h1>

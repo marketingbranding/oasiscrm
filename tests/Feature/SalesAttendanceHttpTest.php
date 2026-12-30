@@ -131,16 +131,27 @@ class SalesAttendanceHttpTest extends TestCase
 
     public function test_br_attendance_routes_have_one_permission_contract_and_no_reporter_route(): void
     {
-        $routes = collect(app('router')->getRoutes()->getRoutesByName())
-            ->filter(fn ($route, string $name): bool => str_starts_with($name, 'sales-attendance.'));
+        $routes = collect(app('router')->getRoutes()->getRoutesByName());
+        $attendanceRoutes = $routes->filter(fn ($route, string $name): bool => in_array($name, [
+            'sales-attendance.check-in',
+            'sales-attendance.check-out',
+            'sales-attendance.index',
+            'sales-attendance.photo',
+        ], true));
 
         $this->assertSame([
             'sales-attendance.check-in',
             'sales-attendance.check-out',
             'sales-attendance.index',
             'sales-attendance.photo',
-        ], $routes->keys()->sort()->values()->all());
-        $this->assertSame([], $routes->filter(fn ($route): bool => ! in_array('permission:sales_attendance.manage_own', $route->middleware(), true))->all());
+        ], $attendanceRoutes->keys()->sort()->values()->all());
+        $this->assertSame([], $attendanceRoutes->filter(fn ($route): bool => ! in_array('permission:sales_attendance.manage_own', $route->middleware(), true))->all());
+        $this->assertSame([
+            'sales-attendance.leaves.cancel',
+            'sales-attendance.leaves.index',
+            'sales-attendance.leaves.photo',
+            'sales-attendance.leaves.store',
+        ], $routes->filter(fn ($route, string $name): bool => str_starts_with($name, 'sales-attendance.leaves.'))->keys()->sort()->values()->all());
     }
 
     private function salesUser(): User

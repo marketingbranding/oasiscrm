@@ -67,7 +67,7 @@
                                     name="settings[{{ $inputKey }}]"
                                     type="{{ $definition['type'] === 'integer' ? 'number' : 'text' }}"
                                     value="{{ old($oldKey, $definition['value']) }}"
-                                    @if($definition['type'] === 'integer') min="1" @endif
+                                    @if($definition['type'] === 'integer') min="{{ $definition['min'] ?? 1 }}" @endif
                                     class="crm-control"
                                 >
                             @endif

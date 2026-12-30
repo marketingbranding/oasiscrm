@@ -32,11 +32,16 @@
                     <p class="text-sm">Pulang <strong>{{ $checkOutTime }}</strong>@if($checkOutStatusLabel) · {{ $checkOutStatusLabel }}@endif</p>
                 @endif
             </div>
-            @if(! $checkInTime)
-                <x-crm.button variant="primary" accent="sales" size="sm" class="shrink-0" :href="route('sales-attendance.index')">Absen masuk</x-crm.button>
-            @elseif(! $checkOutTime)
-                <x-crm.button variant="primary" accent="sales" size="sm" class="shrink-0" :href="route('sales-attendance.index')">Absen pulang</x-crm.button>
-            @endif
+            <div class="flex w-full flex-wrap gap-2 sm:w-auto">
+                @if(! $checkInTime || ! $checkOutTime)
+                    <x-crm.button variant="primary" accent="sales" size="sm" class="min-h-11 grow" :href="route('sales-attendance.index')">{{ $checkInTime ? 'Absen pulang' : 'Absen masuk' }}</x-crm.button>
+                @endif
+                @can('create', \App\Models\SalesAttendanceLeave::class)
+                    <x-crm.button size="sm" class="min-h-11 grow" :href="route('sales-attendance.leaves.index')">
+                        {{ app(\App\Services\ImpersonationService::class)->isActive(request()) ? 'Riwayat izin/sakit' : 'Ajukan izin/sakit' }}
+                    </x-crm.button>
+                @endcan
+            </div>
         </div>
     </section>
 @endif

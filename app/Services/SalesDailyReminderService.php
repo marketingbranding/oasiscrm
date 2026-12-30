@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\ContentItem;
 use App\Models\SalesAttendance;
+use App\Models\SalesAttendanceLeave;
 use App\Models\SalesLead;
 use App\Models\User;
 use Carbon\CarbonImmutable;
@@ -38,10 +39,19 @@ class SalesDailyReminderService
         $dismissed = $user->dailyReminderDismissals()
             ->whereDate('dismissed_for_date', $today)
             ->pluck('reminder_key');
+        $leaveCoversWorkingDay = $todayAttendance?->check_in_at === null
+            && SalesAttendanceLeave::query()
+                ->where('user_id', $user->id)
+                ->active()
+                ->covering($today)
+                ->get(['branch_id'])
+                ->contains(fn (SalesAttendanceLeave $leave): bool => ! $this->calendar->isFreeDay($now, (int) $leave->branch_id));
         $attendanceNeedsAction = $attendanceVisible
             && ! $dismissed->contains(self::ATTENDANCE_KEY)
             && $todayAttendance?->check_out_at === null
-            && ($todayAttendance?->check_in_at === null || $now->format('H:i') >= $schedule['end_time']);
+            && ($todayAttendance?->check_in_at !== null
+                ? $now->format('H:i') >= $schedule['end_time']
+                : ! $leaveCoversWorkingDay);
         $todayLeadCount = SalesLead::query()->visibleTo($user)->activeForLeadViews()
             ->where('sales_user_id', $user->id)
             ->whereDate('lead_date', $today)

@@ -552,7 +552,7 @@ class AdminUserController extends Controller
     {
         if ($target) {
             $this->administration->assertCanManage($actor, $target, 'users.update');
-            $currentBranches = $target->branches()->pluck('branches.id')->map(fn ($id) => (int) $id)->push((int) $target->branch_id)->filter()->unique()->sort()->values()->all();
+            $currentBranches = $target->branches()->wherePivot('is_current', true)->pluck('branches.id')->map(fn ($id) => (int) $id)->push((int) $target->branch_id)->filter()->unique()->sort()->values()->all();
             $currentProjects = $target->assignedProjects()->pluck('lead_master.id')->map(fn ($id) => (int) $id)->sort()->values()->all();
             $currentPrimary = $target->primaryAssignedProject()->value('lead_master.id');
             abort_if($currentBranches !== collect($branchIds)->sort()->values()->all() && ! $actor->hasPermission('users.assign_branches'), 403);

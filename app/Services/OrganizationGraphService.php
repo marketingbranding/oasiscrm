@@ -534,7 +534,11 @@ class OrganizationGraphService
             ];
 
             if ($unit->branch_id !== null) {
-                $branchIds = $lockedUser->branches->pluck('id')->map(fn ($id) => (int) $id)->push($unit->branch_id)->unique()->all();
+                $branchIds = [$unit->branch_id];
+                if ((int) $lockedUser->branch_id === (int) $unit->branch_id) {
+                    $branchIds = $lockedUser->branches->where('pivot.is_current', true)->where('is_active', true)
+                        ->pluck('id')->push($unit->branch_id)->unique()->all();
+                }
                 app(BranchAssignmentService::class)->assign($lockedUser, $branchIds, (int) $unit->branch_id, $actor);
                 $lockedUser->refresh();
             }

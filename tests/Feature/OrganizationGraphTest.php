@@ -180,6 +180,52 @@ class OrganizationGraphTest extends TestCase
         $this->assertDatabaseHas('activity_log', ['subject_id' => $user->id, 'event' => 'organization_unit_changed']);
     }
 
+    public function test_wp261_chart_returns_to_an_old_branch_without_reviving_other_history(): void
+    {
+        $first = $this->branch('RET');
+        $second = $this->branch('NEW');
+        $other = $this->branch('HIS');
+        $actor = $this->user('superadmin', $first);
+        $user = $this->user('sales', $first);
+        $user->branches()->attach($other->id, ['is_current' => false, 'can_view' => false]);
+        $firstUnit = OrganizationUnit::where('branch_id', $first->id)->firstOrFail();
+        $secondUnit = OrganizationUnit::where('branch_id', $second->id)->firstOrFail();
+        $graph = app(OrganizationGraphService::class);
+
+        $user = $graph->moveToUnit($actor, $user, $secondUnit->id, $user->organization_unit_id);
+        $this->assertDatabaseHas('branch_user', ['user_id' => $user->id, 'branch_id' => $first->id, 'is_current' => false]);
+        $user = $graph->moveToUnit($actor, $user, $firstUnit->id, $secondUnit->id);
+
+        $this->assertSame($first->id, $user->branch_id);
+        $this->assertDatabaseHas('branch_user', [
+            'user_id' => $user->id, 'branch_id' => $first->id, 'is_current' => true,
+            'can_view' => true, 'can_edit' => true, 'can_sync' => false, 'can_manage_members' => false,
+        ]);
+        $this->assertDatabaseHas('branch_user', ['user_id' => $user->id, 'branch_id' => $second->id, 'is_current' => false]);
+        $this->assertDatabaseHas('branch_user', ['user_id' => $user->id, 'branch_id' => $other->id, 'is_current' => false, 'can_view' => false]);
+    }
+
+    public function test_wp261_chart_move_within_operational_branch_keeps_active_extras_and_ignores_inactive_history(): void
+    {
+        $branch = $this->branch('CUR');
+        $extra = $this->branch('EXT');
+        $history = $this->branch('HIS');
+        $actor = $this->user('superadmin', $branch);
+        $user = $this->user('staff', $branch);
+        $user->branches()->attach($extra->id, ['is_current' => true, 'can_sync' => true]);
+        $user->branches()->attach($history->id, ['is_current' => false]);
+        $history->update(['is_active' => false]);
+        $central = OrganizationUnit::where('unit_type', 'central')->firstOrFail();
+        $branchUnit = OrganizationUnit::where('branch_id', $branch->id)->firstOrFail();
+        $graph = app(OrganizationGraphService::class);
+
+        $user = $graph->moveToUnit($actor, $user, $central->id, $user->organization_unit_id);
+        $graph->moveToUnit($actor, $user, $branchUnit->id, $central->id);
+
+        $this->assertDatabaseHas('branch_user', ['user_id' => $user->id, 'branch_id' => $extra->id, 'is_current' => true, 'can_sync' => true]);
+        $this->assertDatabaseHas('branch_user', ['user_id' => $user->id, 'branch_id' => $history->id, 'is_current' => false]);
+    }
+
     public function test_moving_user_to_pusat_preserves_operational_branch_access(): void
     {
         $branch = $this->branch('U2A');

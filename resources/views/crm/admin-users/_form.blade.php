@@ -1,6 +1,8 @@
 @php
     $value = fn (string $key, mixed $default = null) => old($key, isset($user) ? data_get($user, $key, $default) : $default);
-    $selectedBranchIdsForUi = array_map('strval', array_map('intval', old('branch_ids', isset($user) ? $user->branches->pluck('id')->all() : [])));
+    $currentBranchIds = isset($user) ? $user->branches->where('pivot.is_current', true)->pluck('id')->all() : [];
+    $selectedBranchIds = array_map('intval', session()->hasOldInput() ? (array) old('branch_ids', []) : $currentBranchIds);
+    $selectedBranchIdsForUi = array_map('strval', $selectedBranchIds);
     $selectedProjectIdsForUi = array_map('strval', array_map('intval', old('assigned_project_ids', isset($user) ? $user->assignedProjects->pluck('id')->all() : [])));
     $primaryProjectForUi = old('primary_project_id', isset($user) ? $user->assignedProjects->first(fn ($project) => (bool) $project->pivot->is_primary)?->id : null);
     $selectedRole = $roles->firstWhere('id', (int) $value('role_id'));

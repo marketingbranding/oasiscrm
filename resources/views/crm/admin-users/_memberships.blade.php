@@ -1,7 +1,5 @@
 @php
-    $currentBranches = isset($user) ? $user->branches->where('pivot.is_current', true) : collect();
     $historicalBranches = isset($user) ? $user->branches->where('pivot.is_current', false) : collect();
-    $selectedBranchIds = array_map('intval', old('branch_ids', $currentBranches->pluck('id')->all()));
 @endphp
 <section class="border-t-2 border-black pt-4">
     <div class="flex flex-wrap items-end justify-between gap-3">

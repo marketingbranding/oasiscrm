@@ -17,6 +17,7 @@ use App\Services\SalesLeadService;
 use App\Services\WorkspaceAccessService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Js;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
@@ -506,9 +507,17 @@ class BranchTransferHistoricalAccessTest extends TestCase
         $this->assertTrue($memberships->every(fn (object $membership): bool => (bool) $membership->is_current));
     }
 
-    public function test_returning_to_historical_branch_does_not_restore_sales_edit_access(): void
+    public function test_wp261_returning_via_form_restores_sales_edit_access_only_for_still_owned_leads(): void
     {
         [$sales, $oldBranch, $newBranch, $lead] = $this->transferredSalesLead();
+        $recipient = $this->user('sales', $oldBranch);
+        // BR-54: kembali ke cabang asal tidak membatalkan Alih Lead.
+        $transferred = $lead->replicate();
+        $transferred->phone = '081234567891';
+        $transferred->save();
+        $transferred->update(['sales_user_id' => $recipient->id]);
+        $extra = $this->branch('EXTRA');
+        $sales->branches()->attach($extra->id, ['is_current' => false, 'can_view' => false, 'can_edit' => true, 'can_sync' => true, 'can_manage_members' => true]);
         $superadmin = $this->user('superadmin');
         $oldProject = LeadMaster::query()->where('branch_id', $oldBranch->id)->firstOrFail();
 
@@ -518,20 +527,82 @@ class BranchTransferHistoricalAccessTest extends TestCase
             'role_id' => $sales->role_id,
             'staff_type' => $sales->staff_type,
             'branch_id' => $oldBranch->id,
-            'branch_ids' => [$oldBranch->id],
+            'branch_ids' => [$newBranch->id, $extra->id],
             'primary_project_id' => $oldProject->id,
             'assigned_project_ids' => [$oldProject->id],
             'expected_updated_at' => app(OptimisticLockService::class)->token($sales),
-        ])->assertRedirect();
+        ])->assertRedirect()->assertSessionHasNoErrors();
 
         $sales->refresh();
         $oldMembership = DB::table('branch_user')->where('user_id', $sales->id)->where('branch_id', $oldBranch->id)->first();
         $this->assertSame($oldBranch->id, $sales->branch_id);
-        $this->assertFalse((bool) $oldMembership->is_current);
-        $this->assertTrue(app(SalesLeadPolicy::class)->view($sales, $lead));
-        $this->assertFalse(app(SalesLeadPolicy::class)->update($sales, $lead));
-        $this->assertNotContains($oldBranch->id, app(WorkspaceAccessService::class)->accessibleBranchIds($sales));
+        $this->assertTrue((bool) $oldMembership->is_current);
+        $this->assertTrue((bool) $oldMembership->can_view);
+        $this->assertTrue((bool) $oldMembership->can_edit);
+        $this->assertFalse((bool) $oldMembership->can_sync);
+        $this->assertFalse((bool) $oldMembership->can_manage_members);
+        $this->assertContains($oldBranch->id, app(WorkspaceAccessService::class)->accessibleBranchIds($sales));
         $this->assertContains($newBranch->id, app(WorkspaceAccessService::class)->historicalBranchIds($sales));
+        $this->assertDatabaseHas('branch_user', [
+            'user_id' => $sales->id, 'branch_id' => $extra->id, 'is_current' => true,
+            'can_view' => true, 'can_edit' => false, 'can_sync' => false, 'can_manage_members' => false,
+        ]);
+        $this->assertSame($sales->id, $lead->refresh()->sales_user_id);
+        $this->assertTrue(app(SalesLeadPolicy::class)->view($sales, $lead));
+        $this->assertTrue(app(SalesLeadPolicy::class)->update($sales, $lead));
+        $this->assertSame($recipient->id, $transferred->refresh()->sales_user_id);
+        $this->assertFalse(app(SalesLeadPolicy::class)->update($sales, $transferred));
+    }
+
+    public function test_wp261_form_selects_only_current_branches_and_reactivates_only_checked_history(): void
+    {
+        $active = $this->branch('ACT');
+        $past = $this->branch('PAST');
+        $other = $this->branch('OTHER');
+        $user = $this->user('staff', $active);
+        $user->branches()->attach([$past->id, $other->id], ['membership_role' => 'secondary', 'is_current' => false, 'can_view' => false]);
+        $this->actingAs($this->user('superadmin'));
+        $edit = route('admin-users.edit', $user);
+        $update = route('admin-users.update', $user);
+        $data = $user->only(['name', 'email', 'role_id', 'staff_type', 'branch_id']);
+
+        $this->get($edit)->assertOk()
+            ->assertSee('selectedBranchIds: '.Js::from([(string) $active->id])->toHtml(), false)
+            ->assertSeeText('Riwayat');
+        $this->withSession(['_old_input' => ['branch_id' => $active->id]])->get($edit)
+            ->assertOk()->assertSee('selectedBranchIds: []', false);
+        $this->put($update, $data + [
+            'branch_ids' => [$active->id, $past->id],
+            'expected_updated_at' => app(OptimisticLockService::class)->token($user),
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('branch_user', [
+            'user_id' => $user->id, 'branch_id' => $past->id, 'membership_role' => 'secondary',
+            'is_current' => true, 'can_view' => true, 'can_edit' => false, 'can_sync' => false, 'can_manage_members' => false,
+        ]);
+        $this->assertDatabaseHas('branch_user', ['user_id' => $user->id, 'branch_id' => $other->id, 'is_current' => false, 'can_view' => false]);
+    }
+
+    public function test_wp261_editor_without_assign_branches_can_resave_but_cannot_reactivate_or_transfer(): void
+    {
+        $active = $this->branch('ACT');
+        $past = $this->branch('PAST');
+        $user = $this->user('staff', $active);
+        $user->branches()->attach($past->id, ['is_current' => false, 'can_view' => true]);
+        $actor = $this->user('pusat');
+        $actor->role->permissions()->detach(DB::table('permissions')->where('slug', 'users.assign_branches')->value('id'));
+        $this->actingAs($actor->fresh());
+        $update = route('admin-users.update', $user);
+        $data = $user->only(['name', 'email', 'role_id', 'staff_type', 'branch_id']);
+        $data['expected_updated_at'] = app(OptimisticLockService::class)->token($user);
+
+        $this->put($update, $data + ['branch_ids' => [$active->id]])->assertRedirect()->assertSessionHasNoErrors();
+        $data['expected_updated_at'] = app(OptimisticLockService::class)->token($user->refresh());
+        $this->put($update, $data + ['branch_ids' => [$active->id, $past->id]])->assertForbidden();
+        $this->put($update, [...$data, 'branch_id' => $past->id])->assertForbidden();
+
+        $this->assertSame($active->id, $user->fresh()->branch_id);
+        $this->assertDatabaseHas('branch_user', ['user_id' => $user->id, 'branch_id' => $past->id, 'is_current' => false, 'can_view' => true]);
     }
 
     /** @return array{0: User, 1: Branch, 2: Branch, 3: SalesLead} */

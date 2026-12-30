@@ -36,21 +36,20 @@ class BranchAssignmentService
                 abort(403, 'Pemindahan pengguna antar cabang hanya dapat dilakukan Superadmin.');
             }
 
-            $existing = $user->branches()->get()->mapWithKeys(fn (Branch $branch) => [
-                $branch->id => $this->pivotValues($branch->pivot->getAttributes()),
-            ])->all();
+            $existing = $old['branches'];
             $next = [];
 
             foreach ($normalized as $branchId => $values) {
                 $existingValues = $existing[$branchId] ?? null;
-                if (($existingValues !== null && ! $existingValues['is_current']) || ($isTransfer && $branchId !== $primaryBranchId)) {
+                $reactivating = $existingValues !== null && ! $existingValues['is_current'];
+                if ($isTransfer && $branchId !== $primaryBranchId && ! $reactivating) {
                     $next[$branchId] = $this->historicalPivot($existingValues ?? $values);
 
                     continue;
                 }
 
                 $next[$branchId] = $this->mergePivotValues(
-                    $existingValues,
+                    $reactivating ? ['membership_role' => $existingValues['membership_role']] : $existingValues,
                     $values,
                     $user,
                     (int) $branchId,
@@ -59,13 +58,15 @@ class BranchAssignmentService
             }
 
             foreach ($existing as $branchId => $values) {
-                $branch = Branch::find($branchId);
-                $preserve = ! ($branch?->is_active ?? true) || ! $values['is_current'];
-                if ($isTransfer && ! array_key_exists($branchId, $next)) {
-                    $preserve = true;
-                    $values = $this->historicalPivot($values);
+                if (isset($next[$branchId])) {
+                    continue;
                 }
-                if ($preserve && ! array_key_exists($branchId, $next)) {
+
+                if (! $values['is_current']) {
+                    $next[$branchId] = $values;
+                } elseif ($isTransfer) {
+                    $next[$branchId] = $this->historicalPivot($values);
+                } elseif (! Branch::find($branchId)?->is_active) {
                     $next[$branchId] = $values;
                 }
             }

@@ -69,6 +69,31 @@ class SalesAttendanceService
         ];
     }
 
+    /**
+     * Ringkasan absensi hari ini untuk kartu Buku Saku. Null bila pengguna
+     * tidak lolos eligibility (termasuk cabang di luar flag).
+     *
+     * @return array{attendance:?SalesAttendance,schedule:array<string,mixed>,is_free_day:bool}|null
+     */
+    public function todayCardState(User $user): ?array
+    {
+        if (! $this->isEligible($user)) {
+            return null;
+        }
+
+        $date = CarbonImmutable::now(config('app.timezone'));
+        $schedule = $this->calendar->schedule($date, $user->branch_id);
+
+        return [
+            'attendance' => SalesAttendance::query()
+                ->where('user_id', $user->id)
+                ->whereDate('attendance_date', $date->toDateString())
+                ->first(),
+            'schedule' => $schedule,
+            'is_free_day' => $schedule['is_free_day'],
+        ];
+    }
+
     public function distanceInMeters(float $latitudeA, float $longitudeA, float $latitudeB, float $longitudeB): float
     {
         $latitudeDelta = deg2rad($latitudeB - $latitudeA);

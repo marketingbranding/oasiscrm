@@ -27,6 +27,7 @@ use App\Services\SalesAgendaProjectResolver;
 use App\Services\SalesAgendaReceiptService;
 use App\Services\SalesAgendaSubmissionAttentionService;
 use App\Services\SalesAgendaWeekNavigationService;
+use App\Services\SalesAttendanceService;
 use App\Services\SalesDailyReminderService;
 use App\Services\SalesLeadSearchService;
 use App\Services\SalesPocketbookOnboardingService;
@@ -56,6 +57,7 @@ class SalesAgendaController extends Controller
         private readonly WorkspaceAccessService $workspaceAccess,
         private readonly PromoOptionService $promoOptions,
         private readonly SalesDailyReminderService $dailyReminder,
+        private readonly SalesAttendanceService $attendanceService,
         private readonly SalesPocketbookOnboardingService $onboarding,
         private readonly LeadAttentionService $leadAttention,
         private readonly SalesAgendaSubmissionAttentionService $submissionAttention,
@@ -285,6 +287,7 @@ class SalesAgendaController extends Controller
             'missingResultUrl' => route('sales-agendas.index', ['tab' => 'agenda']).'#agenda-list',
             'attendanceUrl' => route('sales-attendance.index'),
         ];
+        $attendanceCard = $this->attendanceService->todayCardState($request->user());
         $canExport = $request->user()->hasPermission('sales_pocketbook.export_own');
         $submissionAttention = $this->submissionAttention->summaryFor($request->user(), CarbonImmutable::now(config('app.timezone')));
 
@@ -305,7 +308,7 @@ class SalesAgendaController extends Controller
                 ->count(),
         ] : null;
 
-        return view('crm.sales-pocketbook.sales-agenda', compact('project', 'agendas', 'allAgendas', 'agendaView', 'incompleteAgendaCount', 'agendaGroups', 'leads', 'followUpLeads', 'leadStatus', 'leadPeriod', 'leadDateFrom', 'leadDateTo', 'leadPeriodLabel', 'openLeadCount', 'completedLeadCount', 'needsAttentionLeadCount', 'leadStageFilter', 'needsAttentionFilter', 'tab', 'projects', 'primaryProjectIds', 'defaultProjectId', 'cascadeProjects', 'leadOptionsEndpoint', 'leadDate', 'promos', 'promoOptionsEndpoint', 'dailyReminder', 'canExport', 'agendaDate', 'agendaWeek', 'receiptSummary', 'daySubmission', 'submittedRemainingMinutes', 'incompletePreviousAgendas', 'yesterdayAgendas', 'showSalesTour', 'resumeReceipt', 'submissionAttention', 'submissionDates', 'editAgendaId', 'draftAgendas', 'submittedWeekdayStreak', 'weeklySummary'));
+        return view('crm.sales-pocketbook.sales-agenda', compact('project', 'agendas', 'allAgendas', 'agendaView', 'incompleteAgendaCount', 'agendaGroups', 'leads', 'followUpLeads', 'leadStatus', 'leadPeriod', 'leadDateFrom', 'leadDateTo', 'leadPeriodLabel', 'openLeadCount', 'completedLeadCount', 'needsAttentionLeadCount', 'leadStageFilter', 'needsAttentionFilter', 'tab', 'projects', 'primaryProjectIds', 'defaultProjectId', 'cascadeProjects', 'leadOptionsEndpoint', 'leadDate', 'promos', 'promoOptionsEndpoint', 'dailyReminder', 'attendanceCard', 'canExport', 'agendaDate', 'agendaWeek', 'receiptSummary', 'daySubmission', 'submittedRemainingMinutes', 'incompletePreviousAgendas', 'yesterdayAgendas', 'showSalesTour', 'resumeReceipt', 'submissionAttention', 'submissionDates', 'editAgendaId', 'draftAgendas', 'submittedWeekdayStreak', 'weeklySummary'));
     }
 
     /**

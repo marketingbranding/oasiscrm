@@ -47,6 +47,18 @@ class SalesAttendanceHttpTest extends TestCase
             ->assertSee('Absensi Sales OJT');
     }
 
+    public function test_br_attendance_index_links_back_to_buku_saku(): void
+    {
+        $this->travelTo('2026-12-29 08:00:00');
+        $user = $this->salesUser();
+        $this->enableRollout($user->branch_id);
+
+        $this->actingAs($user)->get(route('sales-attendance.index'))
+            ->assertOk()
+            ->assertSeeText('Kembali ke Buku Saku')
+            ->assertSee('href="'.e(route('sales-agendas.index')).'"', false);
+    }
+
     public function test_br_attendance_preserves_late_arrival_after_on_time_checkout(): void
     {
         $this->travelTo('2026-12-29 17:30:00');

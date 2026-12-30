@@ -161,6 +161,118 @@ class SalesPocketbookAttendanceVisibilityTest extends TestCase
         $this->assertContains('Absensi Sales OJT', $this->navigationLabels($user));
     }
 
+    public function test_br_attendance_card_on_buku_saku_shows_schedule_and_check_in_on_every_tab(): void
+    {
+        $this->travelTo('2026-12-28 07:30:00');
+        $user = $this->ojtSales();
+        app(SalesPocketbookOnboardingService::class)->skip($user);
+
+        foreach ([[], ['tab' => 'leads']] as $query) {
+            $this->actingAs($user)->get(route('sales-agendas.index', $query))
+                ->assertOk()
+                ->assertSeeText('Absensi hari ini')
+                ->assertSeeText('08:00')
+                ->assertSeeText('Absen masuk')
+                ->assertSee('href="'.e(route('sales-attendance.index')).'"', false);
+        }
+
+        $this->actingAs($user)->get(route('sales-pocketbook.index'))
+            ->assertOk()
+            ->assertSeeText('Absensi hari ini');
+        $this->actingAs($user)->get(route('sales-agendas.index', ['work_date' => '2026-12-27']))
+            ->assertOk()
+            ->assertSeeText('Jadwal masuk 08:00');
+    }
+
+    public function test_br_attendance_card_tracks_check_in_checkout_and_free_day(): void
+    {
+        $this->travelTo('2026-12-28 08:05:00');
+        $user = $this->ojtSales();
+        app(SalesPocketbookOnboardingService::class)->skip($user);
+        SalesAttendance::create([
+            'user_id' => $user->id,
+            'attendance_date' => '2026-12-28',
+            'check_in_at' => '2026-12-28 08:05:00',
+            'check_in_status' => 'terlambat',
+        ]);
+
+        $this->actingAs($user)->get(route('sales-agendas.index'))
+            ->assertOk()
+            ->assertSeeText('Absensi hari ini')
+            ->assertSeeText('08:05')
+            ->assertSeeText('Terlambat')
+            ->assertSeeText('Absen pulang');
+
+        SalesAttendance::query()->where('user_id', $user->id)->update([
+            'check_out_at' => '2026-12-28 17:00:00',
+            'check_out_status' => 'tepat_waktu',
+        ]);
+        $this->actingAs($user)->get(route('sales-agendas.index'))
+            ->assertOk()
+            ->assertSeeText('Absensi hari ini')
+            ->assertSeeText('08:05')
+            ->assertSeeText('17:00')
+            ->assertSeeText('Tepat waktu')
+            ->assertDontSeeText('Absen pulang')
+            ->assertDontSeeText('Absen masuk');
+
+        Holiday::create(['date' => '2026-12-29', 'name' => 'Libur kartu absensi']);
+        $this->travelTo('2026-12-29 09:00:00');
+        $this->actingAs($user)->get(route('sales-agendas.index'))
+            ->assertOk()
+            ->assertSeeText('Absensi hari ini')
+            ->assertSeeText('Absen tambahan')
+            ->assertSeeText('Absen masuk');
+
+        SalesAttendance::create([
+            'user_id' => $user->id,
+            'attendance_date' => '2026-12-29',
+            'check_in_at' => '2026-12-29 09:00:00',
+        ]);
+        $this->actingAs($user)->get(route('sales-agendas.index'))
+            ->assertOk()
+            ->assertSeeText('Absen tambahan')
+            ->assertSeeText('09:00')
+            ->assertSeeText('Absen pulang');
+
+        $this->travelTo('2027-01-08 07:00:00');
+        $this->actingAs($user)->get(route('sales-agendas.index'))
+            ->assertOk()
+            ->assertSeeText('Jadwal masuk 07:30')
+            ->assertSeeText('Absen masuk');
+    }
+
+    public function test_br_attendance_card_stays_after_reminder_dismissed_and_hides_when_ineligible(): void
+    {
+        $this->travelTo('2026-12-28 07:30:00');
+        $user = $this->ojtSales();
+        app(SalesPocketbookOnboardingService::class)->skip($user);
+        $this->actingAs($user)->postJson(route('sales-reminders.dismiss'), [
+            'reminder_key' => SalesDailyReminderService::ATTENDANCE_KEY,
+        ])->assertOk();
+        $this->postJson(route('sales-reminders.dismiss'), [
+            'reminder_key' => SalesDailyReminderService::KEY,
+        ])->assertOk();
+
+        $this->actingAs($user)->get(route('sales-agendas.index'))
+            ->assertOk()
+            ->assertSeeText('Absensi hari ini')
+            ->assertSeeText('Absen masuk')
+            ->assertDontSeeText('Absensi belum lengkap');
+
+        $user->update(['sales_category' => SalesCategory::Inhouse->value]);
+        $this->actingAs($user)->get(route('sales-agendas.index'))
+            ->assertOk()
+            ->assertDontSeeText('Absensi hari ini');
+
+        $user->update(['sales_category' => SalesCategory::Ojt->value]);
+        AppSetting::query()->where('key', 'sales_attendance_ojt')->update(['value' => ['mode' => 'branches', 'branch_ids' => [999999]]]);
+        app(AppSettingResolver::class)->forget('sales_attendance_ojt');
+        $this->actingAs($user)->get(route('sales-agendas.index'))
+            ->assertOk()
+            ->assertDontSeeText('Absensi hari ini');
+    }
+
     public function test_legacy_account_sees_attendance_unless_password_change_is_required(): void
     {
         $user = $this->ojtSales();

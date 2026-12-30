@@ -844,6 +844,7 @@ Aturan penting: tidak ada tebakan nama saja, tidak ada approval berlapis, flag t
 - PR #70: akses mengikuti `password.changed` (`must_change_password = false`), termasuk akun lama tanpa `password_changed_at`. Status masuk dan pulang tampil terpisah. Hari bebas tanpa catatan menampilkan “Belum ada absensi”.
 - UI: kamera depan sebagai pilihan awal, ganti kamera, pratinjau, ambil ulang, dan cek ulang GPS. Browser mengunggah JPEG `.jpg`; server tetap menyimpan WebP privat. `Permissions-Policy` terbatas pada kamera dan lokasi di halaman absensi.
 - Pengingat Buku Saku: pilihan sembunyikan berlaku per pengguna, hari, dan kunci. `sales_attendance_reminder` terpisah dari Lead/Agenda. Pada hari kerja, pengingat masuk berlaku sepanjang hari sebelum masuk; pengingat pulang mulai menit `end_time` sampai absen pulang.
+- Kartu “Absensi hari ini” di atas `sales-agenda.blade.php` (semua tab, tidak bisa ditutup, terpisah dari pengingat) hanya untuk yang lolos `SalesAttendanceService::isEligible` — termasuk hari libur berlabel “Absen tambahan”. Halaman absen memiliki tautan “Kembali ke Buku Saku” di bagian atas.
 - Tidak termasuk: rekap atasan, izin/sakit, koreksi, notifikasi eksternal, retensi 90 hari, ekspor, dan sinkronisasi eksternal.
 - Bukti tes: foundation, service unit/feature, otorisasi HTTP, payload multipart, owner-scoped photo, eligibility/flag/scope, status jadwal, duplikasi/urutan pulang, reminder/menu Buku Saku, kamera/GPS, dan service worker.
 - Commits: `b4148ac7`, `be4bb91e`, `f4cea183`, `a5866dfc`, `0daa3509`.

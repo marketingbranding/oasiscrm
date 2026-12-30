@@ -18,6 +18,9 @@
               'checkOutUrl' => $attendance ? route('sales-attendance.check-out', $attendance) : null,
           ]))">
         <header class="border-b-2 border-black pb-4">
+            <div class="mb-4">
+                <x-crm.button variant="secondary" size="sm" :href="route('sales-agendas.index')">Kembali ke Buku Saku</x-crm.button>
+            </div>
             <p class="crm-type-label uppercase tracking-[0.18em] text-[var(--oasis-text-muted)]">Buku Saku Sales</p>
             <h1 class="crm-type-page-title mt-2">Absensi OJT</h1>
             <p class="crm-type-body mt-1 text-[var(--oasis-text-muted)]">{{ now(config('app.timezone'))->isoFormat('dddd, D MMMM Y') }}</p>

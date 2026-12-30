@@ -16,6 +16,7 @@ class NavigationService
     public function __construct(
         private readonly SystemAdministrationAuthorizationService $systemAdministration,
         private readonly SalesAttendanceService $attendance,
+        private readonly SalesAttendanceRecapService $attendanceRecap,
     ) {}
 
     public function forUser(User $user, ?string $routeName = null, array $moduleMaintenance = []): array
@@ -55,6 +56,9 @@ class NavigationService
                     : null,
                 $this->attendance->isEligible($user)
                     ? $this->item('Absensi Sales OJT', 'sales-attendance.index', 'clock', 'sales', ['sales-attendance.*'], $routeName, 'sales_pocketbook', $moduleMaintenance)
+                    : null,
+                $this->attendanceRecap->canAccess($user)
+                    ? $this->item('Rekap Absensi OJT', 'sales-attendance-recap.index', 'clock', 'sales', ['sales-attendance-recap.*'], $routeName, 'sales_pocketbook', $moduleMaintenance)
                     : null,
                 ! $isSales && FeatureFlag::enabled('org_hierarchical_monitoring') && ($user->hasPermission('sales_pocketbook.view_team') || $user->hasPermission('sales_pocketbook.view_branch'))
                     ? $this->item('Riwayat Tim', 'team-history.index', 'history', 'sales', ['team-history.*'], $routeName, 'sales_pocketbook', $moduleMaintenance)

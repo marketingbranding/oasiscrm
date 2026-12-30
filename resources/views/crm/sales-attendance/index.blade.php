@@ -74,9 +74,9 @@
                 </div>
                 <span class="border border-black px-2 py-1 text-xs font-bold" x-text="cameraState === 'captured' ? 'Foto siap' : cameraState === 'ready' ? 'Kamera aktif' : 'Belum siap'">Belum siap</span>
             </div>
-            <div class="mt-4 overflow-hidden border-2 border-black bg-black">
-                <video x-ref="video" x-show="!photo" class="aspect-video w-full object-contain" autoplay playsinline muted aria-label="Pratinjau kamera"></video>
-                <canvas x-ref="canvas" x-show="photo" x-cloak class="aspect-video w-full object-contain" role="img" aria-label="Pratinjau foto"></canvas>
+            <div x-ref="cameraFrame" class="mt-4 overflow-hidden border-2 border-black bg-black" style="aspect-ratio: 16 / 9;">
+                <video x-ref="video" x-show="!photo" class="h-full w-full object-contain" autoplay playsinline muted aria-label="Pratinjau kamera"></video>
+                <canvas x-ref="canvas" x-show="photo" x-cloak class="h-full w-full object-contain" role="img" aria-label="Pratinjau foto"></canvas>
             </div>
             <p class="mt-3 text-sm text-[var(--oasis-text-muted)]">Galeri tidak digunakan. Foto diproses dan disimpan privat.</p>
             <div class="mt-4 flex flex-col gap-2 sm:flex-row">

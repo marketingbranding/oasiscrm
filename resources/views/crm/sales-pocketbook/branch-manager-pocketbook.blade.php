@@ -35,6 +35,7 @@
         : '';
 @endphp
 <div class="spv-mon-page bm-cabang-page space-y-4 {{ $detailSalesId ? 'has-sales-detail' : '' }}" x-data="{ rangeOpen: false }">
+    @include('crm.sales-pocketbook.partials.attendance-recap-link')
     <x-crm.page-header variant="canonical" class="spv-mon-header" eyebrow="Buku Saku Sales, hanya lihat · {{ $branchName ?? 'Cabang belum ditentukan' }}" title="Buku Saku Cabang">
         <x-slot:actions>
             <div class="bm-project-chips-scroll" role="group" aria-label="Saring proyek">

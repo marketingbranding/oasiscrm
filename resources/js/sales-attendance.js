@@ -3,7 +3,12 @@ function formatDistance(meters) {
         return null;
     }
 
-    return meters < 1000 ? `${Math.round(meters)} meter` : `${(meters / 1000).toFixed(2)} km`;
+    if (meters < 1000) {
+        return `${Math.round(meters)} meter`;
+    }
+    const km = meters / 1000;
+
+    return km >= 10 ? `${Math.round(km)} km` : `${km.toFixed(2).replace(/\.?0+$/, '')} km`;
 }
 
 function distanceInMeters(latitudeA, longitudeA, latitudeB, longitudeB) {
@@ -155,6 +160,10 @@ export default function registerSalesAttendance(Alpine) {
                 }
                 if (!video.videoWidth || !video.videoHeight) {
                     throw new Error('camera_metadata');
+                }
+                const frame = this.$refs.cameraFrame;
+                if (frame) {
+                    frame.style.aspectRatio = `${video.videoWidth} / ${video.videoHeight}`;
                 }
                 this.facingMode = facingMode;
                 this.cameraState = 'ready';

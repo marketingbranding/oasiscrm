@@ -79,6 +79,19 @@ test('activating the camera after a failed switch retries the last working camer
     assert.equal(page.error, '');
 });
 
+test('portrait camera frames the preview to the video ratio instead of a fixed landscape box', async t => {
+    Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: {
+        async getUserMedia() { return { getTracks: () => [] }; },
+    } });
+    t.after(() => { delete navigator.mediaDevices; });
+    const page = component(registerAttendance, {});
+    const cameraFrame = { style: {} };
+    page.$refs = { video: { videoWidth: 360, videoHeight: 640 }, cameraFrame };
+    await page.startCamera();
+    assert.equal(page.cameraState, 'ready');
+    assert.equal(cameraFrame.style.aspectRatio, '360 / 640');
+});
+
 test('front camera switches, captures JPEG, retries GPS and discards the previous photo on retake', async t => {
     const cameras = [];
     const stopped = [];
@@ -207,6 +220,9 @@ test('attendance presents required labels and nearest point feedback', () => {
     assert.match(view, /Server memilih ulang titik dan radius saat dikirim/);
     assert.equal(formatDistance(125), '125 meter');
     assert.equal(formatDistance(1250), '1.25 km');
+    assert.equal(formatDistance(999), '999 meter');
+    assert.equal(formatDistance(1000), '1 km');
+    assert.equal(formatDistance(116000), '116 km');
     assert.equal(nearestPoint([{ name: 'A', latitude: 0, longitude: 0 }, { name: 'B', latitude: 1, longitude: 1 }], 0, 0).point.name, 'A');
     assert.equal(nearestPoint([
         { name: 'Near outside', latitude: 0, longitude: 0, radius_meter: 100 },
